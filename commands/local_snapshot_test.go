@@ -1,0 +1,316 @@
+package commands
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// isolateGit keeps the user's and the system's git configuration out of a
+// test.
+func isolateGit(t *testing.T) {
+	t.Helper()
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"} {
+		t.Setenv(key, "")
+		_ = os.Unsetenv(key)
+	}
+}
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	command := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+	command.Env = append(os.Environ(), "GIT_AUTHOR_DATE=@1700000000 +0200", "GIT_COMMITTER_DATE=@1700000100 +0200")
+	out, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSuffix(string(out), "\n")
+}
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// snapshotRepository is a repository with one commit on main and every kind
+// of local change: modified, staged, staged then modified again, deleted,
+// removed from the index, staged but never committed, untracked and ignored.
+func snapshotRepository(t *testing.T) string {
+	t.Helper()
+	isolateGit(t)
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	gitIn(t, dir, "config", "user.name", "Fixture")
+	gitIn(t, dir, "config", "user.email", "fixture@example.test")
+	for _, name := range []string{"modified.txt", "staged.txt", "restaged.txt", "deleted.txt", "removed.txt", "same.txt"} {
+		writeFile(t, dir, name, name+" at HEAD\n")
+	}
+	writeFile(t, dir, ".gitignore", "*.log\n")
+	writeFile(t, dir, ".avrea/workflows/ci.yml", "on: push\n")
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "commit", "-q", "-m", "initial")
+	writeFile(t, dir, "modified.txt", "modified in the working tree\n")
+	writeFile(t, dir, "staged.txt", "staged\n")
+	gitIn(t, dir, "add", "staged.txt")
+	writeFile(t, dir, "restaged.txt", "staged first\n")
+	gitIn(t, dir, "add", "restaged.txt")
+	writeFile(t, dir, "restaged.txt", "then changed again\n")
+	if err := os.Remove(filepath.Join(dir, "deleted.txt")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "rm", "-q", "removed.txt")
+	writeFile(t, dir, "new.txt", "staged, never committed\n")
+	gitIn(t, dir, "add", "new.txt")
+	writeFile(t, dir, "untracked.txt", "untracked\n")
+	writeFile(t, dir, "nested/untracked.txt", "untracked in a directory\n")
+	writeFile(t, dir, "build.log", "ignored\n")
+	return dir
+}
+
+// repositoryState is what a snapshot must leave untouched.
+func repositoryState(t *testing.T, dir string) string {
+	t.Helper()
+	index, err := os.ReadFile(filepath.Join(dir, ".git", "index"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gitIn(t, dir, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=all") + "\x00" +
+		string(index) + "\x00" + gitIn(t, dir, "for-each-ref") + "\x00" + gitIn(t, dir, "rev-parse", "HEAD") + "\x00" + gitIn(t, dir, "symbolic-ref", "-q", "HEAD")
+}
+
+func snapshotFiles(t *testing.T, s *localSnapshot) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	listing, err := runSnapshotGit(t.Context(), s.toplevel, s.env, nil, "ls-tree", "-r", "-z", "--name-only", s.commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range strings.SplitSeq(listing, "\x00") {
+		if name == "" {
+			continue
+		}
+		content, err := runSnapshotGit(t.Context(), s.toplevel, s.env, nil, "cat-file", "blob", s.commit+":"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = content
+	}
+	return files
+}
+
+func capture(t *testing.T, dir string, options snapshotOptions) *localSnapshot {
+	t.Helper()
+	snapshot, err := captureSnapshot(t.Context(), dir, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = snapshot.Close() })
+	return snapshot
+}
+
+func TestSnapshotLeavesTheRepositoryUntouched(t *testing.T) {
+	dir := snapshotRepository(t)
+	for _, level := range []snapshotLevel{snapshotHead, snapshotChanges, snapshotUntracked} {
+		before := repositoryState(t, dir)
+		snapshot := capture(t, dir, snapshotOptions{level: level})
+		if after := repositoryState(t, dir); after != before {
+			t.Fatalf("%s changed the repository:\n%q\n%q", level, before, after)
+		}
+		// The snapshot's objects stay out of the repository's object database.
+		if err := exec.CommandContext(t.Context(), "git", "-C", dir, "cat-file", "-e", snapshot.commit).Run(); err == nil {
+			t.Fatalf("%s wrote %s into the repository", level, snapshot.commit)
+		}
+		if err := snapshot.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(snapshot.dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s left %s behind", level, snapshot.dir)
+		}
+	}
+}
+
+func TestSnapshotOfLocalChangesHoldsTheWorkingTree(t *testing.T) {
+	dir := snapshotRepository(t)
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotChanges})
+	want := map[string]string{
+		".gitignore":              "*.log",
+		".avrea/workflows/ci.yml": "on: push",
+		"modified.txt":            "modified in the working tree",
+		"staged.txt":              "staged",
+		"restaged.txt":            "then changed again",
+		"same.txt":                "same.txt at HEAD",
+		"new.txt":                 "staged, never committed",
+	}
+	got := snapshotFiles(t, snapshot)
+	for name, content := range want {
+		if got[name] != content {
+			t.Errorf("%s: %q", name, got[name])
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("unexpected files: %v", got)
+	}
+	if len(snapshot.included) != 0 || !slices.Equal(snapshot.skipped, []string{"nested/untracked.txt", "untracked.txt"}) {
+		t.Fatalf("included %v skipped %v", snapshot.included, snapshot.skipped)
+	}
+}
+
+func TestSnapshotWithUntrackedFilesAddsThemButNeverIgnoredOnes(t *testing.T) {
+	dir := snapshotRepository(t)
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotUntracked})
+	got := snapshotFiles(t, snapshot)
+	if got["untracked.txt"] != "untracked" || got["nested/untracked.txt"] != "untracked in a directory" || got["modified.txt"] != "modified in the working tree" {
+		t.Fatal(got)
+	}
+	if _, ok := got["build.log"]; ok {
+		t.Fatal("an ignored file is in the snapshot")
+	}
+	if !slices.Equal(snapshot.included, []string{"nested/untracked.txt", "untracked.txt"}) || len(snapshot.skipped) != 0 {
+		t.Fatalf("included %v skipped %v", snapshot.included, snapshot.skipped)
+	}
+}
+
+func TestSnapshotIsAReproducibleChildOfHead(t *testing.T) {
+	dir := snapshotRepository(t)
+	head := gitIn(t, dir, "rev-parse", "HEAD")
+	for _, level := range []snapshotLevel{snapshotHead, snapshotChanges, snapshotUntracked} {
+		first := capture(t, dir, snapshotOptions{level: level})
+		second := capture(t, dir, snapshotOptions{level: level})
+		if first.commit != second.commit || first.commit == head || first.head != head || first.branch != "main" {
+			t.Fatalf("%s: %s then %s on %s", level, first.commit, second.commit, head)
+		}
+		parents, err := runSnapshotGit(t.Context(), dir, first.env, nil, "rev-list", "--parents", "-n", "1", first.commit)
+		if err != nil || parents != first.commit+" "+head {
+			t.Fatalf("%s: parents %q %v", level, parents, err)
+		}
+		// The dates are HEAD's, not the time of the snapshot.
+		dates, err := runSnapshotGit(t.Context(), dir, first.env, nil, "show", "-s", "--format=%at %ct", first.commit)
+		if err != nil || dates != "1700000000 1700000100" {
+			t.Fatalf("%s: dates %q %v", level, dates, err)
+		}
+	}
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotHead})
+	tree, err := runSnapshotGit(t.Context(), dir, snapshot.env, nil, "rev-parse", snapshot.commit+"^{tree}")
+	if err != nil || tree != gitIn(t, dir, "rev-parse", "HEAD^{tree}") {
+		t.Fatalf("tree %s %v", tree, err)
+	}
+}
+
+func TestSnapshotWithoutChangesIsStillANewCommit(t *testing.T) {
+	isolateGit(t)
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, dir, "file.txt", "content\n")
+	gitIn(t, dir, "add", ".")
+	gitIn(t, dir, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-q", "-m", "initial")
+	head := capture(t, dir, snapshotOptions{level: snapshotHead})
+	changes := capture(t, dir, snapshotOptions{level: snapshotChanges})
+	if head.commit != changes.commit || head.commit == head.head {
+		t.Fatalf("head %s changes %s parent %s", head.commit, changes.commit, head.head)
+	}
+}
+
+func TestSnapshotOnADetachedHeadHasNoBranch(t *testing.T) {
+	dir := snapshotRepository(t)
+	gitIn(t, dir, "checkout", "-q", "--detach")
+	if snapshot := capture(t, dir, snapshotOptions{level: snapshotChanges}); snapshot.branch != "" {
+		t.Fatal(snapshot.branch)
+	}
+}
+
+func TestSnapshotNeedsAWorkingTreeWithACommit(t *testing.T) {
+	isolateGit(t)
+	empty := t.TempDir()
+	gitIn(t, empty, "init", "-q")
+	for _, dir := range []string{t.TempDir(), empty} {
+		_, err := captureSnapshot(t.Context(), dir, snapshotOptions{level: snapshotChanges})
+		var exit *ExitError
+		if !errors.As(err, &exit) || exit.Code != exitSnapshotFailed {
+			t.Fatalf("%s: %v", dir, err)
+		}
+	}
+}
+
+func TestLooksSecret(t *testing.T) {
+	for name, secret := range map[string]bool{
+		".env": true, "app/.env": true, ".env.local": true, ".env.production": true, ".ENV": true,
+		".env.example": false, ".env.sample": false, ".env.template": false, ".env.local.example": false, ".env.dist": false,
+		"server.pem": true, "tls.key": true, "cert.p12": true, "cert.pfx": true, "release.jks": true, "id_rsa": true, "keys/id_ed25519": true,
+		"id_ed25519.pub": false, "credentials.json": true, ".npmrc": true, ".netrc": true, ".pypirc": true,
+		"README.md": false, "monkey": false, "env.txt": false, "keyboard.go": false,
+	} {
+		if looksSecret(name) != secret {
+			t.Errorf("%s: want %v", name, secret)
+		}
+	}
+}
+
+func TestUntrackedSecretsAreRefusedUnlessAllowed(t *testing.T) {
+	dir := snapshotRepository(t)
+	writeFile(t, dir, ".env", "TOKEN=x\n")
+	writeFile(t, dir, "config/.env.example", "TOKEN=\n")
+	writeFile(t, dir, "deploy/server.pem", "key\n")
+	_, err := captureSnapshot(t.Context(), dir, snapshotOptions{level: snapshotUntracked})
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != exitSnapshotFailed || !strings.Contains(exit.Message, "  .env\n  deploy/server.pem\n") ||
+		strings.Contains(exit.Message, "example") || !strings.Contains(exit.Message, "--allow-untracked-secrets") {
+		t.Fatalf("%v", err)
+	}
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotUntracked, allowSecrets: true})
+	if !slices.Contains(snapshot.included, ".env") {
+		t.Fatal(snapshot.included)
+	}
+	// Without --include-untracked nothing untracked is pushed, so nothing is refused.
+	capture(t, dir, snapshotOptions{level: snapshotChanges})
+}
+
+func TestLargeUntrackedContentIsRefusedUnlessAllowed(t *testing.T) {
+	dir := snapshotRepository(t)
+	writeFile(t, dir, "small.bin", "small\n")
+	for name, size := range map[string]int64{"big.bin": 40 << 20, "medium.bin": 11 << 20} {
+		file, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = file.Truncate(size); err != nil {
+			t.Fatal(err)
+		}
+		_ = file.Close()
+	}
+	_, err := captureSnapshot(t.Context(), dir, snapshotOptions{level: snapshotUntracked})
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != exitSnapshotFailed || !strings.Contains(exit.Message, "  big.bin (40.0 MiB)\n  medium.bin (11.0 MiB)\n") ||
+		!strings.Contains(exit.Message, "--allow-large-untracked") {
+		t.Fatalf("%v", err)
+	}
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotUntracked, allowLarge: true})
+	if !slices.Contains(snapshot.included, "big.bin") {
+		t.Fatal(snapshot.included)
+	}
+	if got, err := runSnapshotGit(t.Context(), dir, snapshot.env, nil, "cat-file", "-s", snapshot.commit+":big.bin"); err != nil || got != "41943040" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestPathListCountsWhatItLeavesOut(t *testing.T) {
+	got := pathList([]string{"a", "b\x1b[31m", "c"}, 2)
+	if !strings.HasPrefix(got, "  a\n  b") || !strings.HasSuffix(got, "\n  ... and 1 more") || strings.ContainsRune(got, '\x1b') {
+		t.Fatalf("%q", got)
+	}
+}
