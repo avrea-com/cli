@@ -567,3 +567,23 @@ func TestWorkflowRunReportsAnUnreadableDispatchReceipt(t *testing.T) {
 		t.Fatalf("code %d stderr %q", code, stderr)
 	}
 }
+
+// With --ndjson, stdout holds only JSON events: the dispatch, then the run.
+func TestWorkflowRunStreamsAnAvreaCIDispatchAsJSON(t *testing.T) {
+	server, _ := avreaDispatchServer(t, avreaDispatchAccepted, avreaAdmission("admitted", "", avreaRunFixture))
+	d, stdout, stderr := avreaDispatchDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", avreaWorkflowFixture, "--repo", "rep-fixture", "--ref", "main", "--ndjson", "--exit-status"}, d)
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	var first, last map[string]any
+	if code != 1 || json.Unmarshal([]byte(lines[0]), &first) != nil || json.Unmarshal([]byte(lines[len(lines)-1]), &last) != nil {
+		t.Fatalf("code %d out %q stderr %q", code, stdout, stderr)
+	}
+	if first["event"] != "dispatched" || first["admission_id"] != avreaAdmissionFixture || last["run_id"] != avreaRunFixture || !strings.Contains(stderr.String(), "Triggered") {
+		t.Fatalf("out %q stderr %q", stdout, stderr)
+	}
+	for _, line := range lines {
+		if !json.Valid([]byte(line)) {
+			t.Fatalf("not JSON: %q", line)
+		}
+	}
+}

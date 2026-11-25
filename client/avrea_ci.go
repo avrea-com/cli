@@ -36,6 +36,32 @@ func (c *Client) DispatchAvreaCIWorkflow(ctx context.Context, org, repo, workflo
 	return decodeRecord(fields)
 }
 
+// DirtyPushTargets asks where to push a snapshot commit before running a
+// workflow at it. The response is not wrapped in a data envelope.
+func (c *Client) DirtyPushTargets(ctx context.Context, org, repo, commit string) (map[string]any, error) {
+	fields, err := c.Do(ctx, http.MethodPost, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/mirror/dirty-push-targets", map[string]any{"commit_sha": commit})
+	if err != nil {
+		return nil, err
+	}
+	return decodeRecord(fields)
+}
+
+// DispatchDirtyWorkflow runs an Avrea CI workflow at a pushed snapshot. Like
+// DispatchAvreaCIWorkflow, it outlasts the time the API may hold the request,
+// and a request that repeats the invocation key returns the first receipt.
+func (c *Client) DispatchDirtyWorkflow(ctx context.Context, org, repo string, request map[string]any) (map[string]any, error) {
+	content, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	body, err := c.submitAvreaCIRequest(ctx, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/dirty-workflow-dispatches", content)
+	if err != nil {
+		return nil, err
+	}
+	fields, _ := body["data"].(map[string]any)
+	return decodeRecord(fields)
+}
+
 // WorkflowAdmission reads the receipt of an Avrea CI dispatch.
 func (c *Client) WorkflowAdmission(ctx context.Context, org, repo, admission string) (map[string]any, error) {
 	body, err := c.Get(ctx, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/workflow-admissions/"+url.PathEscape(admission), nil)

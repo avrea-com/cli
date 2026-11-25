@@ -25,3 +25,15 @@ avr workflow run <workflow> --repo owner/name --ref <branch> --watch --exit-stat
 
 It watches the run the dispatch started and exits 1 if that run does not
 appear within 90 seconds.
+
+For an Avrea CI workflow, a change that is not pushed can run as it is:
+
+```sh
+avr workflow run ci.yml --local-changes --exit-status
+```
+
+It pushes a snapshot of HEAD plus staged and unstaged changes to tracked files
+to the repository's Avrea mirrors without changing the checkout. Add
+`--include-untracked` for new files, which refuses likely secrets; use
+`--local-head` for the committed HEAD only. It needs Git mirroring and the
+feature enabled for the organization; otherwise push a branch instead.

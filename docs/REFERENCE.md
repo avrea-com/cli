@@ -1498,6 +1498,61 @@ use the command to retry after a lost response or to resume
 following the run. The command is written to stderr and includes
 the input values.
 
+**What runs**
+
+```sh
+avr workflow run ci.yml               tip of the default branch
+... --ref feat/x                      tip of that branch or tag
+... --local-head                      the local HEAD commit, pushed or not
+... --local-changes                   HEAD plus staged and unstaged
+                                      changes to tracked files
+... --local-changes --include-untracked
+                                      also files neither tracked nor ignored
+```
+
+--local-head and --local-changes run an Avrea CI workflow at local
+state without pushing a branch and without changing the checkout,
+its index or its refs. The snapshot is a new commit on top of HEAD,
+pushed to every Avrea mirror of the repository under a temporary
+ref; the same state gives the same commit. Run them inside a
+checkout of the repository. They need Git mirroring for the
+repository, runs at local state enabled for the organization, and a
+personal login or API key: scoped and service tokens are refused. A
+bare file name (ci.yml) means
+.avrea/workflows/ci.yml in the snapshot, which may be a workflow the
+default branch does not have yet.
+
+Ignored files are never included. --local-changes names the
+untracked files it leaves out. --include-untracked lists the files
+it adds and refuses, unless --allow-untracked-secrets or
+--allow-large-untracked is passed, names that suggest secrets (.env,
+*.pem, *.key, *.p12, id_rsa, credentials.json, .npmrc, .netrc and
+similar) and more than 50 MiB of untracked content.
+
+A run at local state simulates --event without applying its
+filters: workflow_dispatch when the workflow declares it, otherwise
+push, then pull_request. It receives no secrets or environments
+scoped to a branch, publishes no commit status and only reads
+caches. A newer run of the same workflow from the same person and
+branch cancels the older one. Instead of a command that repeats the
+dispatch, it prints one that reads the dispatch receipt.
+
+--ndjson writes JSON events to stdout and everything else to stderr:
+snapshot (level head, changes or untracked; commit_sha, parent_sha,
+source_branch, included_untracked, skipped_untracked) for a run at
+local state, dispatched (the dispatch response), then the watched
+run's events as avr run watch --ndjson writes them.
+
+Exit codes of a run at local state:
+
+```sh
+5  the snapshot could not be captured or was refused locally
+6  pushing the snapshot to a mirror failed; nothing was dispatched
+7  Avrea refused the snapshot or the run (HTTP 403, 404, 409 or
+   422, or a rejected dispatch)
+1  with --exit-status, the run failed
+```
+
 **Examples**
 
 ```sh
@@ -1506,6 +1561,8 @@ avr workflow run "Build and Deploy" --ref feat/x
 avr workflow run wfl-abc123 -f env=prod -f region=eu
 echo '{"env":"prod"}' | avr workflow run build.yml --json
 avr workflow run build.yml --watch --exit-status
+avr workflow run ci.yml --local-changes --exit-status
+avr workflow run ci.yml --local-head --event pull_request
 ```
 
 **Arguments**
@@ -1523,6 +1580,13 @@ avr workflow run build.yml --watch --exit-status
 - `--exit-status` — With --watch, exit non-zero if the run failed.
 - `--interval <INTEGER>` — With --watch, refresh interval in seconds. _(default: `3`)_
 - `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch.
+- `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
+- `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.
+- `--local-changes` — Run an Avrea CI workflow at HEAD plus staged and unstaged changes to tracked files.
+- `--include-untracked` — With --local-changes, also include files that are neither tracked nor ignored.
+- `--allow-untracked-secrets` — With --include-untracked, include files whose names suggest secrets.
+- `--allow-large-untracked` — With --include-untracked, include more than 50 MiB of untracked content.
+- `--event <CHOICE>` — Event a run at local state simulates. _(choices: `push`, `pull_request`, `workflow_dispatch`)_
 
 #### `avr workflow view`
 

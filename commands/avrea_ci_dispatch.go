@@ -104,8 +104,9 @@ func submitAvreaCIDispatch(ctx context.Context, d Dependencies, api *client.Clie
 
 // awaitAvreaCIRun reads the dispatch receipt until it names the run. It
 // returns no run ID when the receipt names none after 90 seconds, and reports
-// whether the receipt could be read at all.
-func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, admission string) (string, bool, error) {
+// whether the receipt could be read at all. A rejected dispatch exits with
+// the rejected code.
+func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, admission string, rejected int) (string, bool, error) {
 	read := false
 	for deadline := d.Now().Add(90 * time.Second); d.Now().Before(deadline); {
 		receipt, err := api.WorkflowAdmission(ctx, org, repo, admission)
@@ -119,9 +120,9 @@ func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api
 			}
 			if fieldText(receipt, "state") == "rejected" {
 				if reason := fieldText(receipt, "reason"); reason != "" {
-					return "", true, &ExitError{1, "Error: Avrea CI rejected the dispatch: " + output.CellText(reason)}
+					return "", true, &ExitError{rejected, "Error: Avrea CI rejected the dispatch: " + output.CellText(reason)}
 				}
-				return "", true, &ExitError{1, "Error: Avrea CI rejected the dispatch without giving a reason."}
+				return "", true, &ExitError{rejected, "Error: Avrea CI rejected the dispatch without giving a reason."}
 			}
 		} else {
 			if ctx.Err() != nil {

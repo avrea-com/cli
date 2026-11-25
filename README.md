@@ -180,7 +180,7 @@ What the agent needs to know:
 - **Sign in:** start `avr auth device-login --no-qr` in the background; it prints a link and code, then waits until the user approves them in a browser. For unattended agents, create a [personal access token](#tokens-for-ci-scripts-and-agents) and set `AVR_TOKEN` and `AVR_ORG`.
 - **No prompts:** set `AVR_PROMPT_DISABLED=1` so a command fails instead of waiting for input, and pass `--yes` only where the action is intended.
 - **Structured output:** `--json '?'` lists a command's fields, `--json a,b` selects them, and `--jq` filters them without a separate `jq`.
-- **Exit codes:** `0` success, `1` failure, `2` usage error, `4` sign-in required, `130` interrupted.
+- **Exit codes:** `0` success, `1` failure, `2` usage error, `4` sign-in required, `130` interrupted. A run at local state adds `5` snapshot failed, `6` push failed and `7` refused.
 - **Discovery:** `avr --help`, `avr <command> --help`, the [command reference](https://docs.avrea.com/cli/reference/) and its machine-readable form, [`docs/reference.json`](https://github.com/avrea-com/cli/blob/main/docs/reference.json). `avr api <endpoint>` calls any Avrea API endpoint the CLI does not cover yet.
 
 ```sh
@@ -234,6 +234,20 @@ avr run rerun <run> --failed
 avr run cancel <run>
 avr workflow run ci.yml --ref feat/x -f env=staging --watch --exit-status
 ```
+
+**Run Avrea CI at local state**
+
+Test a change before pushing a branch. The CLI commits a snapshot on top of `HEAD` without touching your checkout, pushes it to the repository's Avrea mirrors and runs the workflow there:
+
+| Command | Runs |
+|---|---|
+| `avr workflow run ci.yml` | the tip of the default branch |
+| `avr workflow run ci.yml --ref feat/x` | the tip of that branch or tag |
+| `avr workflow run ci.yml --local-head` | your `HEAD` commit, pushed or not |
+| `avr workflow run ci.yml --local-changes` | `HEAD` plus staged and unstaged changes to tracked files |
+| `avr workflow run ci.yml --local-changes --include-untracked` | also files that are neither tracked nor ignored |
+
+`ci.yml` means `.avrea/workflows/ci.yml` in the snapshot, so a new workflow runs before the default branch has it. Ignored files are never included, and `--include-untracked` refuses likely secrets such as `.env` or `*.pem` and more than 50 MiB of untracked content unless told otherwise. `--event push|pull_request|workflow_dispatch` picks the event the run simulates. It needs Git mirroring for the repository and the feature enabled for your organization.
 
 **Metrics, logs and right-sizing**
 
@@ -311,7 +325,7 @@ When stdout is not a terminal, list commands print tab-separated rows without co
 
 **Exit codes**
 
-`0` success, `1` failure, `2` usage error, `4` sign-in required, `130` interrupted with Ctrl-C.
+`0` success, `1` failure, `2` usage error, `4` sign-in required, `130` interrupted with Ctrl-C. `avr workflow run` at local state also exits `5` when the snapshot cannot be captured, `6` when a push to a mirror fails and `7` when Avrea refuses the snapshot or the run.
 
 ```sh
 avr run list >/dev/null
