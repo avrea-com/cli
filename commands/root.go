@@ -318,7 +318,7 @@ func NewRoot(deps Dependencies) *cobra.Command {
 	login.Hidden = true
 	logout := NewLogout(d)
 	logout.Hidden = true
-	root.AddCommand(login, logout, NewInternal(d), NewFeedback(d), NewSkill(d), NewReference(d))
+	root.AddCommand(login, logout, NewInternal(d), NewFeedback(d), NewSkill(d), NewReference(d), NewMCP(d))
 	configureHelp(root, d)
 	return root
 }

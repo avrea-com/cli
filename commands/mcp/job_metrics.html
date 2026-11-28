@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job metrics</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#fcfcfb, #1a1a19));
+    --ink: var(--color-text-primary, light-dark(#0b0b0b, #f0efec));
+    --ink-2: var(--color-text-secondary, light-dark(#52514e, #c3c2b7));
+    --rule: var(--color-border-secondary, light-dark(#e4e3df, #3a3a37));
+    --series: light-dark(#2a78d6, #3987e5);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px 16px 14px; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 var(--font-sans, system-ui, sans-serif);
+  }
+  header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .sub, .stat, .tick, summary, th { color: var(--ink-2); }
+  .sub { margin-top: 2px; }
+  button {
+    font: inherit; color: var(--ink); background: none; white-space: nowrap; cursor: pointer;
+    border: 1px solid var(--rule); border-radius: var(--border-radius-md, 6px); padding: 3px 9px;
+  }
+  button:hover { border-color: var(--ink-2); }
+  section { margin-top: 12px; }
+  .head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .stat { font-variant-numeric: tabular-nums; text-align: right; }
+  .stat b { color: var(--ink); font-weight: 600; }
+  svg { display: block; width: 100%; height: 120px; margin-top: 4px; touch-action: none; }
+  .grid { stroke: var(--rule); stroke-width: 1; }
+  .tick { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .area { fill: var(--series); opacity: .12; }
+  .cross { stroke: var(--ink-2); stroke-width: 1; }
+  .dot { fill: var(--series); stroke: var(--bg); stroke-width: 2; }
+  .empty { color: var(--ink-2); padding: 14px 0; white-space: pre-wrap; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; }
+  table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 2px 14px 2px 0; font-weight: 400; }
+  th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<div id="root"><div class="empty">Waiting for metrics.</div></div>
+<script>
+"use strict";
+// Speaks the MCP Apps view protocol (JSON-RPC over postMessage) directly, so
+// the page has no dependencies and loads nothing from the network.
+const SVG = "http://www.w3.org/2000/svg";
+const LABELS = { cpu: "CPU", memory: "Memory", filesystem: "Disk space", load: "Load", "disk-io": "Disk I/O", "disk-ops": "Disk operations", network: "Network" };
+const root = document.getElementById("root");
+const pending = new Map();
+let nextId = 1, data = null, panels = [];
+
+function post(message) { window.parent.postMessage(message, "*"); }
+function notify(method, params) { post({ jsonrpc: "2.0", method, params }); }
+function request(method, params) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    post({ jsonrpc: "2.0", id, method, params });
+  });
+}
+
+window.addEventListener("message", (event) => {
+  const m = event.data;
+  if (event.source !== window.parent || !m || m.jsonrpc !== "2.0") return;
+  if (m.method === undefined) {
+    const waiting = pending.get(m.id);
+    if (!waiting) return;
+    pending.delete(m.id);
+    if (m.error) waiting.reject(m.error); else waiting.resolve(m.result);
+  } else if (m.method === "ui/notifications/tool-result") {
+    showResult(m.params);
+  } else if (m.method === "ui/notifications/tool-cancelled") {
+    showMessage("The request was cancelled.");
+  } else if (m.method === "ui/notifications/host-context-changed") {
+    applyContext(m.params);
+  } else if (m.id !== undefined) {
+    if (m.method === "ping" || m.method === "ui/resource-teardown") post({ jsonrpc: "2.0", id: m.id, result: {} });
+    else post({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+
+function applyContext(context) {
+  if (!context) return;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const variables = context.styles && context.styles.variables;
+  for (const name in variables || {}) {
+    if (name.startsWith("--") && variables[name]) document.documentElement.style.setProperty(name, variables[name]);
+  }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function svg(tag, attributes) {
+  const node = document.createElementNS(SVG, tag);
+  for (const name in attributes) node.setAttribute(name, attributes[name]);
+  return node;
+}
+
+function showMessage(text) {
+  data = null; panels = [];
+  root.replaceChildren(el("div", "empty", text));
+}
+function showResult(result) {
+  const content = result && result.structuredContent;
+  if (!result || result.isError || !content || !Array.isArray(content.series)) {
+    const text = ((result && result.content) || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    showMessage(text || "No metrics to show.");
+    return;
+  }
+  if (content.series.every((series) => series.points.length === 0)) {
+    // Nothing to draw: say why, in the tool's own words.
+    const text = (result.content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    showMessage(text || "This job has no samples.");
+    return;
+  }
+  data = content;
+  render();
+}
+
+function formatValue(value, unit) {
+  if (unit === "ratio") return Math.round(value * 100) + "%";
+  if (unit === "bytes" || unit.startsWith("bytes")) {
+    const suffix = unit === "bytes" ? "" : unit.slice(5).replace("/sec", "/s");
+    for (const [size, name] of [[2 ** 30, "GiB"], [2 ** 20, "MiB"], [2 ** 10, "KiB"]]) {
+      if (value >= size) return (value / size).toFixed(value / size < 10 ? 1 : 0) + " " + name + suffix;
+    }
+    return Math.round(value) + " B" + suffix;
+  }
+  const number = value >= 10000 ? Math.round(value / 1000) + "k" : value >= 1000 ? (value / 1000).toFixed(1) + "k"
+    : value >= 100 ? Math.round(value) : value.toFixed(value >= 10 ? 1 : 2);
+  return unit === "load" ? String(number) : number + " " + unit.replace("operations", "ops").replace("/sec", "/s");
+}
+function formatElapsed(seconds) {
+  seconds = Math.max(0, Math.round(seconds));
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = String(seconds % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + s : m + ":" + s;
+}
+function niceCeiling(value, unit) {
+  if (!(value > 0)) return 1;
+  // Round byte counts in the binary unit they are labelled with.
+  let scale = 1;
+  if (unit.startsWith("bytes")) scale = [2 ** 30, 2 ** 20, 2 ** 10].find((size) => value >= size) || 1;
+  value /= scale;
+  const power = 10 ** Math.floor(Math.log10(value)), fraction = value / power;
+  return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * power * scale;
+}
+function timeStep(span) {
+  return [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find((step) => span / step <= 6) || 14400;
+}
+
+function render() {
+  const header = el("header");
+  const titles = el("div");
+  titles.append(el("h1", "", data.name || data.job), el("div", "sub", [data.runner, data.state, data.duration].filter(Boolean).join(" · ")));
+  header.append(titles);
+  if (data.url) {
+    const open = el("button", "", "Open in Avrea");
+    open.addEventListener("click", () => { request("ui/open-link", { url: data.url }).catch(() => {}); });
+    header.append(open);
+  }
+  const times = data.series.flatMap((series) => series.points.map((point) => point[0]));
+  const start = Math.min(...times), end = Math.max(...times);
+  const nodes = [header];
+  panels = data.series.map((series) => {
+    const section = el("section"), head = el("div", "head"), stat = el("div", "stat");
+    head.append(el("h2", "", LABELS[series.source] || series.source), stat);
+    section.append(head);
+    const panel = { series, stat, start, end: end > start ? end : start + 1 };
+    if (series.points.length === 0) {
+      section.append(el("div", "empty", "No samples."));
+    } else {
+      panel.chart = svg("svg", { role: "img", "aria-label": (LABELS[series.source] || series.source) + " over time" });
+      panel.chart.addEventListener("pointermove", (event) => hover(panel, event));
+      panel.chart.addEventListener("pointerleave", () => hover(null));
+      section.append(panel.chart);
+    }
+    nodes.push(section);
+    return panel;
+  });
+  nodes.push(table());
+  root.replaceChildren(...nodes);
+  draw();
+}
+
+function table() {
+  const details = el("details"), body = el("table"), head = el("tr");
+  details.append(el("summary", "", "Values"));
+  for (const name of ["", "Average", "Peak", "Last"]) head.append(el("th", "", name));
+  body.append(head);
+  for (const series of data.series) {
+    const row = el("tr");
+    row.append(el("td", "", LABELS[series.source] || series.source));
+    for (const value of [series.average, series.peak, series.last]) {
+      row.append(el("td", "", series.points.length ? formatValue(value, series.unit) : "-"));
+    }
+    body.append(row);
+  }
+  details.append(body);
+  return details;
+}
+
+function summary(panel) {
+  const s = panel.series;
+  if (s.points.length === 0) { panel.stat.textContent = ""; return; }
+  let text = "avg " + formatValue(s.average, s.unit) + " · peak " + formatValue(s.peak, s.unit);
+  if (s.capacity) text += " of " + formatValue(s.capacity, s.unit);
+  panel.stat.textContent = text;
+}
+
+const MARGIN = { left: 64, right: 12, top: 6, bottom: 18 }, HEIGHT = 120;
+
+function draw() {
+  for (const panel of panels) {
+    summary(panel);
+    if (!panel.chart) continue;
+    const s = panel.series, width = Math.max(200, panel.chart.clientWidth || 600);
+    const top = s.unit === "ratio" ? 1 : s.capacity || niceCeiling(s.peak, s.unit);
+    const x = (t) => MARGIN.left + (t - panel.start) / (panel.end - panel.start) * (width - MARGIN.left - MARGIN.right);
+    const y = (v) => HEIGHT - MARGIN.bottom - Math.min(v, top) / top * (HEIGHT - MARGIN.top - MARGIN.bottom);
+    Object.assign(panel, { x, y, width });
+    panel.chart.setAttribute("viewBox", "0 0 " + width + " " + HEIGHT);
+    const parts = [];
+    for (const fraction of [0, 0.5, 1]) {
+      const at = y(top * fraction);
+      parts.push(svg("line", { class: "grid", x1: MARGIN.left, x2: width - MARGIN.right, y1: at, y2: at }));
+      const label = svg("text", { class: "tick", x: MARGIN.left - 6, y: at + 3.5, "text-anchor": "end" });
+      label.textContent = formatValue(top * fraction, s.unit);
+      parts.push(label);
+    }
+    const span = panel.end - panel.start, step = timeStep(span);
+    for (let elapsed = 0; elapsed <= span; elapsed += step) {
+      const label = svg("text", { class: "tick", x: x(panel.start + elapsed), y: HEIGHT - 4, "text-anchor": elapsed === 0 ? "start" : "middle" });
+      label.textContent = formatElapsed(elapsed);
+      parts.push(label);
+    }
+    const path = s.points.map((point, i) => (i ? "L" : "M") + x(point[0]).toFixed(1) + " " + y(point[1]).toFixed(1)).join("");
+    const base = y(0).toFixed(1);
+    parts.push(svg("path", { class: "area", d: path + "L" + x(s.points[s.points.length - 1][0]).toFixed(1) + " " + base + "L" + x(s.points[0][0]).toFixed(1) + " " + base + "Z" }));
+    parts.push(svg("path", { class: "line", d: path }));
+    panel.cross = svg("line", { class: "cross", y1: MARGIN.top, y2: HEIGHT - MARGIN.bottom, visibility: "hidden" });
+    panel.dot = svg("circle", { class: "dot", r: 4, visibility: "hidden" });
+    parts.push(panel.cross, panel.dot);
+    panel.chart.replaceChildren(...parts);
+  }
+}
+
+// One crosshair across every chart, so CPU and memory read at the same moment.
+function hover(source, event) {
+  let time = null;
+  if (source) {
+    const box = source.chart.getBoundingClientRect();
+    const px = (event.clientX - box.left) / box.width * source.width;
+    const fraction = (px - MARGIN.left) / (source.width - MARGIN.left - MARGIN.right);
+    time = source.start + Math.min(1, Math.max(0, fraction)) * (source.end - source.start);
+  }
+  for (const panel of panels) {
+    if (!panel.chart) continue;
+    if (time === null) {
+      panel.cross.setAttribute("visibility", "hidden");
+      panel.dot.setAttribute("visibility", "hidden");
+      summary(panel);
+      continue;
+    }
+    let nearest = panel.series.points[0];
+    for (const point of panel.series.points) {
+      if (Math.abs(point[0] - time) < Math.abs(nearest[0] - time)) nearest = point;
+    }
+    const at = panel.x(nearest[0]);
+    panel.cross.setAttribute("x1", at); panel.cross.setAttribute("x2", at);
+    panel.dot.setAttribute("cx", at); panel.dot.setAttribute("cy", panel.y(nearest[1]));
+    panel.cross.setAttribute("visibility", "visible");
+    panel.dot.setAttribute("visibility", "visible");
+    const value = el("b", "", formatValue(nearest[1], panel.series.unit));
+    panel.stat.replaceChildren(value, " at " + formatElapsed(nearest[0] - panel.start));
+  }
+}
+
+new ResizeObserver(() => {
+  if (data) draw();
+  const box = document.documentElement.getBoundingClientRect();
+  notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+}).observe(document.documentElement);
+
+if (window.parent === window) {
+  showMessage("This view is drawn by an MCP client that supports MCP Apps.");
+} else {
+  request("ui/initialize", { appInfo: { name: "avrea-job-metrics", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+    .then((result) => {
+      applyContext(result && result.hostContext);
+      notify("ui/notifications/initialized", {});
+    })
+    .catch(() => showMessage("The client did not complete the MCP Apps handshake."));
+}
+</script>
+</body>
+</html>

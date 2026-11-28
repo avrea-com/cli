@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run metrics</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#fcfcfb, #1a1a19));
+    --ink: var(--color-text-primary, light-dark(#0b0b0b, #f0efec));
+    --ink-2: var(--color-text-secondary, light-dark(#52514e, #c3c2b7));
+    --rule: var(--color-border-secondary, light-dark(#e4e3df, #3a3a37));
+    --series: light-dark(#2a78d6, #3987e5);
+    --other: light-dark(#a3a29c, #6f6e69);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px 16px 14px; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 var(--font-sans, system-ui, sans-serif);
+  }
+  header { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .sub, .stat, .tick, summary, th, label, .note { color: var(--ink-2); }
+  .sub { margin-top: 2px; }
+  button, select {
+    font: inherit; color: var(--ink); background: var(--bg); cursor: pointer;
+    border: 1px solid var(--rule); border-radius: var(--border-radius-md, 6px); padding: 3px 9px;
+  }
+  button { white-space: nowrap; }
+  button:hover, select:hover { border-color: var(--ink-2); }
+  .pick { display: flex; gap: 8px; align-items: center; }
+  select { min-width: 0; flex: 0 1 auto; max-width: 100%; }
+  .key { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--series); vertical-align: middle; }
+  section { margin-top: 12px; }
+  .head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .stat { font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+  .stat b { color: var(--ink); font-weight: 600; }
+  svg { display: block; width: 100%; height: 150px; margin-top: 4px; touch-action: none; cursor: pointer; }
+  .grid { stroke: var(--rule); stroke-width: 1; }
+  .tick { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .job { fill: none; stroke: var(--other); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
+  .job.near { stroke: var(--ink); stroke-width: 1.5; opacity: 1; }
+  .job.picked { stroke: var(--series); stroke-width: 2; opacity: 1; }
+  .cross { stroke: var(--ink-2); stroke-width: 1; }
+  .dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }
+  .dot.picked { fill: var(--series); }
+  .empty { color: var(--ink-2); padding: 14px 0; white-space: pre-wrap; }
+  .note { margin-top: 10px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 2px 14px 2px 0; font-weight: 400; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  tbody tr { cursor: pointer; }
+  tbody tr.picked td:first-child { color: var(--series); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="root"><div class="empty">Waiting for metrics.</div></div>
+<script>
+"use strict";
+// Speaks the MCP Apps view protocol (JSON-RPC over postMessage) directly, so
+// the page has no dependencies and loads nothing from the network.
+const SVG = "http://www.w3.org/2000/svg";
+const root = document.getElementById("root");
+const pending = new Map();
+const LABELS = { cpu: "CPU", memory: "Memory", filesystem: "Disk space", load: "Load", "disk-io": "Disk I/O", "disk-ops": "Disk operations", network: "Network" };
+// One entry per metric asked for: its place in each job's series, and its unit.
+let metrics = [];
+let nextId = 1, data = null, panels = [], picked = 0, span = 1;
+
+function post(message) { window.parent.postMessage(message, "*"); }
+function notify(method, params) { post({ jsonrpc: "2.0", method, params }); }
+function request(method, params) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    post({ jsonrpc: "2.0", id, method, params });
+  });
+}
+
+window.addEventListener("message", (event) => {
+  const m = event.data;
+  if (event.source !== window.parent || !m || m.jsonrpc !== "2.0") return;
+  if (m.method === undefined) {
+    const waiting = pending.get(m.id);
+    if (!waiting) return;
+    pending.delete(m.id);
+    if (m.error) waiting.reject(m.error); else waiting.resolve(m.result);
+  } else if (m.method === "ui/notifications/tool-result") {
+    showResult(m.params);
+  } else if (m.method === "ui/notifications/tool-cancelled") {
+    showMessage("The request was cancelled.");
+  } else if (m.method === "ui/notifications/host-context-changed") {
+    applyContext(m.params);
+  } else if (m.id !== undefined) {
+    if (m.method === "ping" || m.method === "ui/resource-teardown") post({ jsonrpc: "2.0", id: m.id, result: {} });
+    else post({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+
+function applyContext(context) {
+  if (!context) return;
+  if (context.theme) document.documentElement.dataset.theme = context.theme;
+  const variables = context.styles && context.styles.variables;
+  for (const name in variables || {}) {
+    if (name.startsWith("--") && variables[name]) document.documentElement.style.setProperty(name, variables[name]);
+  }
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function svg(tag, attributes) {
+  const node = document.createElementNS(SVG, tag);
+  for (const name in attributes) node.setAttribute(name, attributes[name]);
+  return node;
+}
+
+function resultText(result) {
+  return ((result && result.content) || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+function showMessage(text) {
+  data = null; panels = [];
+  root.replaceChildren(el("div", "empty", text));
+}
+function showResult(result) {
+  const content = result && result.structuredContent;
+  if (!result || result.isError || !content || !Array.isArray(content.jobs)) {
+    showMessage(resultText(result) || "No metrics to show.");
+    return;
+  }
+  if (content.jobs.length === 0) {
+    // Nothing to draw: say why, in the tool's own words.
+    showMessage(resultText(result) || "No job of this run has samples.");
+    return;
+  }
+  data = content; picked = 0;
+  metrics = (data.sources || []).map((source, index) => {
+    // A rate's unit comes with the samples, so read it from a job that has them.
+    const sampled = data.jobs.map((job) => job.series[index]).find((series) => series && series.points.length);
+    const unit = sampled ? sampled.unit : "";
+    return { index, source, unit, label: LABELS[source] || source, format: (value) => formatValue(value, unit) };
+  });
+  span = Math.max(1, ...data.jobs.flatMap((job) => job.series.flatMap((series) => series.points.map((point) => point[0]))));
+  render();
+}
+
+function formatValue(value, unit) {
+  if (unit === "ratio") return Math.round(value * 100) + "%";
+  if (unit === "bytes" || unit.startsWith("bytes")) {
+    const suffix = unit === "bytes" ? "" : unit.slice(5).replace("/sec", "/s");
+    for (const [size, name] of [[2 ** 30, "GiB"], [2 ** 20, "MiB"], [2 ** 10, "KiB"]]) {
+      if (value >= size) return (value / size).toFixed(value / size < 10 ? 1 : 0) + " " + name + suffix;
+    }
+    return Math.round(value) + " B" + suffix;
+  }
+  const number = value >= 10000 ? Math.round(value / 1000) + "k" : value >= 1000 ? (value / 1000).toFixed(1) + "k"
+    : value >= 100 ? Math.round(value) : value.toFixed(value >= 10 ? 1 : 2);
+  return unit === "load" || !unit ? String(number) : number + " " + unit.replace("operations", "ops").replace("/sec", "/s");
+}
+function formatElapsed(seconds) {
+  seconds = Math.max(0, Math.round(seconds));
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = String(seconds % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + s : m + ":" + s;
+}
+function formatDuration(seconds) {
+  seconds = Math.round(seconds);
+  if (seconds < 60) return seconds + "s";
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
+  return (h ? h + "h " : "") + m + "m" + (s && !h ? " " + s + "s" : "");
+}
+function niceCeiling(value, unit) {
+  if (!(value > 0)) return 1;
+  // Round byte counts in the binary unit they are labelled with.
+  let scale = 1;
+  if (unit.startsWith("bytes")) scale = [2 ** 30, 2 ** 20, 2 ** 10].find((size) => value >= size) || 1;
+  value /= scale;
+  const power = 10 ** Math.floor(Math.log10(value)), fraction = value / power;
+  return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 4 ? 4 : fraction <= 5 ? 5 : fraction <= 8 ? 8 : 10) * power * scale;
+}
+function timeStep(length) {
+  return [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find((step) => length / step <= 6) || 14400;
+}
+function jobLabel(job) {
+  const failed = job.conclusion && job.conclusion !== "success" ? ", " + job.conclusion : "";
+  return job.name + " (" + formatDuration(job.duration_seconds) + failed + ")";
+}
+
+function render() {
+  const header = el("header"), titles = el("div");
+  const count = data.jobs.length + (data.jobs.length === 1 ? " job" : " jobs");
+  const names = [data.workflow, data.title].filter((name, i, all) => name && all.indexOf(name) === i);
+  titles.append(el("h1", "", names.join(" · ") || data.run_id),
+    el("div", "sub", [data.repository, data.conclusion, formatDuration(data.duration_seconds), count].filter(Boolean).join(" · ")));
+  header.append(titles);
+  if (data.url) {
+    const open = el("button", "", "Open in Avrea");
+    open.addEventListener("click", () => { request("ui/open-link", { url: data.url }).catch(() => {}); });
+    header.append(open);
+  }
+  const nodes = [header];
+  if (data.jobs.length > 1) {
+    const pick = el("div", "pick"), label = el("label", "", "Highlighted job"), select = el("select");
+    label.htmlFor = select.id = "job";
+    data.jobs.forEach((job, i) => {
+      const option = el("option", "", jobLabel(job));
+      option.value = i;
+      select.append(option);
+    });
+    select.addEventListener("change", () => choose(Number(select.value)));
+    pick.append(el("span", "key"), label, select);
+    nodes.push(pick);
+  }
+  panels = metrics.map((metric) => {
+    const section = el("section"), head = el("div", "head"), stat = el("div", "stat");
+    head.append(el("h2", "", metric.label), stat);
+    const chart = svg("svg", { role: "img", "aria-label": metric.label + " of each job over the run" });
+    const panel = { metric, stat, chart };
+    chart.addEventListener("pointermove", (event) => hover(panel, event));
+    chart.addEventListener("pointerleave", () => hover(null));
+    chart.addEventListener("click", () => { if (panel.near !== undefined) choose(panel.near); });
+    section.append(head, chart);
+    nodes.push(section);
+    return panel;
+  });
+  const notes = [];
+  if (data.jobs.length > 1) notes.push("Gray lines are the other jobs. Point at a line to read it, click to highlight it.");
+  if (data.jobs_without_samples) notes.push(data.jobs_without_samples + " jobs have no samples and are not drawn.");
+  if (data.jobs_omitted) notes.push(data.jobs_omitted + " of the shortest jobs were left out.");
+  if (notes.length) nodes.push(el("div", "note", notes.join(" ")));
+  nodes.push(table());
+  root.replaceChildren(...nodes);
+  draw();
+}
+
+function table() {
+  const details = el("details"), scroll = el("div", "scroll"), grid = el("table"), head = el("thead"), row = el("tr"), body = el("tbody");
+  details.append(el("summary", "", "Values by job"));
+  row.append(el("th", "", "Job"), el("th", "", "Duration"));
+  for (const metric of metrics) row.append(el("th", "", metric.label + " average"), el("th", "", metric.label + " peak"));
+  head.append(row);
+  data.jobs.forEach((job, i) => {
+    const line = el("tr", i === picked ? "picked" : "");
+    line.append(el("td", "", job.name), el("td", "", formatDuration(job.duration_seconds)));
+    for (const metric of metrics) {
+      const series = job.series[metric.index];
+      line.append(el("td", "", series.points.length ? metric.format(series.average) : "-"));
+      line.append(el("td", "", series.points.length ? metric.format(series.peak) : "-"));
+    }
+    line.addEventListener("click", () => choose(i));
+    body.append(line);
+  });
+  grid.append(head, body);
+  scroll.append(grid);
+  details.append(scroll);
+  return details;
+}
+
+function choose(index) {
+  if (index === picked || !data.jobs[index]) return;
+  picked = index;
+  const select = document.getElementById("job");
+  if (select) select.value = index;
+  root.querySelectorAll("tbody tr").forEach((row, i) => row.classList.toggle("picked", i === picked));
+  draw();
+  // Tell the model which job the reader is looking at.
+  const job = data.jobs[picked];
+  let text = "In the run metrics chart of run " + data.run_id + ", the reader highlighted job " + job.name + " (" + job.job_id + ", " +
+    job.conclusion + ", " + formatDuration(job.duration_seconds) + ").";
+  for (const metric of metrics) {
+    const series = job.series[metric.index];
+    if (!series.points.length) continue;
+    text += " " + metric.label + " average " + metric.format(series.average) + ", peak " + metric.format(series.peak) +
+      (series.capacity ? " of " + metric.format(series.capacity) : "") + ".";
+  }
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+function summary(panel) {
+  const job = data.jobs[picked], series = job.series[panel.metric.index];
+  if (!series.points.length) { panel.stat.textContent = "no samples for " + job.name; return; }
+  let text = "avg " + panel.metric.format(series.average) + " · peak " + panel.metric.format(series.peak);
+  if (series.capacity) text += " of " + panel.metric.format(series.capacity);
+  panel.stat.textContent = text;
+}
+
+const MARGIN = { left: 64, right: 12, top: 6, bottom: 18 }, HEIGHT = 150;
+
+function draw() {
+  for (const panel of panels) {
+    summary(panel);
+    const index = panel.metric.index, unit = panel.metric.unit, width = Math.max(200, panel.chart.clientWidth || 600);
+    const top = unit === "ratio" ? 1 : niceCeiling(Math.max(...data.jobs.map((job) => job.series[index].peak)), unit);
+    const x = (t) => MARGIN.left + t / span * (width - MARGIN.left - MARGIN.right);
+    const y = (v) => HEIGHT - MARGIN.bottom - Math.min(v, top) / top * (HEIGHT - MARGIN.top - MARGIN.bottom);
+    Object.assign(panel, { x, y, width, near: undefined });
+    panel.chart.setAttribute("viewBox", "0 0 " + width + " " + HEIGHT);
+    const parts = [];
+    for (const fraction of [0, 0.5, 1]) {
+      const at = y(top * fraction);
+      parts.push(svg("line", { class: "grid", x1: MARGIN.left, x2: width - MARGIN.right, y1: at, y2: at }));
+      const label = svg("text", { class: "tick", x: MARGIN.left - 6, y: at + 3.5, "text-anchor": "end" });
+      label.textContent = panel.metric.format(top * fraction);
+      parts.push(label);
+    }
+    const step = timeStep(span);
+    for (let elapsed = 0; elapsed <= span; elapsed += step) {
+      const label = svg("text", { class: "tick", x: x(elapsed), y: HEIGHT - 4, "text-anchor": elapsed === 0 ? "start" : "middle" });
+      label.textContent = formatElapsed(elapsed);
+      parts.push(label);
+    }
+    panel.lines = data.jobs.map((job, i) => {
+      const points = job.series[index].points;
+      if (!points.length) return null;
+      // A job with one sample still needs a visible mark.
+      const d = points.length === 1
+        ? "M" + (x(points[0][0]) - 2).toFixed(1) + " " + y(points[0][1]).toFixed(1) + "h4"
+        : points.map((point, n) => (n ? "L" : "M") + x(point[0]).toFixed(1) + " " + y(point[1]).toFixed(1)).join("");
+      return svg("path", { class: i === picked ? "job picked" : "job", d });
+    });
+    // The highlighted job is drawn last, on top of the others.
+    parts.push(...panel.lines.filter((line, i) => line && i !== picked));
+    if (panel.lines[picked]) parts.push(panel.lines[picked]);
+    panel.cross = svg("line", { class: "cross", y1: MARGIN.top, y2: HEIGHT - MARGIN.bottom, visibility: "hidden" });
+    panel.dot = svg("circle", { class: "dot", r: 4, visibility: "hidden" });
+    parts.push(panel.cross, panel.dot);
+    panel.chart.replaceChildren(...parts);
+  }
+}
+
+// The sample of a job nearest to a moment, or null when the job was not
+// running then.
+function sampleAt(points, time) {
+  if (!points.length || time < points[0][0] - 5 || time > points[points.length - 1][0] + 5) return null;
+  let nearest = points[0];
+  for (const point of points) {
+    if (Math.abs(point[0] - time) < Math.abs(nearest[0] - time)) nearest = point;
+  }
+  return nearest;
+}
+
+// Pointing reads the line nearest to the pointer, in both charts at once.
+function hover(source, event) {
+  let near, time = null;
+  if (source) {
+    const box = source.chart.getBoundingClientRect();
+    const px = (event.clientX - box.left) / box.width * source.width, py = (event.clientY - box.top) / box.height * HEIGHT;
+    time = Math.min(1, Math.max(0, (px - MARGIN.left) / (source.width - MARGIN.left - MARGIN.right))) * span;
+    let best = Infinity;
+    data.jobs.forEach((job, i) => {
+      const sample = sampleAt(job.series[source.metric.index].points, time);
+      if (!sample) return;
+      const distance = Math.abs(source.y(sample[1]) - py);
+      if (distance < best) { best = distance; near = i; }
+    });
+  }
+  for (const panel of panels) {
+    panel.near = near;
+    panel.lines.forEach((line, i) => { if (line) line.classList.toggle("near", i === near && i !== picked); });
+    const job = near === undefined ? null : data.jobs[near];
+    const sample = job && sampleAt(job.series[panel.metric.index].points, time);
+    if (!sample) {
+      panel.cross.setAttribute("visibility", "hidden");
+      panel.dot.setAttribute("visibility", "hidden");
+      summary(panel);
+      continue;
+    }
+    const at = panel.x(sample[0]);
+    panel.cross.setAttribute("x1", at); panel.cross.setAttribute("x2", at);
+    panel.dot.setAttribute("cx", at); panel.dot.setAttribute("cy", panel.y(sample[1]));
+    panel.dot.setAttribute("class", near === picked ? "dot picked" : "dot");
+    panel.cross.setAttribute("visibility", "visible");
+    panel.dot.setAttribute("visibility", "visible");
+    panel.stat.replaceChildren(job.name + ": ", el("b", "", panel.metric.format(sample[1])), " at " + formatElapsed(sample[0]));
+  }
+}
+
+new ResizeObserver(() => {
+  if (data) draw();
+  const box = document.documentElement.getBoundingClientRect();
+  notify("ui/notifications/size-changed", { width: Math.ceil(box.width), height: Math.ceil(box.height) });
+}).observe(document.documentElement);
+
+if (window.parent === window) {
+  showMessage("This view is drawn by an MCP client that supports MCP Apps.");
+} else {
+  request("ui/initialize", { appInfo: { name: "avrea-run-metrics", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+    .then((result) => {
+      applyContext(result && result.hostContext);
+      notify("ui/notifications/initialized", {});
+    })
+    .catch(() => showMessage("The client did not complete the MCP Apps handshake."));
+}
+</script>
+</body>
+</html>

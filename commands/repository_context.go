@@ -62,6 +62,22 @@ func parseGitRemote(raw string) (name, platform string) {
 	return name, platform
 }
 
+// workingRepository is the repository a command defaults to: AVR_REPO, else
+// the working directory's origin remote, with the platform its host implies.
+// detected reports the remote case. Outside a checkout the name is empty and
+// err is set only when ctx ended.
+func workingRepository(ctx context.Context, d Dependencies, cfg config.Config) (name, platform string, detected bool, err error) {
+	if cfg.Repo != "" {
+		return cfg.Repo, "", false, nil
+	}
+	remote, err := d.GitRemote(ctx)
+	if err != nil {
+		return "", "", false, ctx.Err()
+	}
+	name, platform = parseGitRemote(remote)
+	return name, platform, true, nil
+}
+
 type missingRepository struct{ message string }
 
 func (e *missingRepository) Error() string { return e.message }
@@ -167,14 +183,8 @@ func resolveRepository(ctx context.Context, d Dependencies, cfg config.Config, a
 // which a command may drop when the organization does not have it. No
 // repository at all is "" without an error.
 func detectRepository(ctx context.Context, d Dependencies, cfg config.Config) (name, platform string, fromRemote bool, err error) {
-	name = cfg.Repo
-	if name == "" {
-		remote, err := d.GitRemote(ctx)
-		if err != nil {
-			return "", "", false, ctx.Err()
-		}
-		name, platform = parseGitRemote(remote)
-		fromRemote = true
+	if name, platform, fromRemote, err = workingRepository(ctx, d, cfg); err != nil {
+		return "", "", false, err
 	}
 	if name != "" && d.IsErrorTerminal() && d.Getenv("AVR_REPO") != name {
 		_, _ = fmt.Fprintln(d.Err, d.errorPaint("(using repo: "+output.CellText(name)+")", "2"))
