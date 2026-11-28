@@ -43,7 +43,7 @@ function render() {
   scroll.append(table);
   root.replaceChildren(
     heading("Build cache · " + data.repository, bytes(total) + " of " + bytes(usage.quota_bytes || 0) + " used" + (usage.over_quota ? " · over quota" : ""), null,
-      button("Share with Claude", share)),
+      button("Share with the agent", share)),
     gauge, types, tools, scroll);
   fill();
 }

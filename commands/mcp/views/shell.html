@@ -166,7 +166,8 @@ function heading(title, sub, state, ...actions) {
   if (state) left.append(icon(state));
   const brand = svg("svg", { class: "brand", role: "img", "aria-label": "Avrea" });
   brand.append(svg("use", { href: "#avrea-logo" }));
-  words.append(brand, el("h1", "", title), el("div", "sub", sub));
+  words.append(brand, el("h1", "", title));
+  if (sub) words.append(el("div", "sub", sub));
   left.append(words);
   right.append(...actions.filter(Boolean));
   top.append(left, right);

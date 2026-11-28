@@ -52,7 +52,7 @@ function render() {
   const failing = jobs.filter((job) => tone(stateOf(job)) === "bad");
   root.replaceChildren(
     heading(headline, [data.title, data.repository, data.branch, (data.head_sha || "").slice(0, 7)].filter(Boolean).join(" · "), overall,
-      failing.length && button("Ask Claude about the failures", () => say("Diagnose the failing checks of commit " + data.head_sha.slice(0, 7) + " in " + data.repository + ": " +
+      failing.length && button("Ask the agent about the failures", () => say("Diagnose the failing checks of commit " + data.head_sha.slice(0, 7) + " in " + data.repository + ": " +
         [...new Set(failing.map((job) => job.run.run_id))].join(", ") + "."))),
     stack, legend, tools, list);
 }

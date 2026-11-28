@@ -39,7 +39,7 @@ function render() {
   const failing = (counts.failed || 0) + (counts.errored || 0);
   root.replaceChildren(
     heading(failing ? failing + " failing tests" : "No failing tests", ["Job " + data.job_id, (data.commit_sha || "").slice(0, 7), "reports " + data.reporting_state].join(" · "), failing ? "failure" : "success",
-      failing && button("Ask Claude about the failures", () => say("Explain the failing tests of job " + data.job_id + " and what they have in common."))),
+      failing && button("Ask the agent about the failures", () => say("Explain the failing tests of job " + data.job_id + " and what they have in common."))),
     stack, legend, tools, list);
   fill();
 }

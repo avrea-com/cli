@@ -37,7 +37,7 @@ function render() {
   const cols = el("div", "cols");
   cols.append(parts.steps, parts.log);
   root.replaceChildren(
-    heading(data.job_name || data.job_id, sub, stateOf(data), button("Share matches with Claude", share), data.url && button("Open in Avrea", () => openLink(data.url))),
+    heading(data.job_name || data.job_id, sub, stateOf(data), button("Share matches with the agent", share), data.url && button("Open in Avrea", () => openLink(data.url))),
     tools, parts.levels, cols);
   fill();
   parts.log.scrollTop = parts.log.scrollHeight;

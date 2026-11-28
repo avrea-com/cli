@@ -27,7 +27,7 @@ function render() {
   body = el("tbody");
   table.append(body);
   scroll.append(table);
-  root.replaceChildren(heading("Workflow runs", "Newest first. Click a run to open its page here."), tools, scroll);
+  root.replaceChildren(heading("Workflow runs", ""), tools, scroll);
   fill();
 }
 

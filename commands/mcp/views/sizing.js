@@ -52,7 +52,7 @@ function render() {
   if (data.jobs_omitted) notes.push(data.jobs_omitted + " of the shortest jobs left out");
   root.replaceChildren(
     heading("Runner sizing · " + data.workflow, [data.repository, data.title, duration(data.duration_seconds)].filter(Boolean).join(" · "), data.conclusion,
-      counts.roomy && button("Ask Claude what to shrink", () => say("Which jobs of Avrea run " + data.run_id + " could use a smaller runner, and which need a larger one?"))),
+      counts.roomy && button("Ask the agent what to shrink", () => say("Which jobs of Avrea run " + data.run_id + " could use a smaller runner, and which need a larger one?"))),
     tools, scroll,
     el("div", "sub", ["Tight: average CPU above 85% or peak memory above 90% of the runner. Oversized: peak CPU and peak memory below 50%."].concat(notes).join(" · ")));
 }

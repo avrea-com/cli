@@ -25,7 +25,7 @@ function render() {
   const body = el("div");
   root.replaceChildren(
     heading(data.display_title || data.workflow_name, sub, stateOf(data),
-      failed && button("Ask Claude why it failed", () => say("Diagnose Avrea run " + data.run_id + " and explain why it failed.")),
+      failed && button("Ask the agent why it failed", () => say("Diagnose Avrea run " + data.run_id + " and explain why it failed.")),
       data.url && button("Open in Avrea", () => openLink(data.url))),
     el("div", "tools"), body);
   root.querySelector(".tools").append(chips([["jobs", "Jobs (" + data.jobs.length + ")"], ["timeline", "Timeline"]], tab, (value) => { tab = value; render(); }));
@@ -73,7 +73,7 @@ function toggle(key, step) {
     const content = result.structuredContent || {};
     const text = result.isError ? (result.content || []).map((part) => part.text).join("\n") : content.log;
     logs.set(key, (content.truncated ? "(the last " + content.lines + " of " + content.total_lines + " lines)\n" : "") + (text || "No log lines for this step."));
-  }).catch((error) => logs.set(key, "This client did not let the view read the log: " + (error && error.message || "refused") + ". Ask Claude for the step's logs instead."))
+  }).catch((error) => logs.set(key, "This client did not let the view read the log: " + (error && error.message || "refused") + ". Ask the agent for the step's logs instead."))
     .finally(() => { if (logs.has(key)) render(); });
 }
 
