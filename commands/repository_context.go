@@ -16,10 +16,29 @@ import (
 )
 
 func gitOrigin(ctx context.Context) (string, error) {
+	return gitOriginIn(ctx, "")
+}
+
+// gitOriginIn reads the origin remote of the checkout at dir, or of the
+// working directory when dir is empty.
+func gitOriginIn(ctx context.Context, dir string) (string, error) {
+	data, err := gitOutput(ctx, dir, "remote", "get-url", "origin")
+	return strings.TrimSpace(string(data)), err
+}
+
+// gitWorkTree reports whether dir is inside a Git work tree.
+func gitWorkTree(ctx context.Context, dir string) bool {
+	data, err := gitOutput(ctx, dir, "rev-parse", "--is-inside-work-tree")
+	return err == nil && strings.TrimSpace(string(data)) == "true"
+}
+
+func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	data, err := exec.CommandContext(ctx, "git", "remote", "get-url", "origin").Output()
-	return strings.TrimSpace(string(data)), err
+	if dir != "" {
+		args = append([]string{"-C", dir}, args...)
+	}
+	return exec.CommandContext(ctx, "git", args...).Output()
 }
 
 var repositoryIDPattern = lazyRegexp("^rep-[0-9a-f]{32}$")

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/avrea-com/cli/config"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -35,6 +36,8 @@ type mcpFakeRemote struct {
 	// context is what get_context returns, as structured content and as its
 	// JSON text.
 	context map[string]any
+	// addMethods registers custom methods once the server exists.
+	addMethods func(*mcp.Server)
 }
 
 func (f *mcpFakeRemote) record(name string, raw json.RawMessage) map[string]any {
@@ -68,8 +71,22 @@ func mcpTestSchema(t *testing.T, text string) map[string]any {
 
 func newMCPFakeRemote(t *testing.T) *mcpFakeRemote {
 	t.Helper()
+	return newMCPFakeRemoteWith(t, nil)
+}
+
+// newMCPFakeRemoteWith lets setup add to the server before it serves, for
+// example the events extension, which is fixed when the server is created.
+func newMCPFakeRemoteWith(t *testing.T, setup func(*mcpFakeRemote, *mcp.ServerOptions)) *mcpFakeRemote {
+	t.Helper()
 	f := &mcpFakeRemote{arguments: map[string][]map[string]any{}, context: map[string]any{"host": "https://api.example.test"}}
-	f.server = mcp.NewServer(&mcp.Implementation{Name: "remote-avrea", Version: "9.9.9"}, &mcp.ServerOptions{Instructions: "Remote instructions, verbatim."})
+	options := &mcp.ServerOptions{Instructions: "Remote instructions, verbatim."}
+	if setup != nil {
+		setup(f, options)
+	}
+	f.server = mcp.NewServer(&mcp.Implementation{Name: "remote-avrea", Version: "9.9.9"}, options)
+	if f.addMethods != nil {
+		f.addMethods(f.server)
+	}
 	f.server.AddTool(&mcp.Tool{
 		Name:        "list_runs",
 		Description: "List runs.",
@@ -132,8 +149,23 @@ func newMCPFakeRemote(t *testing.T) *mcpFakeRemote {
 type mcpConnectorTest struct {
 	remote    *mcpFakeRemote
 	connector *mcpConnector
+	server    *mcp.Server
+	client    *mcp.Client
 	session   *mcp.ClientSession
 	changed   chan struct{}
+}
+
+// mcpConnectorSetup varies newMCPConnectorTestWith. The zero value is a
+// remote without events and a client with the SDK's default capabilities.
+type mcpConnectorSetup struct {
+	org    string
+	remote *mcpFakeRemote
+	// client adjusts the local client before it connects.
+	client func(*mcp.ClientOptions)
+	roots  []*mcp.Root //nolint:staticcheck // Roots are deprecated, but clients still send them.
+	// protocolVersion is the version the client asks for; empty is the SDK's
+	// latest.
+	protocolVersion string
 }
 
 // newMCPConnectorTest starts the connector against a fake remote, with a
@@ -146,34 +178,52 @@ func newMCPConnectorTest(t *testing.T) *mcpConnectorTest {
 
 func newMCPConnectorTestWithOrg(t *testing.T, org string) *mcpConnectorTest {
 	t.Helper()
-	test := &mcpConnectorTest{remote: newMCPFakeRemote(t), changed: make(chan struct{}, 16)}
+	return newMCPConnectorTestWith(t, mcpConnectorSetup{org: org})
+}
+
+func newMCPConnectorTestWith(t *testing.T, setup mcpConnectorSetup) *mcpConnectorTest {
+	t.Helper()
+	if setup.remote == nil {
+		setup.remote = newMCPFakeRemote(t)
+	}
+	test := &mcpConnectorTest{remote: setup.remote, changed: make(chan struct{}, 16)}
 	d, _, _ := testDeps(t)
 	d.GitRemote = func(context.Context) (string, error) { return "git@github.com:acme/web.git", nil }
 	d.LoadConfig = func() (config.Config, error) {
-		return config.Config{Host: "https://api.example.test", Token: mcpRemoteTestToken, Org: org}, nil
+		return config.Config{Host: "https://api.example.test", Token: mcpRemoteTestToken, Org: setup.org}, nil
 	}
+	d.Now = func() time.Time { return time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC) }
 	test.connector = newMCPConnector(d.defaults(), test.remote.url)
-	test.connector.head = func(context.Context) (string, string) { return "feature/x", "0123456789abcdef0123456789abcdef01234567" }
+	test.connector.head = func(context.Context, string) (string, string) {
+		return "feature/x", "0123456789abcdef0123456789abcdef01234567"
+	}
 	t.Cleanup(test.connector.close)
 	server, err := test.connector.start(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
+	test.server = server
 	serverSide, clientSide := mcp.NewInMemoryTransports()
 	local, err := server.Connect(t.Context(), serverSide, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = local.Close() })
-	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, &mcp.ClientOptions{
+	options := &mcp.ClientOptions{
 		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) {
 			select {
 			case test.changed <- struct{}{}:
 			default:
 			}
 		},
-	})
-	test.session, err = client.Connect(t.Context(), clientSide, nil)
+	}
+	if setup.client != nil {
+		setup.client(options)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, options)
+	client.AddRoots(setup.roots...) //nolint:staticcheck // Roots are deprecated, but clients still send them.
+	test.client = client
+	test.session, err = client.Connect(t.Context(), clientSide, &mcp.ClientSessionOptions{ProtocolVersion: setup.protocolVersion})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +373,7 @@ func TestMCPRemoteAddsLocalContext(t *testing.T) {
 	if err := resolved.Validate(structured); err != nil {
 		t.Fatalf("the augmented result must match the advertised output schema: %v", err)
 	}
-	want := map[string]any{"repository": "acme/web", "branch": "feature/x", "head_sha": "0123456789abcdef0123456789abcdef01234567", "organization_default": "acme"}
+	want := map[string]any{"repository": "acme/web", "branch": "feature/x", "head_sha": "0123456789abcdef0123456789abcdef01234567", "source": "working directory", "organization_default": "acme"}
 	if !reflect.DeepEqual(structured["local"], want) || structured["host"] != "https://api.example.test" {
 		t.Fatalf("got %v", structured)
 	}

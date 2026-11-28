@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -23,8 +22,8 @@ import (
 
 // The connector relays the hosted Avrea MCP server to a local client over
 // stdio. It adds what only a local process has: the stored credential, and
-// defaults for tool arguments from the working directory and the CLI's
-// configuration.
+// defaults for tool arguments from the client's roots or the working
+// directory, and from the CLI's configuration.
 
 const mcpRemoteConnectTimeout = 30 * time.Second
 
@@ -67,6 +66,7 @@ const mcpLocalContextSchema = `{
 		"repository": {"type": "string", "description": "owner/name from AVR_REPO or the working directory's origin remote."},
 		"branch": {"type": "string", "description": "The checked-out branch. Empty on a detached HEAD."},
 		"head_sha": {"type": "string", "description": "The checked-out commit."},
+		"source": {"type": "string", "enum": ["roots", "working directory"], "description": "Where the checkout was found: the first client root that is a Git work tree, or else the connector's working directory."},
 		"organization_default": {"type": "string", "description": "The default organization from avr config set org or AVR_ORG, as configured: a slug or an ID."}
 	}
 }`
@@ -75,6 +75,7 @@ type mcpLocalContext struct {
 	Repository          string `json:"repository"`
 	Branch              string `json:"branch"`
 	HeadSHA             string `json:"head_sha"`
+	Source              string `json:"source"`
 	OrganizationDefault string `json:"organization_default"`
 	// token is the credential the default was read with.
 	token string
@@ -92,8 +93,12 @@ type mcpConnector struct {
 	endpoint string
 	client   *mcp.Client
 	http     *http.Client
-	// head reads the checked-out branch and commit; tests replace it.
-	head func(context.Context) (branch, sha string)
+	// head reads the branch and commit checked out in a directory; tests
+	// replace it.
+	head func(ctx context.Context, dir string) (branch, sha string)
+	// sleep waits between polls of the remote for a push stream; tests
+	// replace it.
+	sleep func(context.Context, time.Duration) bool
 	// unauthorized is the outcome of the latest response from the remote: true
 	// after a 401, false after a success.
 	unauthorized atomic.Bool
@@ -109,7 +114,25 @@ type mcpConnector struct {
 	tools     []string
 	resources []string
 	templates []string
+	// events is whether the remote serves the events extension.
+	events bool
+
+	eventsMu sync.Mutex
+	// eventFill holds, per event type the remote listed, which arguments the
+	// connector fills.
+	eventFill map[string]mcpFill
+
+	// local is the local client's session, for reading its roots.
+	local   atomic.Pointer[mcp.ServerSession]
+	rootsMu sync.Mutex
+	// roots is the checkout found from the local client's roots; nil until
+	// read, and again after the roots change. rootsGen counts the changes.
+	roots    *mcpWorkdir
+	rootsGen int
 }
+
+// mcpFill is which arguments the connector fills when the caller omits them.
+type mcpFill struct{ repository, organization bool }
 
 // mcpRemoteEndpoint checks the remote URL and adds the experimental switch.
 // The stored credential goes to this URL, so plain HTTP is only accepted to
@@ -164,7 +187,7 @@ func (t mcpBearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func newMCPConnector(d Dependencies, endpoint string) *mcpConnector {
-	c := &mcpConnector{d: d, endpoint: endpoint, head: gitHead}
+	c := &mcpConnector{d: d, endpoint: endpoint, head: gitHead, sleep: mcpSleep, eventFill: map[string]mcpFill{}}
 	base := http.DefaultTransport
 	if d.HTTP != nil && d.HTTP.Transport != nil {
 		base = d.HTTP.Transport
@@ -181,6 +204,11 @@ func newMCPConnector(d Dependencies, endpoint string) *mcpConnector {
 			go c.refresh(context.WithoutCancel(ctx), req.Session)
 		},
 	})
+	for _, method := range []string{"events/list", "events/poll"} {
+		if err := mcp.AddSendingCustomMethod[*mcpRawParams, *mcpRawResult](c.client, method); err != nil {
+			panic(err) // Only when a method name collides with the SDK's own.
+		}
+	}
 	return c
 }
 
@@ -192,7 +220,15 @@ func (c *mcpConnector) start(ctx context.Context) (*mcp.Server, error) {
 	}
 	remote := session.InitializeResult()
 	info := &mcp.Implementation{Name: "avrea", Version: c.d.Version}
-	options := &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}}
+	options := &mcp.ServerOptions{
+		Capabilities: &mcp.ServerCapabilities{},
+		InitializedHandler: func(_ context.Context, req *mcp.InitializedRequest) {
+			c.local.Store(req.Session)
+		},
+		RootsListChangedHandler: func(context.Context, *mcp.RootsListChangedRequest) { //nolint:staticcheck // Roots are deprecated, but clients still send them.
+			c.rootsChanged()
+		},
+	}
 	if remote != nil {
 		if remote.ServerInfo != nil {
 			info = remote.ServerInfo
@@ -200,6 +236,7 @@ func (c *mcpConnector) start(ctx context.Context) (*mcp.Server, error) {
 		options.Instructions = remote.Instructions
 		if caps := remote.Capabilities; caps != nil {
 			options.Capabilities.Experimental, options.Capabilities.Extensions = caps.Experimental, caps.Extensions
+			_, c.events = caps.Extensions[mcpEventsExtension]
 			if caps.Tools != nil {
 				options.Capabilities.Tools = &mcp.ToolCapabilities{ListChanged: true}
 			}
@@ -211,6 +248,11 @@ func (c *mcpConnector) start(ctx context.Context) (*mcp.Server, error) {
 	c.syncMu.Lock()
 	c.server = mcp.NewServer(info, options)
 	c.syncMu.Unlock()
+	if c.events {
+		if err = c.addEvents(c.server); err != nil {
+			return nil, err
+		}
+	}
 	if err = c.sync(ctx, session); err != nil {
 		return nil, c.failure(ctx, err)
 	}
@@ -379,15 +421,15 @@ func (c *mcpConnector) addTool(remote *mcp.Tool) bool {
 		_, _ = fmt.Fprintf(c.d.Err, "avr mcp: skipping remote tool %q: its input schema is not an object schema\n", remote.Name)
 		return false
 	}
-	_, fillRepository := input.Properties["repository"]
-	_, fillOrganization := input.Properties["organization"]
+	fill := mcpFillFor(input.Properties)
 	isContext := remote.Name == "get_context"
 	tool := *remote
 	if isContext {
 		tool.OutputSchema = mcpWithLocalContext(remote.OutputSchema)
 	}
 	c.server.AddTool(&tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		arguments, err := c.fill(ctx, req.Params.Arguments, fillRepository, fillOrganization)
+		wd := c.workdir(ctx, req.Session)
+		arguments, err := c.fill(ctx, wd, req.Params.Arguments, fill)
 		if err != nil {
 			return nil, err
 		}
@@ -408,7 +450,7 @@ func (c *mcpConnector) addTool(remote *mcp.Tool) bool {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 		}
 		if isContext && !result.IsError {
-			c.addLocalContext(ctx, result)
+			c.addLocalContext(ctx, wd, result)
 		}
 		return result, nil
 	})
@@ -428,10 +470,17 @@ func (c *mcpConnector) readResource(ctx context.Context, req *mcp.ReadResourceRe
 	return result, nil
 }
 
-// fill adds the working directory's repository and the default organization
-// to arguments the caller left out. It never sets branch or commit: those
-// would silently narrow a question such as "recent runs".
-func (c *mcpConnector) fill(ctx context.Context, raw json.RawMessage, repository, organization bool) (json.RawMessage, error) {
+func mcpFillFor(properties map[string]json.RawMessage) mcpFill {
+	_, repository := properties["repository"]
+	_, organization := properties["organization"]
+	return mcpFill{repository: repository, organization: organization}
+}
+
+// fill adds the checkout's repository and the default organization to
+// arguments the caller left out. It never sets branch or commit: those would
+// silently narrow a question such as "recent runs".
+func (c *mcpConnector) fill(ctx context.Context, wd mcpWorkdir, raw json.RawMessage, fill mcpFill) (json.RawMessage, error) {
+	repository, organization := fill.repository, fill.organization
 	if !repository && !organization {
 		return raw, nil
 	}
@@ -446,7 +495,7 @@ func (c *mcpConnector) fill(ctx context.Context, raw json.RawMessage, repository
 	if !repository && !organization {
 		return raw, nil
 	}
-	local := c.localContext(ctx, false)
+	local := c.localContext(ctx, wd, false)
 	changed := false
 	if repository && local.Repository != "" {
 		arguments["repository"], changed = local.Repository, true
@@ -460,10 +509,10 @@ func (c *mcpConnector) fill(ctx context.Context, raw json.RawMessage, repository
 	return json.Marshal(arguments)
 }
 
-// localContext reads the working directory and the configuration. withHead
-// also reads the checked-out branch and commit.
-func (c *mcpConnector) localContext(ctx context.Context, withHead bool) mcpLocalContext {
-	var local mcpLocalContext
+// localContext reads the checkout at wd and the configuration. withHead also
+// reads the checked-out branch and commit.
+func (c *mcpConnector) localContext(ctx context.Context, wd mcpWorkdir, withHead bool) mcpLocalContext {
+	local := mcpLocalContext{Source: wd.source}
 	quiet := c.d
 	quiet.Err = io.Discard
 	cfg, _, err := quiet.configuration()
@@ -471,15 +520,19 @@ func (c *mcpConnector) localContext(ctx context.Context, withHead bool) mcpLocal
 		return local
 	}
 	local.OrganizationDefault, local.token = cfg.Org, cfg.Token
-	local.Repository, _, _, _ = workingRepository(ctx, c.d, cfg)
+	d := c.d
+	if dir := wd.dir; dir != "" {
+		d.GitRemote = func(ctx context.Context) (string, error) { return gitOriginIn(ctx, dir) }
+	}
+	local.Repository, _, _, _ = workingRepository(ctx, d, cfg)
 	if withHead {
-		local.Branch, local.HeadSHA = c.head(ctx)
+		local.Branch, local.HeadSHA = c.head(ctx, wd.dir)
 	}
 	return local
 }
 
-func (c *mcpConnector) addLocalContext(ctx context.Context, result *mcp.CallToolResult) {
-	local := c.localContext(ctx, true)
+func (c *mcpConnector) addLocalContext(ctx context.Context, wd mcpWorkdir, result *mcp.CallToolResult) {
+	local := c.localContext(ctx, wd, true)
 	if structured, ok := result.StructuredContent.(map[string]any); ok {
 		before, _ := json.Marshal(structured)
 		if c.applyOrganizationDefault(structured, local) {
@@ -496,7 +549,7 @@ func (c *mcpConnector) addLocalContext(ctx context.Context, result *mcp.CallTool
 		structured["local"] = local
 	}
 	text, _ := json.Marshal(local)
-	result.Content = append(result.Content, &mcp.TextContent{Text: "Local context from the connector's working directory and avr configuration: " + string(text)})
+	result.Content = append(result.Content, &mcp.TextContent{Text: "Local context read by the connector: " + string(text)})
 }
 
 // applyOrganizationDefault reconciles the remote's get_context result with
@@ -577,12 +630,11 @@ func mcpWithLocalContext(schema any) any {
 	return object
 }
 
-// gitHead returns the checked-out branch and commit, or empty values outside
-// a checkout. A detached HEAD has no branch.
-func gitHead(ctx context.Context) (branch, sha string) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	data, err := exec.CommandContext(ctx, "git", "rev-parse", "HEAD", "--abbrev-ref", "HEAD").Output()
+// gitHead returns the branch and commit checked out at dir (the working
+// directory when empty), or empty values outside a checkout. A detached HEAD
+// has no branch.
+func gitHead(ctx context.Context, dir string) (branch, sha string) {
+	data, err := gitOutput(ctx, dir, "rev-parse", "HEAD", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return "", ""
 	}
@@ -611,5 +663,9 @@ func serveMCPRemote(ctx context.Context, d Dependencies, remote string, experime
 		}
 		return &ExitError{1, "Error: " + err.Error() + "."}
 	}
-	return server.Run(ctx, &mcp.StdioTransport{})
+	var transport mcp.Transport = &mcp.StdioTransport{}
+	if c.events {
+		transport = &mcpEventTransport{Transport: transport, source: c.eventSource()}
+	}
+	return server.Run(ctx, transport)
 }

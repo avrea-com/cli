@@ -309,13 +309,32 @@ func (s *mcpState) addEvents(server *mcp.Server) error {
 		})
 }
 
+// mcpEventSource is what a push stream reads from: the local stand-in, or in
+// connector mode the remote server's events/poll.
+type mcpEventSource struct {
+	poll func(context.Context, mcpEventsSubscription) (*mcpEventsPollResult, error)
+	// wait blocks until the next poll is due. failures counts the polls that
+	// failed in a row, and nextPollMs is what the last successful one asked
+	// for. It reports false when ctx ends.
+	wait func(ctx context.Context, failures, nextPollMs int) bool
+	now  func() time.Time
+}
+
+func (s *mcpState) eventSource() mcpEventSource {
+	return mcpEventSource{
+		poll: s.pollEvents,
+		wait: func(ctx context.Context, _, _ int) bool { return s.waitForPoll(ctx) },
+		now:  s.d.Now,
+	}
+}
+
 // mcpEventTransport serves events/stream beside the SDK. The SDK cannot send
 // a notification it does not define, and a handler cannot see its request ID,
 // so stream requests are taken off the connection before the SDK reads them
 // and answered by writing to the connection directly.
 type mcpEventTransport struct {
 	mcp.Transport
-	state *mcpState
+	source mcpEventSource
 }
 
 func (t *mcpEventTransport) Connect(ctx context.Context) (mcp.Connection, error) {
@@ -324,14 +343,14 @@ func (t *mcpEventTransport) Connect(ctx context.Context) (mcp.Connection, error)
 		return nil, err
 	}
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
-	return &mcpEventConn{Connection: conn, state: t.state, base: base, stop: stop, streams: map[any]context.CancelFunc{}}, nil
+	return &mcpEventConn{Connection: conn, source: t.source, base: base, stop: stop, streams: map[any]context.CancelFunc{}}, nil
 }
 
 type mcpEventConn struct {
 	mcp.Connection
-	state *mcpState
-	base  context.Context
-	stop  context.CancelFunc
+	source mcpEventSource
+	base   context.Context
+	stop   context.CancelFunc
 
 	mu      sync.Mutex
 	streams map[any]context.CancelFunc
@@ -388,8 +407,9 @@ func (c *mcpEventConn) notify(ctx context.Context, id jsonrpc.ID, method string,
 	return c.Write(ctx, &jsonrpc.Request{Method: method, Params: raw})
 }
 
-// stream runs one push subscription until the client cancels it. A cancelled
-// stream gets no final response, as the specification expects on stdio.
+// stream runs one push subscription until the client cancels it or
+// disconnects. A cancelled stream gets no final response, as the
+// specification expects on stdio.
 func (c *mcpEventConn) stream(ctx context.Context, request *jsonrpc.Request) {
 	defer func() {
 		c.mu.Lock()
@@ -403,21 +423,18 @@ func (c *mcpEventConn) stream(ctx context.Context, request *jsonrpc.Request) {
 	}
 	var first *mcpEventsPollResult
 	if err == nil {
-		first, err = c.state.pollEvents(ctx, sub)
+		first, err = c.source.poll(ctx, sub)
 	}
 	if err != nil {
 		_ = c.Write(ctx, &jsonrpc.Response{ID: request.ID, Error: mcpWireError(err)})
 		return
 	}
 	heartbeat := time.Duration(max(sub.HeartbeatMs, mcpEventsHeartbeatMs)) * time.Millisecond
-	now := c.state.d.Now
-	last, pending := now(), first
-	if sub.Cursor == nil || *sub.Cursor == "" {
-		// The first poll only fixed the starting position.
-		pending = nil
-	}
+	now := c.source.now
+	last := now()
+	resumed := sub.Cursor != nil && *sub.Cursor != ""
 	cursor := first.Cursor
-	if pending != nil {
+	if resumed {
 		// The client resumes from its own cursor; events after it follow.
 		cursor = *sub.Cursor
 	}
@@ -426,46 +443,57 @@ func (c *mcpEventConn) stream(ctx context.Context, request *jsonrpc.Request) {
 	}) != nil {
 		return
 	}
-	for {
-		if pending == nil {
-			if !c.state.waitForPoll(ctx) {
-				return
-			}
-			sub.Cursor = &cursor
-			pending, err = c.state.pollEvents(ctx, sub)
-			if err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				wire := mcpWireError(err)
-				_ = c.notify(ctx, request.ID, "notifications/events/error", map[string]any{"error": map[string]any{"code": wire.Code, "message": wire.Message}})
-				last, pending = now(), nil
-				continue
-			}
-		}
-		for _, event := range pending.Events {
+	// deliver sends one poll's events and, when it had none for a heartbeat
+	// interval, a heartbeat. It reports whether to poll again without waiting.
+	deliver := func(result *mcpEventsPollResult) (more, ok bool) {
+		for _, event := range result.Events {
 			data, _ := json.Marshal(event)
 			var params map[string]any
 			_ = json.Unmarshal(data, &params)
+			// Taken before the write, so the heartbeat interval counts from a
+			// point the client cannot overtake by reading the event.
+			last = now()
 			if c.notify(ctx, request.ID, "notifications/events/event", params) != nil {
-				return
+				return false, false
 			}
-			last = now()
 		}
-		cursor = pending.Cursor
-		if len(pending.Events) == 0 && now().Sub(last) >= heartbeat {
+		cursor = result.Cursor
+		if len(result.Events) == 0 && now().Sub(last) >= heartbeat {
+			last = now()
 			if c.notify(ctx, request.ID, "notifications/events/heartbeat", map[string]any{"cursor": cursor}) != nil {
-				return
+				return false, false
 			}
-			last = now()
 		}
-		if !pending.HasMore {
-			pending = nil
-			continue
+		// A page without events cannot advance, so it never skips the wait.
+		return result.HasMore && len(result.Events) > 0, true
+	}
+	more, failures, nextPollMs := false, 0, first.NextPollMs
+	var ok bool
+	if resumed {
+		// Otherwise the first poll only fixed the starting position.
+		if more, ok = deliver(first); !ok {
+			return
+		}
+	}
+	for {
+		if !more && !c.source.wait(ctx, failures, nextPollMs) {
+			return
 		}
 		sub.Cursor = &cursor
-		if pending, err = c.state.pollEvents(ctx, sub); err != nil {
-			pending = nil
+		result, err := c.source.poll(ctx, sub)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			failures, more = failures+1, false
+			wire := mcpWireError(err)
+			last = now()
+			_ = c.notify(ctx, request.ID, "notifications/events/error", map[string]any{"error": map[string]any{"code": wire.Code, "message": wire.Message}})
+			continue
+		}
+		failures, nextPollMs = 0, result.NextPollMs
+		if more, ok = deliver(result); !ok {
+			return
 		}
 	}
 }
@@ -480,14 +508,7 @@ func (s *mcpState) waitForPoll(ctx context.Context) bool {
 			return false
 		}
 	}
-	timer := time.NewTimer(mcpEventsPollMs * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+	return mcpSleep(ctx, mcpEventsPollMs*time.Millisecond)
 }
 
 func mcpWireError(err error) *jsonrpc.Error {

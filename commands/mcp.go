@@ -555,7 +555,7 @@ func NewMCP(deps Dependencies) *cobra.Command {
 		server, state := newMCPServer(d, experimental)
 		var transport mcp.Transport = &mcp.StdioTransport{}
 		if experimental {
-			transport = &mcpEventTransport{Transport: transport, state: state}
+			transport = &mcpEventTransport{Transport: transport, source: state.eventSource()}
 		}
 		return server.Run(cmd.Context(), transport)
 	})

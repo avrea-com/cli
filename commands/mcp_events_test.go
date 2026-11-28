@@ -61,7 +61,7 @@ func mcpEventServer(t *testing.T) (*mcpEventFixture, *mcpState, mcp.Transport) {
 	server, state := newMCPServer(d.defaults(), true)
 	state.pollTick = make(chan struct{})
 	serverSide, clientSide := mcp.NewInMemoryTransports()
-	session, err := server.Connect(t.Context(), &mcpEventTransport{Transport: serverSide, state: state}, nil)
+	session, err := server.Connect(t.Context(), &mcpEventTransport{Transport: serverSide, source: state.eventSource()}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +196,8 @@ func TestMCPEventsStreamDeliversUntilCancelled(t *testing.T) {
 	}
 
 	// With nothing to deliver for a heartbeat interval, the cursor still moves.
+	// Regression: the stream used to read the clock after writing the event, so
+	// this advance could land first and the heartbeat never came.
 	fixture.advance(mcpEventsHeartbeatMs * time.Millisecond)
 	tick()
 	if method, params = next(); method != "notifications/events/heartbeat" || params["cursor"] == nil {
