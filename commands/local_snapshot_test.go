@@ -354,3 +354,51 @@ func TestAGitFailureNamesTheCommandPastItsOptions(t *testing.T) {
 		}
 	}
 }
+
+func snapshotRefusal(t *testing.T, dir string, options snapshotOptions) string {
+	t.Helper()
+	snapshot, err := captureSnapshot(t.Context(), dir, options)
+	if err == nil {
+		_ = snapshot.Close()
+		t.Fatalf("%s was not refused", options.level)
+	}
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != exitSnapshotFailed {
+		t.Fatalf("%s: %v", options.level, err)
+	}
+	return exit.Message
+}
+
+func TestSnapshotOfAShallowCloneIsRefused(t *testing.T) {
+	source := snapshotRepository(t)
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitIn(t, t.TempDir(), "clone", "-q", "--depth", "1", "file://"+source, clone)
+	for _, level := range []snapshotLevel{snapshotHead, snapshotChanges} {
+		if message := snapshotRefusal(t, clone, snapshotOptions{level: level}); !strings.Contains(message, "git fetch --unshallow") {
+			t.Fatalf("%s: %q", level, message)
+		}
+	}
+}
+
+func TestSnapshotWithChangedLFSFilesIsRefused(t *testing.T) {
+	dir := snapshotRepository(t)
+	// No LFS driver is configured, so git stores these files as they are.
+	writeFile(t, dir, ".gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
+	writeFile(t, dir, "model.bin", "at HEAD\n")
+	gitIn(t, dir, "add", ".gitattributes", "model.bin")
+	gitIn(t, dir, "commit", "-q", "-m", "lfs")
+	// HEAD carries the pointers as pushed; only local changes are refused.
+	capture(t, dir, snapshotOptions{level: snapshotHead})
+	capture(t, dir, snapshotOptions{level: snapshotChanges})
+
+	writeFile(t, dir, "model.bin", "changed\n")
+	if message := snapshotRefusal(t, dir, snapshotOptions{level: snapshotChanges}); !strings.Contains(message, "Git LFS") || !strings.Contains(message, "  model.bin") {
+		t.Fatalf("%q", message)
+	}
+	gitIn(t, dir, "checkout", "--", "model.bin")
+	writeFile(t, dir, "weights.bin", "untracked\n")
+	capture(t, dir, snapshotOptions{level: snapshotChanges})
+	if message := snapshotRefusal(t, dir, snapshotOptions{level: snapshotUntracked}); !strings.Contains(message, "  weights.bin") || strings.Contains(message, "model.bin") {
+		t.Fatalf("%q", message)
+	}
+}

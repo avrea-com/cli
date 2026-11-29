@@ -170,6 +170,12 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 	} else if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	// The mirrors refuse the shallow lines git sends from a shallow clone.
+	if shallow, err := git(base, nil, "rev-parse", "--is-shallow-repository"); err != nil {
+		return nil, captureError(err)
+	} else if shallow == "true" {
+		return nil, snapshotFailure("This repository is a shallow clone, which the mirrors cannot receive yet. Run `git fetch --unshallow`, then try again.")
+	}
 	paths, err := git(base, nil, "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path", "objects")
 	if err != nil {
 		return nil, captureError(err)
@@ -219,10 +225,43 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 	if err != nil {
 		return nil, captureError(err)
 	}
+	if options.level != snapshotHead {
+		if err = refuseLFSChanges(snapshot, tree, git); err != nil {
+			return nil, err
+		}
+	}
 	if snapshot.commit, err = snapshotCommit(snapshot, tree, git); err != nil {
 		return nil, captureError(err)
 	}
 	return snapshot, nil
+}
+
+// refuseLFSChanges refuses a snapshot that adds or changes Git LFS files:
+// the push carries only their pointers, so a checkout could not fetch them.
+func refuseLFSChanges(s *localSnapshot, tree string, git gitCommand) error {
+	changed, err := git(s.env, nil, "diff-tree", "-r", "-z", "--no-renames", "--name-only", "--diff-filter=AM", s.head, tree)
+	if err != nil {
+		return captureError(err)
+	}
+	if changed == "" {
+		return nil
+	}
+	attributes, err := git(s.env, []byte(changed), "check-attr", "--stdin", "-z", "filter")
+	if err != nil {
+		return captureError(err)
+	}
+	// -z prints path, attribute and value, each ending in NUL.
+	fields := strings.Split(attributes, "\x00")
+	var lfs []string
+	for i := 0; i+2 < len(fields); i += 3 {
+		if fields[i+2] == "lfs" {
+			lfs = append(lfs, fields[i])
+		}
+	}
+	if len(lfs) == 0 {
+		return nil
+	}
+	return snapshotFailure("Runs at local state cannot carry Git LFS files yet. Commit and push these changes, or leave them out:\n" + pathList(lfs, 10))
 }
 
 func captureError(err error) error {

@@ -1521,7 +1521,8 @@ mirroring for the repository, runs at local state enabled for the
 organization, and a personal login or API key: scoped and service
 tokens are refused. A bare file name (ci.yml) means
 .avrea/workflows/ci.yml in the snapshot, which may be a workflow the
-default branch does not have yet.
+default branch does not have yet. A shallow clone is refused, and so
+is a snapshot that adds or changes Git LFS files.
 
 While a mirror is still syncing, the command waits up to a minute
 for it. When a mirror answers the dispatch without the snapshot, it
