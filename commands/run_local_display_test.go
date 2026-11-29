@@ -180,3 +180,18 @@ func TestRunViewLinksAPushedRunsBranchAndCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestARunOfLocalChangesWithoutASimulatedEventHasNoLeadingSpace(t *testing.T) {
+	for run, want := range map[string]string{
+		"pull_request": "pull_request (local changes)",
+		"":             "(local changes)",
+	} {
+		got := runDisplayRef(map[string]any{"dirty": true, "source_branch": "feature/login", "simulated_event": run}).event
+		if got != want {
+			t.Errorf("%q: %q", run, got)
+		}
+	}
+	if got := runDisplayRef(map[string]any{"dirty": true}).event; got != "(local changes)" {
+		t.Errorf("absent: %q", got)
+	}
+}

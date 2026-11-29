@@ -216,7 +216,11 @@ func runDisplayRef(run map[string]any) runRef {
 	if branch == "" {
 		branch = "(detached)"
 	}
-	return runRef{run: run, local: true, branch: branch, event: fieldText(run, "simulated_event") + " (local changes)"}
+	event := "(local changes)"
+	if simulated := fieldText(run, "simulated_event"); simulated != "" {
+		event = simulated + " " + event
+	}
+	return runRef{run: run, local: true, branch: branch, event: event}
 }
 
 // branchLink and commitLink return the run's branch and commit pages, or ""
