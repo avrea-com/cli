@@ -180,6 +180,8 @@ func TestLocalRunFlagRules(t *testing.T) {
 		{[]string{"--local-changes", "--allow-large-untracked"}, "--allow-large-untracked requires --include-untracked."},
 		{[]string{"--local-head", "--ref", "main"}, "--ref cannot be combined with --local-head or --local-changes."},
 		{[]string{"--local-changes", "--include-untracked", "--ref", "main"}, "--ref cannot be combined"},
+		{[]string{"--local-head", "--idempotency-key", "01a1ceed-1fce-7d61-9363-8d36606b6971"}, "--idempotency-key cannot be combined with --local-head or --local-changes"},
+		{[]string{"--local-changes", "--idempotency-key", "01a1ceed-1fce-7d61-9363-8d36606b6971"}, "--idempotency-key cannot be combined"},
 		{[]string{"--event", "push"}, "--event requires --local-head or --local-changes."},
 		{[]string{"--ref", "main", "--event", "push"}, "--event requires --local-head or --local-changes."},
 		{[]string{"--local-head", "--event", "schedule"}, "Invalid value for '--event': 'schedule' is not one of"},
@@ -385,7 +387,7 @@ func TestLocalRunFailsAtOnceOnADispatchPushingAgainCannotChange(t *testing.T) {
 	t.Chdir(dir)
 	for _, test := range []struct{ code, hint string }{
 		{"workflows_disabled", ""},
-		{"idempotency_key_reused", "omit --invocation-key"},
+		{"idempotency_key_reused", "run the command again to start a new run"},
 	} {
 		server := newLocalRunServer(t)
 		server.dispatchRefusals, server.repeatRefusal, server.dispatchRefusalCode = []int{http.StatusConflict}, true, test.code

@@ -92,7 +92,7 @@ With --watch, exit non-zero if the run failed.
 With --watch, refresh interval in seconds. (default: 3)
 .TP
 \fB\-\-idempotency\-key\fR \fIUUID\fR
-For Avrea CI, reuse this key to retry or resume the same dispatch.
+For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 .TP
 \fB\-\-ndjson\fR
 Write JSON events to stdout: the snapshot, the dispatch, then the watched run.

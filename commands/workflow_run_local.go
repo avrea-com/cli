@@ -66,6 +66,10 @@ func (l localRunFlags) validate(c *cobra.Command) error {
 		return usageError(c, "--allow-large-untracked requires --include-untracked.")
 	case l.level() != "" && changed("ref"):
 		return usageError(c, "--ref cannot be combined with --local-head or --local-changes.")
+	case l.level() != "" && changed("idempotency-key"):
+		// Each invocation pushes its own snapshot ref, and a key is bound to the
+		// ref of its first dispatch, so a key can never resume a local run.
+		return usageError(c, "--idempotency-key cannot be combined with --local-head or --local-changes: each run at local state pushes a new snapshot.")
 	case changed("event") && l.level() == "":
 		return usageError(c, "--event requires --local-head or --local-changes.")
 	case changed("event") && !slices.Contains(simulatedEvents, l.event):
@@ -460,7 +464,7 @@ func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api
 			case "workflows_disabled":
 				hint = ""
 			case "idempotency_key_reused":
-				hint = "the invocation key belongs to another dispatch; omit --invocation-key to start a new run."
+				hint = "the invocation key belongs to another dispatch; run the command again to start a new run."
 			default:
 				if repush < snapshotRepushes {
 					_, _ = fmt.Fprintln(d.Err, d.errorPaint("A mirror does not have the snapshot yet; pushing it again.", "2"))

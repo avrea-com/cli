@@ -1589,7 +1589,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - `-w, --watch / -W, --no-watch` — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - `--exit-status` — With --watch, exit non-zero if the run failed.
 - `--interval <INTEGER>` — With --watch, refresh interval in seconds. _(default: `3`)_
-- `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch.
+- `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.
 - `--local-changes` — Run an Avrea CI workflow at HEAD plus staged and unstaged changes to tracked files.

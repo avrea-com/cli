@@ -14310,7 +14310,7 @@
                 "nargs": 1,
                 "is_flag": false,
                 "envvar": null,
-                "help": "For Avrea CI, reuse this key to retry or resume the same dispatch.",
+                "help": "For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.",
                 "hidden": false,
                 "show_default": false,
                 "default": null
