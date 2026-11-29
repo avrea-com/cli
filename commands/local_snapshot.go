@@ -387,23 +387,31 @@ func snapshotCommit(s *localSnapshot, tree string, git gitCommand) (string, erro
 	return git(env, nil, "-c", "commit.gpgSign=false", "-c", "i18n.commitEncoding=UTF-8", "commit-tree", "--no-gpg-sign", tree, "-p", s.head, "-m", snapshotMessage)
 }
 
-var secretExtensions = []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".ppk"}
+var secretExtensions = []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".ppk", ".tfvars", ".tfstate"}
 
 var secretNames = []string{
 	"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
 	"credentials", "credentials.json", ".npmrc", ".netrc", "_netrc", ".pypirc", ".git-credentials", ".dockercfg",
+	".envrc", "kubeconfig", ".vault-token",
 }
+
+var placeholderWords = []string{"example", "sample", "template", "dist"}
 
 // looksSecret reports a file name that commonly holds credentials. An
 // example, sample or template environment file is a placeholder.
 func looksSecret(name string) bool {
-	base := strings.ToLower(path.Base(name))
-	if base == ".env" {
+	lower := strings.ToLower(name)
+	base := path.Base(lower)
+	switch {
+	case base == ".env":
 		return true
-	}
-	if rest, ok := strings.CutPrefix(base, ".env."); ok {
-		last := rest[strings.LastIndex(rest, ".")+1:]
-		return !slices.Contains([]string{"example", "sample", "template", "dist"}, last)
+	case strings.HasPrefix(base, ".env.") || strings.HasPrefix(base, ".env-"):
+		return !slices.Contains(placeholderWords, base[strings.LastIndexAny(base, ".-")+1:])
+	case path.Ext(base) == ".env":
+		return !slices.Contains(placeholderWords, strings.TrimSuffix(base, ".env"))
+	case lower == ".docker/config.json" || strings.HasSuffix(lower, "/.docker/config.json"),
+		strings.HasSuffix(base, ".tfstate.backup"):
+		return true
 	}
 	return slices.Contains(secretNames, base) || slices.Contains(secretExtensions, path.Ext(base))
 }

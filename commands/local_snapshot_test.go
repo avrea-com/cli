@@ -282,6 +282,10 @@ func TestLooksSecret(t *testing.T) {
 		"server.pem": true, "tls.key": true, "cert.p12": true, "cert.pfx": true, "release.jks": true, "id_rsa": true, "keys/id_ed25519": true,
 		"id_ed25519.pub": false, "credentials.json": true, ".npmrc": true, ".netrc": true, ".pypirc": true,
 		"README.md": false, "monkey": false, "env.txt": false, "keyboard.go": false,
+		"prod.env": true, "config/staging.env": true, "example.env": false, ".env-local": true, ".env-example": false,
+		".envrc": true, ".docker/config.json": true, "home/.docker/config.json": true, "config.json": false, "docker/config.json": false,
+		"terraform.tfvars": true, "prod.auto.tfvars": true, "terraform.tfvars.example": false, "terraform.tfstate": true,
+		"terraform.tfstate.backup": true, "kubeconfig": true, ".vault-token": true, "environment.go": false,
 	} {
 		if looksSecret(name) != secret {
 			t.Errorf("%s: want %v", name, secret)
