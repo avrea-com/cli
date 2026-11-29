@@ -196,6 +196,49 @@ func repositoryRefLink(orgBase, provider string, repo map[string]any, kind, ref 
 	}
 }
 
+// runRef is the branch and event a run display shows. A run of local changes
+// ran a snapshot that exists only in Avrea, so it has no head_branch and no
+// branch or commit page on the repository's platform: it shows the branch the
+// snapshot was taken from, or (detached), and the event it simulated.
+type runRef struct {
+	run           map[string]any
+	local         bool
+	branch, event string
+}
+
+func runDisplayRef(run map[string]any) runRef {
+	// Every server that runs local changes sends dirty, and an older one
+	// returns no such runs, so a missing field means an ordinary run.
+	if run["dirty"] != true {
+		return runRef{run: run, branch: fieldText(run, "head_branch"), event: fieldText(run, "event")}
+	}
+	branch := fieldText(run, "source_branch")
+	if branch == "" {
+		branch = "(detached)"
+	}
+	event := "(local changes)"
+	if simulated := fieldText(run, "simulated_event"); simulated != "" {
+		event = simulated + " " + event
+	}
+	return runRef{run: run, local: true, branch: branch, event: event}
+}
+
+// branchLink and commitLink return the run's branch and commit pages, or ""
+// for a run of local changes.
+func (r runRef) branchLink(orgBase string) string {
+	if r.local {
+		return ""
+	}
+	return repositoryRefLink(orgBase, fieldText(r.run, "ci_provider"), diagnosticObject(r.run["repository"]), "tree", r.branch)
+}
+
+func (r runRef) commitLink(orgBase string) string {
+	if r.local {
+		return ""
+	}
+	return repositoryRefLink(orgBase, fieldText(r.run, "ci_provider"), diagnosticObject(r.run["repository"]), "commit", fieldText(r.run, "head_sha"))
+}
+
 // platformRunLink returns the label and URL of a run's page on its source
 // platform. A GitLab run is a pipeline.
 func platformRunLink(provider, fullName, platformRunID, attempt string) (string, string) {

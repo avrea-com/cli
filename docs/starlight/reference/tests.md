@@ -155,11 +155,9 @@ Each failed or errored row is followed by the avr tests view command
 that reads its failure summary and when it started failing. Use
 --json '*' for every row's result ID.
 
-```sh
-JSON FIELDS
-    data, filters, order, organization_id, pagination, repository_id, scope,
-    status, truncated
-```
+**JSON FIELDS**
+
+`data`, `filters`, `order`, `organization_id`, `pagination`, `repository_id`, `scope`, `status`, `truncated`
 
 **Arguments**
 
@@ -257,11 +255,9 @@ Use --json '*' for the result and its failure_start; failure_start is
 null when the result did not fail, and is not read when --json leaves
 it out. Use --web to open the result in the console.
 
-```sh
-JSON FIELDS
-    commit_sha, data, execution_id, failure_start, job_id, organization_id,
-    report_finished_at, repository_id, result_id, status
-```
+**JSON FIELDS**
+
+`commit_sha`, `data`, `execution_id`, `failure_start`, `job_id`, `organization_id`, `report_finished_at`, `repository_id`, `result_id`, `status`
 
 **Arguments**
 

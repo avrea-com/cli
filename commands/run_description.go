@@ -66,17 +66,13 @@ func runDescription(path string) docgen.Description {
 				"    avr run list --json '*'           # all fields\n" +
 				"    avr run list --json status,conclusion -q '[.[] | select(.status == \"completed\")]'\n" +
 				"\n" +
-				"\b\n" +
-				"JSON FIELDS\n" +
-				"    ci_provider, workflow_name, workflow_path, conclusion, created_at, display_title, duration_seconds, event,\n" +
-				"    head_branch, head_sha, platform_run_id, repository, run_attempt, run_id,\n" +
-				"    run_number, status, triggering_actor, updated_at, workflow, workflow_id\n",
+				jsonFieldsHelp(runFields),
 			Short: "List workflow runs for an organization.",
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "repository_ids", Kind: "option", Opts: []string{"--repo"}, Type: "text", Multiple: true, Nargs: 1, Help: descriptionText("Filter by repository (org/repo or rep-xxx). Pass --repo more than once to filter multiple repositories. Auto-detected from git remote if omitted.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "status_values", Kind: "option", Opts: []string{"--status"}, Type: "choice", Multiple: true, Nargs: 1, Help: descriptionText("Filter by state (queued, in_progress, completed) or conclusion (success, failure, ...). Repeatable."), Choices: []string{"action_required", "cancelled", "completed", "failure", "in_progress", "neutral", "queued", "skipped", "stale", "startup_failure", "success", "timed_out"}}, CompletionKind: "Choice"},
-				{Param: docgen.Param{Name: "head_branches", Kind: "option", Opts: []string{"--branch"}, Type: "text", Multiple: true, Nargs: 1, Help: descriptionText("Filter by head branch (repeatable).")}, CompletionKind: "String"},
+				{Param: docgen.Param{Name: "head_branches", Kind: "option", Opts: []string{"--branch"}, Type: "text", Multiple: true, Nargs: 1, Help: descriptionText("Filter by branch (repeatable); runs of local changes match the branch they were taken from.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "ci_provider", Kind: "option", Opts: []string{"--ci-provider"}, Type: "choice", Nargs: 1, Help: descriptionText("Filter by CI engine."), Choices: []string{"github_actions", "gitlab_ci", "avrea_ci"}}, CompletionKind: "Choice", CaseSensitive: true},
 				{Param: docgen.Param{Name: "workflow_ids", Kind: "option", Opts: []string{"-w", "--workflow"}, Type: "text", Multiple: true, Nargs: 1, Help: descriptionText("Filter by workflow ID (wfl-, repeatable).")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "since", Kind: "option", Opts: []string{"--since"}, Type: "text", Nargs: 1, Help: descriptionText("Relative time window: '7d', '24h', etc. Sugar for --created-after.")}, CompletionKind: "String"},
@@ -172,12 +168,7 @@ func runDescription(path string) docgen.Description {
 				"    avr run view run-019e5a2e474e71c297e452279d4bcdea --json conclusion,jobs\n" +
 				"    avr run view run-019e5a2e474e71c297e452279d4bcdea --json '*' --jq '.jobs[].job_name'\n" +
 				"\n" +
-				"\b\n" +
-				"JSON FIELDS\n" +
-				"    ci_provider, workflow_name, workflow_path, conclusion, created_at, display_title, duration_seconds, event,\n" +
-				"    head_branch, head_sha, jobs, platform_run_id, repository, run_attempt,\n" +
-				"    run_id, run_number, status, triggering_actor, updated_at, workflow,\n" +
-				"    workflow_id\n",
+				jsonFieldsHelp(runViewFields),
 			Short: "View a workflow run with its jobs.",
 			Usage: []string{"[OPTIONS]", "[RUN]"},
 			Parameters: []docgen.Parameter{

@@ -7,7 +7,7 @@ avr-workflow-run \- Trigger a workflow_dispatch event.
 .SH DESCRIPTION
 Trigger a workflow_dispatch event.
 .PP
-WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric workflow ID, a workflow path, or the workflow's display name. Bare filenames (build.yml) select GitHub Actions; use the full .avrea/workflows/build.yml path for Avrea CI.
+WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric workflow ID, a workflow path, or the workflow's display name. Bare filenames (build.yml) select GitHub Actions; use the full .avrea/workflows/build.yml path for Avrea CI. With --local-head or --local-changes, a bare filename is the Avrea CI workflow.
 .PP
 Inputs are sent as strings. Avrea CI converts each value to the type the workflow declares.
 .PP
@@ -17,12 +17,48 @@ An Avrea CI dispatch prints a command that repeats it with its --idempotency-key
 .PP
 .RS 4
 .nf
+What runs:
+    avr workflow run ci.yml               tip of the default branch
+    ... --ref feat/x                      tip of that branch or tag
+    ... --local-head                      the local HEAD commit, pushed or not
+    ... --local-changes                   HEAD plus staged and unstaged
+                                          changes to tracked files
+    ... --local-changes --include-untracked
+                                          also files neither tracked nor ignored
+.fi
+.RE
+.PP
+--local-head and --local-changes run an Avrea CI workflow at local state without pushing a branch and without changing the checkout, its index or its refs. The snapshot is a new commit on top of HEAD, pushed to every Avrea mirror of the repository under a temporary ref; the same state gives the same commit. Run them inside a checkout of the repository. They need Git 2.31 or newer, Git mirroring for the repository, runs at local state enabled for the organization, and a personal login or API key: scoped and service tokens are refused. A bare file name (ci.yml) means .avrea/workflows/ci.yml in the snapshot, which may be a workflow the default branch does not have yet. A shallow clone is refused, and so is a snapshot that adds or changes Git LFS files.
+.PP
+While a mirror is still syncing, the command waits up to a minute for it. When a mirror answers the dispatch without the snapshot, it pushes the snapshot to every mirror again and repeats the dispatch, twice at most. When Avrea cannot confirm the dispatch right now, it repeats the same dispatch for about 30 seconds without pushing again; a repeat never starts a second run. A repository without mirroring or with Avrea CI workflows turned off, and an invocation key used for another dispatch, fail at once.
+.PP
+Ignored files are never included. --local-changes names the untracked files it leaves out. --include-untracked lists the files it adds and refuses, unless --allow-untracked-secrets or --allow-large-untracked is passed, names that suggest secrets (.env, *.pem, *.key, *.p12, id_rsa, credentials.json, .npmrc, .netrc and similar) and more than 50 MiB of untracked content.
+.PP
+A run at local state simulates --event without applying its filters: workflow_dispatch when the workflow declares it, otherwise push, then pull_request. It receives no secrets or environments scoped to a branch, publishes no commit status and only reads caches. A newer run of the same workflow from the same person and branch cancels the older one. Instead of a command that repeats the dispatch, it prints one that reads the dispatch receipt.
+.PP
+--ndjson writes JSON events to stdout and everything else to stderr: snapshot (level head, changes or untracked; commit_sha, parent_sha, source_branch, included_untracked, skipped_untracked, nested_repositories) for a run at local state, dispatched (the dispatch response), then the watched run's events as avr run watch --ndjson writes them.
+.PP
+.RS 4
+.nf
+Exit codes of a run at local state:
+    5  the snapshot could not be captured or was refused locally
+    6  pushing the snapshot to a mirror failed; nothing was dispatched
+    7  Avrea refused the snapshot or the run (HTTP 403, 404, 409 or
+       422, or a rejected dispatch)
+    1  with --exit-status, the run failed
+.fi
+.RE
+.PP
+.RS 4
+.nf
 Examples:
     avr workflow run build.yml
     avr workflow run "Build and Deploy" --ref feat/x
     avr workflow run wfl-abc123 -f env=prod -f region=eu
     echo '{"env":"prod"}' | avr workflow run build.yml --json
     avr workflow run build.yml --watch --exit-status
+    avr workflow run ci.yml --local-changes --exit-status
+    avr workflow run ci.yml --local-head --event pull_request
 .fi
 .RE
 .SH ARGUMENTS
@@ -56,7 +92,28 @@ With --watch, exit non-zero if the run failed.
 With --watch, refresh interval in seconds. (default: 3)
 .TP
 \fB\-\-idempotency\-key\fR \fIUUID\fR
-For Avrea CI, reuse this key to retry or resume the same dispatch.
+For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
+.TP
+\fB\-\-ndjson\fR
+Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
+.TP
+\fB\-\-local\-head\fR
+Run an Avrea CI workflow at the local HEAD commit, pushed or not.
+.TP
+\fB\-\-local\-changes\fR
+Run an Avrea CI workflow at HEAD plus staged and unstaged changes to tracked files.
+.TP
+\fB\-\-include\-untracked\fR
+With --local-changes, also include files that are neither tracked nor ignored.
+.TP
+\fB\-\-allow\-untracked\-secrets\fR
+With --include-untracked, include files whose names suggest secrets.
+.TP
+\fB\-\-allow\-large\-untracked\fR
+With --include-untracked, include more than 50 MiB of untracked content.
+.TP
+\fB\-\-event\fR \fICHOICE\fR
+Event a run at local state simulates. (choices: push, pull_request, workflow_dispatch)
 .SH SEE ALSO
 .BR avr (1),
 .BR avr-workflow (1),

@@ -198,11 +198,23 @@ func cloneHelperExecutable(executable, invoked string) string {
 	}
 	return executable
 }
+
+// gitAuthorizationVariable carries a mirror's Authorization header to git in
+// the environment, so the token appears in no argument, URL or file.
+const gitAuthorizationVariable = "AVR_GIT_CLONE_AUTHORIZATION"
+
+// mirrorAuthorizationConfig sends the bearer token in gitAuthorizationVariable
+// to target only, and stops git from asking a credential helper or following
+// a redirect elsewhere.
+func mirrorAuthorizationConfig(target string) []string {
+	return []string{"-c", "http." + target + ".extraHeader=", "--config-env=http." + target + ".extraHeader=" + gitAuthorizationVariable, "-c", "credential." + target + ".helper=", "-c", "http." + target + ".followRedirects=false"}
+}
+
 func cloneEnvironment() []string {
 	var env []string
 	for _, value := range os.Environ() {
 		key, _, _ := strings.Cut(value, "=")
-		if strings.HasPrefix(key, "GIT_TRACE") || key == "GIT_CURL_VERBOSE" || key == "GIT_TERMINAL_PROMPT" || key == "GIT_ASKPASS" || key == "SSH_ASKPASS" || key == "AVR_GIT_CLONE_AUTHORIZATION" {
+		if strings.HasPrefix(key, "GIT_TRACE") || key == "GIT_CURL_VERBOSE" || key == "GIT_TERMINAL_PROMPT" || key == "GIT_ASKPASS" || key == "SSH_ASKPASS" || key == gitAuthorizationVariable {
 			continue
 		}
 		env = append(env, value)
@@ -275,8 +287,8 @@ func newRepoClone(d Dependencies) *cobra.Command {
 		} else if !repositoryIDPattern().MatchString(repository) {
 			return &ExitError{2, "Error: Invalid value for REPOSITORY: must be an owner/repository name or an Avrea repository ID (rep-...)"}
 		}
-		if _, err := exec.LookPath("git"); err != nil {
-			return &ExitError{1, "Error: Git is required. Install git and try again."}
+		if err := requireGit(cmd.Context()); err != nil {
+			return err
 		}
 		cfg, _, api, err := d.load()
 		if err != nil {
@@ -416,7 +428,7 @@ func newRepoClone(d Dependencies) *cobra.Command {
 		}
 		executable = cloneHelperExecutable(executable, os.Args[0])
 		target := cloneURL(endpoint, fullName)
-		argv := []string{"-c", "http." + target + ".extraHeader=", "--config-env=http." + target + ".extraHeader=AVR_GIT_CLONE_AUTHORIZATION", "-c", "credential." + target + ".helper=", "-c", "http." + target + ".followRedirects=false", "clone"}
+		argv := append(mirrorAuthorizationConfig(target), "clone")
 		for _, setting := range cloneCredentialConfig(executable, cfg.Host, target, fullName) {
 			argv = append(argv, "--config", setting)
 		}
@@ -431,7 +443,7 @@ func newRepoClone(d Dependencies) *cobra.Command {
 			directory = args[1]
 		}
 		argv = append(argv, "--", target, directory)
-		code, err := executeClone(cmd.Context(), d, argv, append(cloneEnvironment(), "AVR_GIT_CLONE_AUTHORIZATION=Authorization: Bearer "+token))
+		code, err := executeClone(cmd.Context(), d, argv, append(cloneEnvironment(), gitAuthorizationVariable+"=Authorization: Bearer "+token))
 		if err != nil {
 			return err
 		}

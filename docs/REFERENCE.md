@@ -290,14 +290,14 @@ avr run list --json status,conclusion -q '[.[] | select(.status == "completed")]
 
 **JSON FIELDS**
 
-`ci_provider`, `workflow_name`, `workflow_path`, `conclusion`, `created_at`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`
+`ci_provider`, `conclusion`, `created_at`, `dirty`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `simulated_event`, `source_branch`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`, `workflow_name`, `workflow_path`
 
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - `--repo, -R <TEXT>` — Filter by repository (org/repo or rep-xxx). Pass --repo more than once to filter multiple repositories. Auto-detected from git remote if omitted. _(repeatable)_
 - `--status <CHOICE>` — Filter by state (queued, in_progress, completed) or conclusion (success, failure, ...). Repeatable. _(choices: `action_required`, `cancelled`, `completed`, `failure`, `in_progress`, `neutral`, `queued`, `skipped`, `stale`, `startup_failure`, `success`, `timed_out` · repeatable)_
-- `--branch <TEXT>` — Filter by head branch (repeatable). _(repeatable)_
+- `--branch <TEXT>` — Filter by branch (repeatable); runs of local changes match the branch they were taken from. _(repeatable)_
 - `--ci-provider <CHOICE>` — Filter by CI engine. _(choices: `github_actions`, `gitlab_ci`, `avrea_ci`)_
 - `-w, --workflow <TEXT>` — Filter by workflow ID (wfl-, repeatable). _(repeatable)_
 - `--since <TEXT>` — Relative time window: '7d', '24h', etc. Sugar for --created-after.
@@ -415,7 +415,7 @@ avr run view run-019e5a2e474e71c297e452279d4bcdea --json '*' --jq '.jobs[].job_n
 
 **JSON FIELDS**
 
-`ci_provider`, `workflow_name`, `workflow_path`, `conclusion`, `created_at`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `jobs`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`
+`ci_provider`, `conclusion`, `created_at`, `dirty`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `jobs`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `simulated_event`, `source_branch`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`, `workflow_name`, `workflow_path`
 
 **Arguments**
 
@@ -1481,7 +1481,8 @@ avr workflow run [OPTIONS] WORKFLOW
 WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
 workflow ID, a workflow path, or the workflow's display name. Bare
 filenames (build.yml) select GitHub Actions; use the full
-.avrea/workflows/build.yml path for Avrea CI.
+.avrea/workflows/build.yml path for Avrea CI. With --local-head or
+--local-changes, a bare filename is the Avrea CI workflow.
 
 Inputs are sent as strings. Avrea CI converts each value to the type
 the workflow declares.
@@ -1498,6 +1499,72 @@ use the command to retry after a lost response or to resume
 following the run. The command is written to stderr and includes
 the input values.
 
+**What runs**
+
+```sh
+avr workflow run ci.yml               tip of the default branch
+... --ref feat/x                      tip of that branch or tag
+... --local-head                      the local HEAD commit, pushed or not
+... --local-changes                   HEAD plus staged and unstaged
+                                      changes to tracked files
+... --local-changes --include-untracked
+                                      also files neither tracked nor ignored
+```
+
+--local-head and --local-changes run an Avrea CI workflow at local
+state without pushing a branch and without changing the checkout,
+its index or its refs. The snapshot is a new commit on top of HEAD,
+pushed to every Avrea mirror of the repository under a temporary
+ref; the same state gives the same commit. Run them inside a
+checkout of the repository. They need Git 2.31 or newer, Git
+mirroring for the repository, runs at local state enabled for the
+organization, and a personal login or API key: scoped and service
+tokens are refused. A bare file name (ci.yml) means
+.avrea/workflows/ci.yml in the snapshot, which may be a workflow the
+default branch does not have yet. A shallow clone is refused, and so
+is a snapshot that adds or changes Git LFS files.
+
+While a mirror is still syncing, the command waits up to a minute
+for it. When a mirror answers the dispatch without the snapshot, it
+pushes the snapshot to every mirror again and repeats the dispatch,
+twice at most. When Avrea cannot confirm the dispatch right now, it
+repeats the same dispatch for about 30 seconds without pushing
+again; a repeat never starts a second run. A repository without
+mirroring or with Avrea CI workflows turned off, and an invocation
+key used for another dispatch, fail at once.
+
+Ignored files are never included. --local-changes names the
+untracked files it leaves out. --include-untracked lists the files
+it adds and refuses, unless --allow-untracked-secrets or
+--allow-large-untracked is passed, names that suggest secrets (.env,
+*.pem, *.key, *.p12, id_rsa, credentials.json, .npmrc, .netrc and
+similar) and more than 50 MiB of untracked content.
+
+A run at local state simulates --event without applying its
+filters: workflow_dispatch when the workflow declares it, otherwise
+push, then pull_request. It receives no secrets or environments
+scoped to a branch, publishes no commit status and only reads
+caches. A newer run of the same workflow from the same person and
+branch cancels the older one. Instead of a command that repeats the
+dispatch, it prints one that reads the dispatch receipt.
+
+--ndjson writes JSON events to stdout and everything else to stderr:
+snapshot (level head, changes or untracked; commit_sha, parent_sha,
+source_branch, included_untracked, skipped_untracked,
+nested_repositories) for a run at local state, dispatched (the
+dispatch response), then the watched run's events as avr run watch
+--ndjson writes them.
+
+Exit codes of a run at local state:
+
+```sh
+5  the snapshot could not be captured or was refused locally
+6  pushing the snapshot to a mirror failed; nothing was dispatched
+7  Avrea refused the snapshot or the run (HTTP 403, 404, 409 or
+   422, or a rejected dispatch)
+1  with --exit-status, the run failed
+```
+
 **Examples**
 
 ```sh
@@ -1506,6 +1573,8 @@ avr workflow run "Build and Deploy" --ref feat/x
 avr workflow run wfl-abc123 -f env=prod -f region=eu
 echo '{"env":"prod"}' | avr workflow run build.yml --json
 avr workflow run build.yml --watch --exit-status
+avr workflow run ci.yml --local-changes --exit-status
+avr workflow run ci.yml --local-head --event pull_request
 ```
 
 **Arguments**
@@ -1522,7 +1591,14 @@ avr workflow run build.yml --watch --exit-status
 - `-w, --watch / -W, --no-watch` — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - `--exit-status` — With --watch, exit non-zero if the run failed.
 - `--interval <INTEGER>` — With --watch, refresh interval in seconds. _(default: `3`)_
-- `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch.
+- `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
+- `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
+- `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.
+- `--local-changes` — Run an Avrea CI workflow at HEAD plus staged and unstaged changes to tracked files.
+- `--include-untracked` — With --local-changes, also include files that are neither tracked nor ignored.
+- `--allow-untracked-secrets` — With --include-untracked, include files whose names suggest secrets.
+- `--allow-large-untracked` — With --include-untracked, include more than 50 MiB of untracked content.
+- `--event <CHOICE>` — Event a run at local state simulates. _(choices: `push`, `pull_request`, `workflow_dispatch`)_
 
 #### `avr workflow view`
 
@@ -1821,11 +1897,9 @@ Each failed or errored row is followed by the avr tests view command
 that reads its failure summary and when it started failing. Use
 --json '*' for every row's result ID.
 
-```sh
-JSON FIELDS
-    data, filters, order, organization_id, pagination, repository_id, scope,
-    status, truncated
-```
+**JSON FIELDS**
+
+`data`, `filters`, `order`, `organization_id`, `pagination`, `repository_id`, `scope`, `status`, `truncated`
 
 **Arguments**
 
@@ -1923,11 +1997,9 @@ Use --json '*' for the result and its failure_start; failure_start is
 null when the result did not fail, and is not read when --json leaves
 it out. Use --web to open the result in the console.
 
-```sh
-JSON FIELDS
-    commit_sha, data, execution_id, failure_start, job_id, organization_id,
-    report_finished_at, repository_id, result_id, status
-```
+**JSON FIELDS**
+
+`commit_sha`, `data`, `execution_id`, `failure_start`, `job_id`, `organization_id`, `report_finished_at`, `repository_id`, `result_id`, `status`
 
 **Arguments**
 

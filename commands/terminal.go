@@ -3,6 +3,7 @@ package commands
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/avrea-com/cli/output"
 )
@@ -94,8 +95,22 @@ func (d Dependencies) repoTable(rows, targets [][]string) error {
 	return nil
 }
 
+// eventWidth is the width of a run table's EVENT column: 18, or wider when a
+// run of local changes names its simulated event.
+func eventWidth(events []string) int {
+	width := 18
+	for _, event := range events {
+		width = max(width, utf8.RuneCountInString(event)+1)
+	}
+	return width
+}
+
 func (d Dependencies) runTable(rows, targets [][]string, records []map[string]any) error {
-	widths := []int{50, 30, 30, 18, 36, 12, 12}
+	events := make([]string, len(rows))
+	for i, row := range rows {
+		events[i] = row[4]
+	}
+	widths := []int{50, 30, 30, eventWidth(events), 36, 12, 12}
 	headers := []string{"TITLE", "WORKFLOW", "BRANCH", "EVENT", "ID", "ELAPSED", "AGE"}
 	cells := make([]string, len(headers))
 	for j, h := range headers {

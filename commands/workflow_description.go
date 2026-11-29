@@ -40,7 +40,8 @@ func workflowDescription(path string) docgen.Description {
 				"WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\n" +
 				"workflow ID, a workflow path, or the workflow's display name. Bare\n" +
 				"filenames (build.yml) select GitHub Actions; use the full\n" +
-				".avrea/workflows/build.yml path for Avrea CI.\n" +
+				".avrea/workflows/build.yml path for Avrea CI. With --local-head or\n" +
+				"--local-changes, a bare filename is the Avrea CI workflow.\n" +
 				"\n" +
 				"Inputs are sent as strings. Avrea CI converts each value to the type\n" +
 				"the workflow declares.\n" +
@@ -58,12 +59,76 @@ func workflowDescription(path string) docgen.Description {
 				"the input values.\n" +
 				"\n" +
 				"\b\n" +
+				"What runs:\n" +
+				"    avr workflow run ci.yml               tip of the default branch\n" +
+				"    ... --ref feat/x                      tip of that branch or tag\n" +
+				"    ... --local-head                      the local HEAD commit, pushed or not\n" +
+				"    ... --local-changes                   HEAD plus staged and unstaged\n" +
+				"                                          changes to tracked files\n" +
+				"    ... --local-changes --include-untracked\n" +
+				"                                          also files neither tracked nor ignored\n" +
+				"\n" +
+				"--local-head and --local-changes run an Avrea CI workflow at local\n" +
+				"state without pushing a branch and without changing the checkout,\n" +
+				"its index or its refs. The snapshot is a new commit on top of HEAD,\n" +
+				"pushed to every Avrea mirror of the repository under a temporary\n" +
+				"ref; the same state gives the same commit. Run them inside a\n" +
+				"checkout of the repository. They need Git 2.31 or newer, Git\n" +
+				"mirroring for the repository, runs at local state enabled for the\n" +
+				"organization, and a personal login or API key: scoped and service\n" +
+				"tokens are refused. A bare file name (ci.yml) means\n" +
+				".avrea/workflows/ci.yml in the snapshot, which may be a workflow the\n" +
+				"default branch does not have yet. A shallow clone is refused, and so\n" +
+				"is a snapshot that adds or changes Git LFS files.\n" +
+				"\n" +
+				"While a mirror is still syncing, the command waits up to a minute\n" +
+				"for it. When a mirror answers the dispatch without the snapshot, it\n" +
+				"pushes the snapshot to every mirror again and repeats the dispatch,\n" +
+				"twice at most. When Avrea cannot confirm the dispatch right now, it\n" +
+				"repeats the same dispatch for about 30 seconds without pushing\n" +
+				"again; a repeat never starts a second run. A repository without\n" +
+				"mirroring or with Avrea CI workflows turned off, and an invocation\n" +
+				"key used for another dispatch, fail at once.\n" +
+				"\n" +
+				"Ignored files are never included. --local-changes names the\n" +
+				"untracked files it leaves out. --include-untracked lists the files\n" +
+				"it adds and refuses, unless --allow-untracked-secrets or\n" +
+				"--allow-large-untracked is passed, names that suggest secrets (.env,\n" +
+				"*.pem, *.key, *.p12, id_rsa, credentials.json, .npmrc, .netrc and\n" +
+				"similar) and more than 50 MiB of untracked content.\n" +
+				"\n" +
+				"A run at local state simulates --event without applying its\n" +
+				"filters: workflow_dispatch when the workflow declares it, otherwise\n" +
+				"push, then pull_request. It receives no secrets or environments\n" +
+				"scoped to a branch, publishes no commit status and only reads\n" +
+				"caches. A newer run of the same workflow from the same person and\n" +
+				"branch cancels the older one. Instead of a command that repeats the\n" +
+				"dispatch, it prints one that reads the dispatch receipt.\n" +
+				"\n" +
+				"--ndjson writes JSON events to stdout and everything else to stderr:\n" +
+				"snapshot (level head, changes or untracked; commit_sha, parent_sha,\n" +
+				"source_branch, included_untracked, skipped_untracked,\n" +
+				"nested_repositories) for a run at local state, dispatched (the\n" +
+				"dispatch response), then the watched run's events as avr run watch\n" +
+				"--ndjson writes them.\n" +
+				"\n" +
+				"\b\n" +
+				"Exit codes of a run at local state:\n" +
+				"    5  the snapshot could not be captured or was refused locally\n" +
+				"    6  pushing the snapshot to a mirror failed; nothing was dispatched\n" +
+				"    7  Avrea refused the snapshot or the run (HTTP 403, 404, 409 or\n" +
+				"       422, or a rejected dispatch)\n" +
+				"    1  with --exit-status, the run failed\n" +
+				"\n" +
+				"\b\n" +
 				"Examples:\n" +
 				"    avr workflow run build.yml\n" +
 				"    avr workflow run \"Build and Deploy\" --ref feat/x\n" +
 				"    avr workflow run wfl-abc123 -f env=prod -f region=eu\n" +
 				"    echo '{\"env\":\"prod\"}' | avr workflow run build.yml --json\n" +
-				"    avr workflow run build.yml --watch --exit-status\n",
+				"    avr workflow run build.yml --watch --exit-status\n" +
+				"    avr workflow run ci.yml --local-changes --exit-status\n" +
+				"    avr workflow run ci.yml --local-head --event pull_request\n",
 			Short: "Trigger a workflow_dispatch event.",
 			Usage: []string{"[OPTIONS]", "WORKFLOW"},
 			Parameters: []docgen.Parameter{
@@ -76,7 +141,14 @@ func workflowDescription(path string) docgen.Description {
 				{Param: docgen.Param{Name: "watch", Kind: "option", Opts: []string{"-w", "--watch"}, Secondary: []string{"-W", "--no-watch"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately."), ShowDefault: true, Default: true}, Suffix: "  [default: w]", CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "exit_status", Kind: "option", Opts: []string{"--exit-status"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --watch, exit non-zero if the run failed.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("With --watch, refresh interval in seconds."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
-				{Param: docgen.Param{Name: "idempotency_key", Kind: "option", Opts: []string{"--idempotency-key"}, Type: "uuid", Nargs: 1, Help: descriptionText("For Avrea CI, reuse this key to retry or resume the same dispatch.")}, CompletionKind: "UUID"},
+				{Param: docgen.Param{Name: "idempotency_key", Kind: "option", Opts: []string{"--idempotency-key"}, Type: "uuid", Nargs: 1, Help: descriptionText("For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.")}, CompletionKind: "UUID"},
+				{Param: docgen.Param{Name: "ndjson_output", Kind: "option", Opts: []string{"--ndjson"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Write JSON events to stdout: the snapshot, the dispatch, then the watched run.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "local_head", Kind: "option", Opts: []string{"--local-head"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Run an Avrea CI workflow at the local HEAD commit, pushed or not.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "local_changes", Kind: "option", Opts: []string{"--local-changes"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Run an Avrea CI workflow at HEAD plus staged and unstaged changes to tracked files.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "include_untracked", Kind: "option", Opts: []string{"--include-untracked"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --local-changes, also include files that are neither tracked nor ignored.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "allow_untracked_secrets", Kind: "option", Opts: []string{"--allow-untracked-secrets"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --include-untracked, include files whose names suggest secrets.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "allow_large_untracked", Kind: "option", Opts: []string{"--allow-large-untracked"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --include-untracked, include more than 50 MiB of untracked content.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "event", Kind: "option", Opts: []string{"--event"}, Type: "choice", Nargs: 1, Help: descriptionText("Event a run at local state simulates."), Choices: []string{"push", "pull_request", "workflow_dispatch"}}, CompletionKind: "Choice", CaseSensitive: true},
 			},
 		}
 	case "avr workflow view":
