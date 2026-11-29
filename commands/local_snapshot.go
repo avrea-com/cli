@@ -175,7 +175,8 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 		return nil, captureError(err)
 	}
 	index, objects, ok := strings.Cut(paths, "\n")
-	if !ok {
+	// Anything but two absolute paths would point the snapshot elsewhere.
+	if !ok || strings.Contains(objects, "\n") || !filepath.IsAbs(index) || !filepath.IsAbs(objects) {
 		return nil, snapshotFailure("Git did not report the repository's index and object directory.")
 	}
 	snapshot.dir, err = os.MkdirTemp("", "avr-snapshot-")

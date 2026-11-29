@@ -91,6 +91,14 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err := requirePerson(cfg, "Running a workflow at local state", "push a snapshot"); err != nil {
 		return err
 	}
+	// A local run reports every local failure with the snapshot exit code.
+	if err := requireGit(ctx); err != nil {
+		var exit *ExitError
+		if errors.As(err, &exit) {
+			return &ExitError{exitSnapshotFailed, exit.Message}
+		}
+		return err
+	}
 	snapshot, err := captureSnapshot(ctx, ".", snapshotOptions{level: r.flags.level(), allowSecrets: r.flags.allowSecrets, allowLarge: r.flags.allowLarge})
 	if err != nil {
 		return err

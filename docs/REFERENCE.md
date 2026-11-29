@@ -1515,10 +1515,10 @@ state without pushing a branch and without changing the checkout,
 its index or its refs. The snapshot is a new commit on top of HEAD,
 pushed to every Avrea mirror of the repository under a temporary
 ref; the same state gives the same commit. Run them inside a
-checkout of the repository. They need Git mirroring for the
-repository, runs at local state enabled for the organization, and a
-personal login or API key: scoped and service tokens are refused. A
-bare file name (ci.yml) means
+checkout of the repository. They need Git 2.31 or newer, Git
+mirroring for the repository, runs at local state enabled for the
+organization, and a personal login or API key: scoped and service
+tokens are refused. A bare file name (ci.yml) means
 .avrea/workflows/ci.yml in the snapshot, which may be a workflow the
 default branch does not have yet.
 

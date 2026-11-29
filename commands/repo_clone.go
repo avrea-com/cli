@@ -287,8 +287,8 @@ func newRepoClone(d Dependencies) *cobra.Command {
 		} else if !repositoryIDPattern().MatchString(repository) {
 			return &ExitError{2, "Error: Invalid value for REPOSITORY: must be an owner/repository name or an Avrea repository ID (rep-...)"}
 		}
-		if _, err := exec.LookPath("git"); err != nil {
-			return &ExitError{1, "Error: Git is required. Install git and try again."}
+		if err := requireGit(cmd.Context()); err != nil {
+			return err
 		}
 		cfg, _, api, err := d.load()
 		if err != nil {

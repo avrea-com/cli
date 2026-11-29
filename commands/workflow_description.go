@@ -72,10 +72,10 @@ func workflowDescription(path string) docgen.Description {
 				"its index or its refs. The snapshot is a new commit on top of HEAD,\n" +
 				"pushed to every Avrea mirror of the repository under a temporary\n" +
 				"ref; the same state gives the same commit. Run them inside a\n" +
-				"checkout of the repository. They need Git mirroring for the\n" +
-				"repository, runs at local state enabled for the organization, and a\n" +
-				"personal login or API key: scoped and service tokens are refused. A\n" +
-				"bare file name (ci.yml) means\n" +
+				"checkout of the repository. They need Git 2.31 or newer, Git\n" +
+				"mirroring for the repository, runs at local state enabled for the\n" +
+				"organization, and a personal login or API key: scoped and service\n" +
+				"tokens are refused. A bare file name (ci.yml) means\n" +
 				".avrea/workflows/ci.yml in the snapshot, which may be a workflow the\n" +
 				"default branch does not have yet.\n" +
 				"\n" +
