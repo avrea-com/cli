@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -454,5 +455,33 @@ func TestSnapshotOfARepositoryWhosePathHoldsAColon(t *testing.T) {
 		if got := snapshotFiles(t, snapshot)["same.txt"]; got != "same.txt at HEAD" {
 			t.Fatalf("%s: same.txt %q", level, got)
 		}
+	}
+}
+
+// The push runs the real git with the command's arguments and the snapshot's
+// temporary object store, so git must accept every flag and find every object.
+func TestASnapshotPushReachesARepository(t *testing.T) {
+	dir := snapshotRepository(t)
+	before := repositoryState(t, dir)
+	mirror := filepath.Join(t.TempDir(), "mirror.git")
+	gitIn(t, t.TempDir(), "init", "-q", "--bare", mirror)
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotUntracked})
+	d, _, _ := testDeps(t)
+	d.RunTool = func(ctx context.Context, command ToolCommand) (ToolResult, error) {
+		return executeTool(ctx, d, command)
+	}
+	ref := "refs/avrea/dirty/0000019a00000000-" + snapshot.commit
+	if err := pushSnapshot(t.Context(), d, snapshot, ref, []pushTarget{{url: "file://" + mirror, token: "push.token"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, mirror, "rev-parse", ref); got != snapshot.commit {
+		t.Fatalf("mirror has %s at %s", got, ref)
+	}
+	if got := gitIn(t, mirror, "show", snapshot.commit+":untracked.txt"); got != "untracked" {
+		t.Fatalf("untracked.txt: %q", got)
+	}
+	gitIn(t, mirror, "fsck", "--no-progress", "--connectivity-only")
+	if after := repositoryState(t, dir); after != before {
+		t.Fatal("the push changed the repository")
 	}
 }
