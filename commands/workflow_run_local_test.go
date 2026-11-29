@@ -618,3 +618,13 @@ func TestLocalRunRemovesTheSnapshotBeforeWatching(t *testing.T) {
 		t.Fatalf("watched %v, snapshot directories while watching: %v", watched, during)
 	}
 }
+
+func TestARefusedPushCredentialIsNamedAsSuch(t *testing.T) {
+	got := pushRefusal(ToolResult{Code: 128, Stderr: "fatal: could not read Username for 'https://git-a.example.test': terminal prompts disabled\n"}, pushTokenA)
+	if got != "    The mirror refused the push credential. Run the command again for a new one." {
+		t.Fatal(got)
+	}
+	if got := pushRefusal(ToolResult{Code: 1, Stderr: "error: failed to push some refs\n"}, pushTokenA); got != "    error: failed to push some refs" {
+		t.Fatal(got)
+	}
+}

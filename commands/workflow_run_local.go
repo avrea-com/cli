@@ -525,6 +525,11 @@ func pushSnapshot(ctx context.Context, d Dependencies, s *localSnapshot, ref str
 
 // pushRefusal keeps what git and the remote said about a failed push.
 func pushRefusal(result ToolResult, token string) string {
+	// A mirror answers a refused token with a Basic challenge, and git, with
+	// prompts and credential helpers off, reports that it could not prompt.
+	if strings.Contains(result.Stderr, "could not read Username") && strings.Contains(result.Stderr, "terminal prompts disabled") {
+		return "    The mirror refused the push credential. Run the command again for a new one."
+	}
 	var lines []string
 	for line := range strings.SplitSeq(result.Stdout+"\n"+result.Stderr, "\n") {
 		line = strings.TrimSpace(strings.ReplaceAll(line, token, "***"))
