@@ -36,7 +36,7 @@ Ignored files are never included. --local-changes names the untracked files it l
 .PP
 A run at local state simulates --event without applying its filters: workflow_dispatch when the workflow declares it, otherwise push, then pull_request. It receives no secrets or environments scoped to a branch, publishes no commit status and only reads caches. A newer run of the same workflow from the same person and branch cancels the older one. Instead of a command that repeats the dispatch, it prints one that reads the dispatch receipt.
 .PP
---ndjson writes JSON events to stdout and everything else to stderr: snapshot (level head, changes or untracked; commit_sha, parent_sha, source_branch, included_untracked, skipped_untracked) for a run at local state, dispatched (the dispatch response), then the watched run's events as avr run watch --ndjson writes them.
+--ndjson writes JSON events to stdout and everything else to stderr: snapshot (level head, changes or untracked; commit_sha, parent_sha, source_branch, included_untracked, skipped_untracked, nested_repositories) for a run at local state, dispatched (the dispatch response), then the watched run's events as avr run watch --ndjson writes them.
 .PP
 .RS 4
 .nf

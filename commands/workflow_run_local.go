@@ -182,11 +182,10 @@ func reportSnapshot(d Dependencies, stream io.Writer, s *localSnapshot) error {
 		_, _ = fmt.Fprintf(d.Err, "Including %s:\n%s\n", countNoun(len(s.included), "untracked file"), pathList(s.included, 20))
 	}
 	if len(s.skipped) > 0 {
-		if s.level == snapshotUntracked {
-			_, _ = fmt.Fprintf(d.Err, "%s not included:\n%s\n", countNoun(len(s.skipped), "nested Git repository"), pathList(s.skipped, 10))
-		} else {
-			_, _ = fmt.Fprintf(d.Err, "%s not included (use --include-untracked):\n%s\n", countNoun(len(s.skipped), "untracked file"), pathList(s.skipped, 10))
-		}
+		_, _ = fmt.Fprintf(d.Err, "%s not included (use --include-untracked):\n%s\n", countNoun(len(s.skipped), "untracked file"), pathList(s.skipped, 10))
+	}
+	if len(s.nested) > 0 {
+		_, _ = fmt.Fprintf(d.Err, "%s not included:\n%s\n", countNoun(len(s.nested), "nested Git repository"), pathList(s.nested, 10))
 	}
 	var branch any
 	if s.branch != "" {
@@ -194,7 +193,7 @@ func reportSnapshot(d Dependencies, stream io.Writer, s *localSnapshot) error {
 	}
 	return emitWorkflowEvent(d, stream, map[string]any{
 		"event": "snapshot", "level": string(s.level), "commit_sha": s.commit, "parent_sha": s.head, "source_branch": branch,
-		"included_untracked": nonNil(s.included), "skipped_untracked": nonNil(s.skipped),
+		"included_untracked": nonNil(s.included), "skipped_untracked": nonNil(s.skipped), "nested_repositories": nonNil(s.nested),
 	})
 }
 

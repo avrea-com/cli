@@ -107,9 +107,10 @@ func workflowDescription(path string) docgen.Description {
 				"\n" +
 				"--ndjson writes JSON events to stdout and everything else to stderr:\n" +
 				"snapshot (level head, changes or untracked; commit_sha, parent_sha,\n" +
-				"source_branch, included_untracked, skipped_untracked) for a run at\n" +
-				"local state, dispatched (the dispatch response), then the watched\n" +
-				"run's events as avr run watch --ndjson writes them.\n" +
+				"source_branch, included_untracked, skipped_untracked,\n" +
+				"nested_repositories) for a run at local state, dispatched (the\n" +
+				"dispatch response), then the watched run's events as avr run watch\n" +
+				"--ndjson writes them.\n" +
 				"\n" +
 				"\b\n" +
 				"Exit codes of a run at local state:\n" +

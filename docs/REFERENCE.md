@@ -1550,9 +1550,10 @@ dispatch, it prints one that reads the dispatch receipt.
 
 --ndjson writes JSON events to stdout and everything else to stderr:
 snapshot (level head, changes or untracked; commit_sha, parent_sha,
-source_branch, included_untracked, skipped_untracked) for a run at
-local state, dispatched (the dispatch response), then the watched
-run's events as avr run watch --ndjson writes them.
+source_branch, included_untracked, skipped_untracked,
+nested_repositories) for a run at local state, dispatched (the
+dispatch response), then the watched run's events as avr run watch
+--ndjson writes them.
 
 Exit codes of a run at local state:
 

@@ -67,9 +67,10 @@ type localSnapshot struct {
 	// branch is the checked-out branch, empty for a detached HEAD.
 	branch string
 	// included are the untracked files the snapshot holds; skipped are those
-	// it leaves out.
+	// it leaves out. nested are nested repositories, which it never holds.
 	included []string
 	skipped  []string
+	nested   []string
 	dir      string
 	env      []string
 }
@@ -324,9 +325,12 @@ func changesTree(ctx context.Context, s *localSnapshot, options snapshotOptions,
 		}
 		// A nested repository is listed as its directory. Its files belong
 		// to that repository, so a snapshot never adds them.
-		if strings.HasSuffix(name, "/") || options.level != snapshotUntracked {
+		switch {
+		case strings.HasSuffix(name, "/"):
+			s.nested = append(s.nested, name)
+		case options.level != snapshotUntracked:
 			s.skipped = append(s.skipped, name)
-		} else {
+		default:
 			untracked = append(untracked, name)
 		}
 	}

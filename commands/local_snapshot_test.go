@@ -402,3 +402,36 @@ func TestSnapshotWithChangedLFSFilesIsRefused(t *testing.T) {
 		t.Fatalf("%q", message)
 	}
 }
+
+func TestNestedRepositoriesAreReportedApartFromUntrackedFiles(t *testing.T) {
+	dir := snapshotRepository(t)
+	gitIn(t, dir, "init", "-q", filepath.Join(dir, "vendor", "lib"))
+	writeFile(t, dir, "vendor/lib/file.txt", "belongs to the nested repository\n")
+	for _, test := range []struct {
+		level    snapshotLevel
+		skipped  []string
+		included []string
+		report   string // what the run prints after the snapshot line
+	}{
+		{snapshotChanges, []string{"nested/untracked.txt", "untracked.txt"}, nil, "2 untracked files not included (use --include-untracked):\n  nested/untracked.txt\n  untracked.txt\n1 nested Git repository not included:\n  vendor/lib/\n"},
+		{snapshotUntracked, nil, []string{"nested/untracked.txt", "untracked.txt"}, "1 nested Git repository not included:\n  vendor/lib/\n"},
+	} {
+		snapshot := capture(t, dir, snapshotOptions{level: test.level})
+		if !slices.Equal(snapshot.skipped, test.skipped) || !slices.Equal(snapshot.included, test.included) || !slices.Equal(snapshot.nested, []string{"vendor/lib/"}) {
+			t.Fatalf("%s: skipped %v included %v nested %v", test.level, snapshot.skipped, snapshot.included, snapshot.nested)
+		}
+		t.Chdir(dir)
+		server := newLocalRunServer(t)
+		d, _, stderr, _ := localRunDeps(t, server)
+		args := []string{"workflow", "run", "ci.yml", "--local-changes"}
+		if test.level == snapshotUntracked {
+			args = append(args, "--include-untracked")
+		}
+		if code := Execute(t.Context(), args, d); code != 0 || !strings.Contains(stderr.String(), test.report) {
+			t.Fatalf("%s: code %d stderr %q", test.level, code, stderr)
+		}
+		if _, ok := snapshotFiles(t, snapshot)["vendor/lib/file.txt"]; ok {
+			t.Fatalf("%s holds the nested repository's file", test.level)
+		}
+	}
+}

@@ -330,7 +330,8 @@ func TestLocalRunStreamsTheSnapshotAsJSON(t *testing.T) {
 	}
 	snapshot := events[0]
 	if snapshot["level"] != "untracked" || snapshot["commit_sha"] != server.commit || snapshot["source_branch"] != "main" ||
-		!jsonEqual(snapshot["included_untracked"], []string{"nested/untracked.txt", "untracked.txt"}) || !jsonEqual(snapshot["skipped_untracked"], []string{}) {
+		!jsonEqual(snapshot["included_untracked"], []string{"nested/untracked.txt", "untracked.txt"}) || !jsonEqual(snapshot["skipped_untracked"], []string{}) ||
+		!jsonEqual(snapshot["nested_repositories"], []string{}) {
 		t.Fatalf("snapshot %v", snapshot)
 	}
 	if events[1]["admission_id"] != avreaAdmissionFixture || events[1]["commit_sha"] != server.commit {
