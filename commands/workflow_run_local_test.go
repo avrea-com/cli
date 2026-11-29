@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -42,6 +44,8 @@ type localRunServer struct {
 	// queued refusal of that request carries; unset, refusals carry none, as
 	// from an API that sends no codes.
 	targetsRefusalCode, dispatchRefusalCode string
+	// watched, when set, runs when the watch first reads the admission.
+	watched func()
 	// repeatRefusal answers every dispatch after the queue with its last status.
 	repeatRefusal bool
 }
@@ -116,6 +120,10 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 			response, _ := json.Marshal(map[string]any{"data": map[string]any{"workflow": request["workflow"], "ref": request["ref"], "commit_sha": request["commit_sha"], "admission_id": avreaAdmissionFixture, "run_id": nil}})
 			_, _ = w.Write(response)
 		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
+			if s.watched != nil {
+				s.watched()
+				s.watched = nil
+			}
 			_, _ = io.WriteString(w, avreaAdmission("admitted", "", avreaRunFixture))
 		case strings.HasSuffix(r.URL.Path, "/workflow-runs/"+avreaRunFixture):
 			_, _ = io.WriteString(w, `{"data":{"run_id":"`+avreaRunFixture+`","status":"completed","conclusion":"success","jobs":[]}}`)
@@ -584,5 +592,28 @@ func TestLocalRunNeedsASignedInAccount(t *testing.T) {
 	}
 	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d); code != 4 || !strings.Contains(stderr.String(), "needs a signed-in account") {
 		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+}
+
+func TestLocalRunRemovesTheSnapshotBeforeWatching(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the temporary directory comes from TMPDIR")
+	}
+	t.Chdir(snapshotRepository(t))
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	server := newLocalRunServer(t)
+	var during []string
+	watched := false
+	server.watched = func() {
+		watched = true
+		during, _ = filepath.Glob(filepath.Join(tmp, "avr-snapshot-*"))
+	}
+	d, _, stderr, pushes := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-changes", "--watch"}, d); code != 0 || len(*pushes) != 2 {
+		t.Fatalf("code %d pushes %d stderr %q", code, len(*pushes), stderr)
+	}
+	if !watched || len(during) != 0 {
+		t.Fatalf("watched %v, snapshot directories while watching: %v", watched, during)
 	}
 }

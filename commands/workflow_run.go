@@ -105,7 +105,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 				inputs = spelled
 			}
 			return runLocalWorkflow(cmd, d, human, stream, cfg, api, localWorkflowRun{
-				org: org, repo: repo, identifier: args[0], invocationKey: invocationKey, inputs: inputs,
+				org: org, repo: repo, identifier: args[0], inputs: inputs,
 				watch: watch, exitStatus: exitStatus, interval: interval, flags: local,
 			})
 		}

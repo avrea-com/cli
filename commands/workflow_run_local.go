@@ -79,11 +79,11 @@ func (l localRunFlags) validate(c *cobra.Command) error {
 }
 
 type localWorkflowRun struct {
-	org, repo, identifier, invocationKey string
-	inputs                               map[string]string
-	watch, exitStatus                    bool
-	interval                             int
-	flags                                localRunFlags
+	org, repo, identifier string
+	inputs                map[string]string
+	watch, exitStatus     bool
+	interval              int
+	flags                 localRunFlags
 }
 
 // runLocalWorkflow runs an Avrea CI workflow at a snapshot of local state:
@@ -123,11 +123,9 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err != nil {
 		return err
 	}
-	key := r.invocationKey
-	if key == "" {
-		if key, err = newInvocationKey(); err != nil {
-			return err
-		}
+	key, err := newInvocationKey()
+	if err != nil {
+		return err
 	}
 	request := map[string]any{"workflow": workflow, "commit_sha": snapshot.commit, "invocation_key": key}
 	if snapshot.branch != "" {
@@ -140,6 +138,9 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 		request["inputs"] = r.inputs
 	}
 	response, err := pushAndDispatch(ctx, d, cfg, api, orgID, repoID, snapshot, request)
+	// Nothing reads the snapshot after the push. A watch can last hours, and a
+	// SIGTERM or SIGHUP ends it without running deferred cleanup.
+	_ = snapshot.Close()
 	if err != nil {
 		return err
 	}
