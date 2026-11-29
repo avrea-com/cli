@@ -111,25 +111,13 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err != nil {
 		return err
 	}
-	ref, targets, err := dirtyPushTargets(ctx, cfg, api, orgID, repoID, snapshot.commit)
-	if err != nil {
-		return err
-	}
-	noun := "mirrors"
-	if len(targets) == 1 {
-		noun = "mirror"
-	}
-	_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Pushing the snapshot to %d %s...", len(targets), noun), "2"))
-	if err = pushSnapshot(ctx, d, snapshot, ref, targets); err != nil {
-		return err
-	}
 	key := r.invocationKey
 	if key == "" {
 		if key, err = newInvocationKey(); err != nil {
 			return err
 		}
 	}
-	request := map[string]any{"workflow": workflow, "ref": ref, "commit_sha": snapshot.commit, "invocation_key": key}
+	request := map[string]any{"workflow": workflow, "commit_sha": snapshot.commit, "invocation_key": key}
 	if snapshot.branch != "" {
 		request["source_branch"] = snapshot.branch
 	}
@@ -139,7 +127,7 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if len(r.inputs) > 0 {
 		request["inputs"] = r.inputs
 	}
-	response, err := submitDirtyDispatch(ctx, d, cfg, api, orgID, repoID, request)
+	response, err := pushAndDispatch(ctx, d, cfg, api, orgID, repoID, snapshot, request)
 	if err != nil {
 		return err
 	}
@@ -321,45 +309,144 @@ func localRunError(cfg config.Config, err error, action string, hints map[int]st
 
 type pushTarget struct{ url, token string }
 
-// dirtyPushTargets asks where to push the snapshot. Every URL must be a
-// secure mirror URL, and the ref must name the snapshot commit.
-func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client, org, repo, commit string) (string, []pushTarget, error) {
+// pushTargets is where one snapshot ref is pushed, and when the first of
+// their credentials expires.
+type pushTargets struct {
+	ref     string
+	targets []pushTarget
+	expires time.Time
+}
+
+// Bounds on waiting for the repository's mirrors and on repeating the push
+// and the dispatch.
+const (
+	mirrorReadyWait   = time.Minute
+	snapshotRepushes  = 2
+	dispatchAttempts  = 5
+	dispatchRetryWait = 2 * time.Second
+	// A credential this close to its expiry is replaced before pushing again.
+	pushTokenMargin = time.Minute
+)
+
+// awaitDirtyPushTargets asks where to push the snapshot. A 409 means
+// mirroring is disabled or a mirror is not usable yet; the API words both
+// alike, so it waits a bounded time for a syncing mirror before giving up.
+func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, commit string) (pushTargets, error) {
+	deadline := d.Now().Add(mirrorReadyWait)
+	for delay := 5 * time.Second; ; delay = min(delay*2, 15*time.Second) {
+		targets, err := dirtyPushTargets(ctx, cfg, api, org, repo, commit)
+		var he *client.HTTPError
+		if err == nil || !errors.As(err, &he) || he.Status != 409 {
+			return targets, err
+		}
+		remaining := deadline.Sub(d.Now())
+		if remaining <= 0 {
+			return pushTargets{}, localRunError(cfg, err, "get push targets for the snapshot", map[int]string{
+				409: "check `avr repo mirror status`: mirroring must be enabled for the repository, and every mirror must have finished syncing.",
+			})
+		}
+		wait := min(delay, remaining)
+		reason := "The repository's mirrors cannot take the snapshot yet"
+		if he.Detail != "" {
+			reason = strings.TrimSuffix(output.CellText(he.Detail), ".")
+		}
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("%s. Asking again in %s...", reason, wait.Round(time.Second)), "2"))
+		if err = d.Wait(ctx, wait); err != nil {
+			return pushTargets{}, err
+		}
+	}
+}
+
+// dirtyPushTargets asks once where to push the snapshot. Every URL must be a
+// secure mirror URL, and the ref must name the snapshot commit. A 409 comes
+// back as the HTTP error for the caller to wait on.
+func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client, org, repo, commit string) (pushTargets, error) {
 	record, err := api.DirtyPushTargets(ctx, org, repo, commit)
 	if err != nil {
-		return "", nil, localRunError(cfg, err, "get push targets for the snapshot", map[int]string{
+		var he *client.HTTPError
+		if errors.As(err, &he) && he.Status == 409 {
+			return pushTargets{}, err
+		}
+		return pushTargets{}, localRunError(cfg, err, "get push targets for the snapshot", map[int]string{
 			404: "running workflows at local state must be available to the organization.",
-			409: "check `avr repo mirror status`: mirroring must be enabled, and while a mirror is syncing, retry shortly.",
 		})
 	}
 	invalid := &ExitError{1, "Error: The API returned invalid push targets for the snapshot."}
-	ref := fieldText(record, "ref")
-	if match := dirtyRefPattern().FindStringSubmatch(ref); match == nil || match[1] != commit {
-		return "", nil, invalid
+	result := pushTargets{ref: fieldText(record, "ref")}
+	if match := dirtyRefPattern().FindStringSubmatch(result.ref); match == nil || match[1] != commit {
+		return pushTargets{}, invalid
 	}
 	rows, ok := record["targets"].([]any)
 	if !ok || len(rows) == 0 {
-		return "", nil, invalid
+		return pushTargets{}, invalid
 	}
-	var targets []pushTarget
 	for _, row := range rows {
 		fields, ok := row.(map[string]any)
 		if !ok {
-			return "", nil, invalid
+			return pushTargets{}, invalid
 		}
 		raw, token := fieldText(fields, "url"), fieldText(fields, "token")
 		u, err := url.Parse(raw)
 		if err != nil || !repoPart().MatchString(token) {
-			return "", nil, invalid
+			return pushTargets{}, invalid
+		}
+		expires, err := time.Parse(time.RFC3339, fieldText(fields, "expires_at"))
+		if err != nil {
+			return pushTargets{}, invalid
 		}
 		// Reuse the credential adapter's authority and secure-transport checks.
 		if _, err = gitURL(raw, strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), ".git")); err != nil {
-			return "", nil, &ExitError{1, "Error: The API returned an invalid or insecure mirror endpoint."}
+			return pushTargets{}, &ExitError{1, "Error: The API returned an invalid or insecure mirror endpoint."}
 		}
-		if !slices.ContainsFunc(targets, func(t pushTarget) bool { return t.url == raw }) {
-			targets = append(targets, pushTarget{raw, token})
+		if result.expires.IsZero() || expires.Before(result.expires) {
+			result.expires = expires
+		}
+		if !slices.ContainsFunc(result.targets, func(t pushTarget) bool { return t.url == raw }) {
+			result.targets = append(result.targets, pushTarget{raw, token})
 		}
 	}
-	return ref, targets, nil
+	return result, nil
+}
+
+// pushAndDispatch pushes the snapshot to every mirror and dispatches the run
+// at it. A 409 from the dispatch means a mirror answered without the
+// snapshot: it pushes again, to new push targets once the credentials are
+// about to expire, and repeats the dispatch, a bounded number of times. The
+// invocation key stays the same throughout: a refused dispatch admits
+// nothing, and a repeat of an admitted one returns its receipt.
+func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string, s *localSnapshot, request map[string]any) (map[string]any, error) {
+	targets, err := awaitDirtyPushTargets(ctx, d, cfg, api, org, repo, s.commit)
+	if err != nil {
+		return nil, err
+	}
+	for repush := 0; ; repush++ {
+		if repush > 0 && !d.Now().Before(targets.expires.Add(-pushTokenMargin)) {
+			if targets, err = awaitDirtyPushTargets(ctx, d, cfg, api, org, repo, s.commit); err != nil {
+				return nil, err
+			}
+		}
+		noun := "mirrors"
+		if len(targets.targets) == 1 {
+			noun = "mirror"
+		}
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Pushing the snapshot to %d %s...", len(targets.targets), noun), "2"))
+		if err = pushSnapshot(ctx, d, s, targets.ref, targets.targets); err != nil {
+			return nil, err
+		}
+		request["ref"] = targets.ref
+		response, err := submitDirtyDispatch(ctx, d, api, org, repo, request)
+		var he *client.HTTPError
+		if errors.As(err, &he) && he.Status == 409 && repush < snapshotRepushes {
+			_, _ = fmt.Fprintln(d.Err, d.errorPaint("A mirror does not have the snapshot yet; pushing it again.", "2"))
+			continue
+		}
+		if err != nil {
+			return nil, localRunError(cfg, err, "dispatch the workflow", map[int]string{
+				409: "if a mirror still lacks the snapshot after it was pushed again, check `avr repo mirror status`.",
+			})
+		}
+		return response, nil
+	}
 }
 
 // pushSnapshot pushes the snapshot commit to ref on every target at once.
@@ -421,12 +508,13 @@ func pushRefusal(result ToolResult, token string) string {
 	return strings.Join(lines[max(0, len(lines)-20):], "\n")
 }
 
-// submitDirtyDispatch dispatches the run with a bounded retry. The API answers
-// 409 until it sees the snapshot on every mirror, and a retry with the same
-// invocation key never starts a second run.
-func submitDirtyDispatch(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string, request map[string]any) (map[string]any, error) {
-	const attempts = 4
-	for attempt := 1; ; attempt++ {
+// submitDirtyDispatch dispatches the run. When Avrea could not confirm the
+// snapshot or permission right now (503, any other 5xx, 429 or a lost
+// response), it repeats the same request with bounded backoff and no new
+// push: the dispatch may have been admitted, and a repeat with the same
+// invocation key returns its receipt. Any other error comes back unwrapped.
+func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, org, repo string, request map[string]any) (map[string]any, error) {
+	for attempt, delay := 1, dispatchRetryWait; ; attempt, delay = attempt+1, delay*2 {
 		response, err := api.DispatchDirtyWorkflow(ctx, org, repo, request)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -439,11 +527,12 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, cfg config.Config,
 		}
 		var he *client.HTTPError
 		var te *client.TransportError
-		retry := errors.As(err, &te) || errors.As(err, &he) && (he.Status == 409 || he.Status == 429 || he.Status >= 500)
-		if !retry || attempt == attempts {
-			return nil, localRunError(cfg, err, "dispatch the workflow", map[int]string{409: "if the snapshot is not on every mirror yet, retry shortly."})
+		transient := errors.As(err, &te) || errors.As(err, &he) && (he.Status == 429 || he.Status >= 500)
+		if !transient || attempt == dispatchAttempts {
+			return nil, err
 		}
-		if err = d.Wait(ctx, time.Duration(attempt)*2*time.Second); err != nil {
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet. Retrying in %s...", delay), "2"))
+		if err = d.Wait(ctx, delay); err != nil {
 			return nil, err
 		}
 	}

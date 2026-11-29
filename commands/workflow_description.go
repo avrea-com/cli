@@ -79,6 +79,13 @@ func workflowDescription(path string) docgen.Description {
 				".avrea/workflows/ci.yml in the snapshot, which may be a workflow the\n" +
 				"default branch does not have yet.\n" +
 				"\n" +
+				"While a mirror is still syncing, the command waits up to a minute\n" +
+				"for it. When a mirror answers the dispatch without the snapshot, it\n" +
+				"pushes the snapshot to every mirror again and repeats the dispatch,\n" +
+				"twice at most. When Avrea cannot confirm the dispatch right now, it\n" +
+				"repeats the same dispatch for about 30 seconds without pushing\n" +
+				"again; a repeat never starts a second run.\n" +
+				"\n" +
 				"Ignored files are never included. --local-changes names the\n" +
 				"untracked files it leaves out. --include-untracked lists the files\n" +
 				"it adds and refuses, unless --allow-untracked-secrets or\n" +

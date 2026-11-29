@@ -1522,6 +1522,13 @@ bare file name (ci.yml) means
 .avrea/workflows/ci.yml in the snapshot, which may be a workflow the
 default branch does not have yet.
 
+While a mirror is still syncing, the command waits up to a minute
+for it. When a mirror answers the dispatch without the snapshot, it
+pushes the snapshot to every mirror again and repeats the dispatch,
+twice at most. When Avrea cannot confirm the dispatch right now, it
+repeats the same dispatch for about 30 seconds without pushing
+again; a repeat never starts a second run.
+
 Ignored files are never included. --local-changes names the
 untracked files it leaves out. --include-untracked lists the files
 it adds and refuses, unless --allow-untracked-secrets or
