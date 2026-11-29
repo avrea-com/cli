@@ -328,9 +328,11 @@ const (
 	pushTokenMargin = time.Minute
 )
 
-// awaitDirtyPushTargets asks where to push the snapshot. A 409 means
-// mirroring is disabled or a mirror is not usable yet; the API words both
-// alike, so it waits a bounded time for a syncing mirror before giving up.
+// awaitDirtyPushTargets asks where to push the snapshot. A 409 with code
+// mirror_off fails at once: mirroring is disabled for the repository. Any
+// other 409 means a mirror is not usable yet (code mirror_syncing; an API
+// without codes words both alike), so it waits a bounded time for a syncing
+// mirror before giving up.
 func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, commit string) (pushTargets, error) {
 	deadline := d.Now().Add(mirrorReadyWait)
 	for delay := 5 * time.Second; ; delay = min(delay*2, 15*time.Second) {
@@ -338,6 +340,11 @@ func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Confi
 		var he *client.HTTPError
 		if err == nil || !errors.As(err, &he) || he.Status != 409 {
 			return targets, err
+		}
+		if he.Payload["code"] == "mirror_off" {
+			return pushTargets{}, localRunError(cfg, err, "get push targets for the snapshot", map[int]string{
+				409: "mirroring must be enabled for the repository; `avr repo mirror status` shows its declaration.",
+			})
 		}
 		remaining := deadline.Sub(d.Now())
 		if remaining <= 0 {
@@ -409,11 +416,14 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 }
 
 // pushAndDispatch pushes the snapshot to every mirror and dispatches the run
-// at it. A 409 from the dispatch means a mirror answered without the
-// snapshot: it pushes again, to new push targets once the credentials are
-// about to expire, and repeats the dispatch, a bounded number of times. The
-// invocation key stays the same throughout: a refused dispatch admits
-// nothing, and a repeat of an admitted one returns its receipt.
+// at it. A 409 from the dispatch with code workflows_disabled or
+// idempotency_key_reused fails at once, as pushing again cannot change it.
+// Any other 409 means a mirror answered without the snapshot (code
+// snapshot_missing, or no code from an older API): it pushes again, to new
+// push targets once the credentials are about to expire, and repeats the
+// dispatch, a bounded number of times. The invocation key stays the same
+// throughout: a refused dispatch admits nothing, and a repeat of an admitted
+// one returns its receipt.
 func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string, s *localSnapshot, request map[string]any) (map[string]any, error) {
 	targets, err := awaitDirtyPushTargets(ctx, d, cfg, api, org, repo, s.commit)
 	if err != nil {
@@ -436,14 +446,22 @@ func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api
 		request["ref"] = targets.ref
 		response, err := submitDirtyDispatch(ctx, d, api, org, repo, request)
 		var he *client.HTTPError
-		if errors.As(err, &he) && he.Status == 409 && repush < snapshotRepushes {
-			_, _ = fmt.Fprintln(d.Err, d.errorPaint("A mirror does not have the snapshot yet; pushing it again.", "2"))
-			continue
+		hint := "if a mirror still lacks the snapshot after it was pushed again, check `avr repo mirror status`."
+		if errors.As(err, &he) && he.Status == 409 {
+			switch he.Payload["code"] {
+			case "workflows_disabled":
+				hint = ""
+			case "idempotency_key_reused":
+				hint = "the invocation key belongs to another dispatch; omit --invocation-key to start a new run."
+			default:
+				if repush < snapshotRepushes {
+					_, _ = fmt.Fprintln(d.Err, d.errorPaint("A mirror does not have the snapshot yet; pushing it again.", "2"))
+					continue
+				}
+			}
 		}
 		if err != nil {
-			return nil, localRunError(cfg, err, "dispatch the workflow", map[int]string{
-				409: "if a mirror still lacks the snapshot after it was pushed again, check `avr repo mirror status`.",
-			})
+			return nil, localRunError(cfg, err, "dispatch the workflow", map[int]string{409: hint})
 		}
 		return response, nil
 	}

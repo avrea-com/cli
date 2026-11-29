@@ -38,21 +38,35 @@ type localRunServer struct {
 	expiresAt        string
 	dispatches       []map[string]any
 	dispatchRefusals []int
+	// targetsRefusalCode and dispatchRefusalCode, when set, are the code every
+	// queued refusal of that request carries; unset, refusals carry none, as
+	// from an API that sends no codes.
+	targetsRefusalCode, dispatchRefusalCode string
 	// repeatRefusal answers every dispatch after the queue with its last status.
 	repeatRefusal bool
 }
 
-// refusalDetails words each refusal as the API does.
+// refusalDetails words each refusal as the API does, by status or by code.
 var refusalDetails = map[string]string{
-	"targets 409":  "The repository's Git mirror is still syncing; retry shortly",
-	"dispatch 409": "A push target does not have the snapshot; push it to every target and retry",
-	"dispatch 422": "The snapshot has expired; run the command again",
-	"dispatch 503": "Could not verify the snapshot; please retry",
+	"targets 409":            "The repository's Git mirror is still syncing; retry shortly",
+	"dispatch 409":           "A push target does not have the snapshot; push it to every target and retry",
+	"dispatch 422":           "The snapshot has expired; run the command again",
+	"dispatch 503":           "Could not verify the snapshot; please retry",
+	"mirror_off":             "Git mirroring is not enabled for this repository",
+	"mirror_syncing":         "The repository's Git mirror is still syncing; retry shortly",
+	"snapshot_missing":       "A push target does not have the snapshot; push it to every target and retry",
+	"workflows_disabled":     "Avrea CI workflows are not enabled for this repository",
+	"idempotency_key_reused": "Invocation key was already used for a different dispatch",
 }
 
-func refuse(w http.ResponseWriter, status int, detail string) {
+// refuse answers a refusal of request with status, carrying code unless it is empty.
+func refuse(w http.ResponseWriter, request string, status int, code string) {
 	w.WriteHeader(status)
-	body, _ := json.Marshal(map[string]string{"detail": detail})
+	fields := map[string]string{"detail": refusalDetails[fmt.Sprint(request, " ", status)]}
+	if code != "" {
+		fields["detail"], fields["code"] = refusalDetails[code], code
+	}
+	body, _ := json.Marshal(fields)
 	_, _ = w.Write(body)
 }
 
@@ -75,7 +89,7 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 			if len(s.targetRefusals) > 0 {
 				status := s.targetRefusals[0]
 				s.targetRefusals = s.targetRefusals[1:]
-				refuse(w, status, refusalDetails[fmt.Sprint("targets ", status)])
+				refuse(w, "targets", status, s.targetsRefusalCode)
 				return
 			}
 			w.WriteHeader(s.targetsCode)
@@ -95,7 +109,7 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 				if len(s.dispatchRefusals) > 1 || !s.repeatRefusal {
 					s.dispatchRefusals = s.dispatchRefusals[1:]
 				}
-				refuse(w, status, refusalDetails[fmt.Sprint("dispatch ", status)])
+				refuse(w, "dispatch", status, s.dispatchRefusalCode)
 				return
 			}
 			w.WriteHeader(http.StatusAccepted)
@@ -354,6 +368,40 @@ func TestLocalRunGivesUpOnAPersistentConflict(t *testing.T) {
 	}
 }
 
+func TestLocalRunPushesAgainForAMissingSnapshot(t *testing.T) {
+	dir := snapshotRepository(t)
+	t.Chdir(dir)
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.dispatchRefusalCode = []int{http.StatusConflict}, "snapshot_missing"
+	d, _, stderr, pushes := localRunDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || len(server.dispatches) != 2 || len(*pushes) != 4 || !strings.Contains(stderr.String(), "pushing it again") {
+		t.Fatalf("code %d dispatches %d pushes %d stderr %q", code, len(server.dispatches), len(*pushes), stderr)
+	}
+}
+
+func TestLocalRunFailsAtOnceOnADispatchPushingAgainCannotChange(t *testing.T) {
+	dir := snapshotRepository(t)
+	t.Chdir(dir)
+	for _, test := range []struct{ code, hint string }{
+		{"workflows_disabled", ""},
+		{"idempotency_key_reused", "omit --invocation-key"},
+	} {
+		server := newLocalRunServer(t)
+		server.dispatchRefusals, server.repeatRefusal, server.dispatchRefusalCode = []int{http.StatusConflict}, true, test.code
+		d, _, stderr, pushes := localRunDeps(t, server)
+		start := d.Now()
+		code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+		// One push to both mirrors and one dispatch, with no wait and none of the missing-snapshot advice.
+		if code != exitRunRefused || len(server.dispatches) != 1 || len(*pushes) != 2 || d.Now() != start ||
+			!strings.Contains(stderr.String(), refusalDetails[test.code]) || strings.Contains(stderr.String(), "pushing it again") ||
+			strings.Contains(stderr.String(), "avr repo mirror status") || (test.hint == "") == strings.Contains(stderr.String(), "Hint:") ||
+			!strings.Contains(stderr.String(), test.hint) {
+			t.Fatalf("%s: code %d dispatches %d pushes %d stderr %q", test.code, code, len(server.dispatches), len(*pushes), stderr)
+		}
+	}
+}
+
 func TestLocalRunPushesToNewTargetsOnceTheCredentialsExpire(t *testing.T) {
 	dir := snapshotRepository(t)
 	t.Chdir(dir)
@@ -445,6 +493,34 @@ func TestLocalRunWaitsForASyncingMirror(t *testing.T) {
 		if !strings.Contains(stderr.String(), refusalDetails["targets 409"]+". "+wait) {
 			t.Fatalf("stderr %q", stderr)
 		}
+	}
+}
+
+func TestLocalRunWaitsForAMirrorTheAPISaysIsSyncing(t *testing.T) {
+	dir := snapshotRepository(t)
+	t.Chdir(dir)
+	server := newLocalRunServer(t)
+	server.targetRefusals, server.targetsRefusalCode = []int{http.StatusConflict}, "mirror_syncing"
+	d, _, stderr, pushes := localRunDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.targetRequests != 2 || len(*pushes) != 2 || len(server.dispatches) != 1 ||
+		!strings.Contains(stderr.String(), refusalDetails["mirror_syncing"]+". Asking again in 5s") {
+		t.Fatalf("code %d target requests %d stderr %q", code, server.targetRequests, stderr)
+	}
+}
+
+func TestLocalRunFailsAtOnceWithoutMirroring(t *testing.T) {
+	dir := snapshotRepository(t)
+	t.Chdir(dir)
+	server := newLocalRunServer(t)
+	server.targetRefusals, server.targetsRefusalCode = []int{http.StatusConflict}, "mirror_off"
+	d, _, stderr, pushes := localRunDeps(t, server)
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	if code != exitRunRefused || server.targetRequests != 1 || len(*pushes) != 0 || len(server.dispatches) != 0 || d.Now() != start ||
+		!strings.Contains(stderr.String(), refusalDetails["mirror_off"]) || strings.Contains(stderr.String(), "Asking again") ||
+		!strings.Contains(stderr.String(), "mirroring must be enabled") {
+		t.Fatalf("code %d target requests %d stderr %q", code, server.targetRequests, stderr)
 	}
 }
 

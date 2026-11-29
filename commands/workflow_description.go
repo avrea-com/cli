@@ -84,7 +84,9 @@ func workflowDescription(path string) docgen.Description {
 				"pushes the snapshot to every mirror again and repeats the dispatch,\n" +
 				"twice at most. When Avrea cannot confirm the dispatch right now, it\n" +
 				"repeats the same dispatch for about 30 seconds without pushing\n" +
-				"again; a repeat never starts a second run.\n" +
+				"again; a repeat never starts a second run. A repository without\n" +
+				"mirroring or with Avrea CI workflows turned off, and an invocation\n" +
+				"key used for another dispatch, fail at once.\n" +
 				"\n" +
 				"Ignored files are never included. --local-changes names the\n" +
 				"untracked files it leaves out. --include-untracked lists the files\n" +
