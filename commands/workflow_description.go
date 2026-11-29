@@ -40,7 +40,8 @@ func workflowDescription(path string) docgen.Description {
 				"WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\n" +
 				"workflow ID, a workflow path, or the workflow's display name. Bare\n" +
 				"filenames (build.yml) select GitHub Actions; use the full\n" +
-				".avrea/workflows/build.yml path for Avrea CI.\n" +
+				".avrea/workflows/build.yml path for Avrea CI. With --local-head or\n" +
+				"--local-changes, a bare filename is the Avrea CI workflow.\n" +
 				"\n" +
 				"Inputs are sent as strings. Avrea CI converts each value to the type\n" +
 				"the workflow declares.\n" +

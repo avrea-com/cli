@@ -54,7 +54,8 @@ avr workflow run [OPTIONS] WORKFLOW
 WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
 workflow ID, a workflow path, or the workflow's display name. Bare
 filenames (build.yml) select GitHub Actions; use the full
-.avrea/workflows/build.yml path for Avrea CI.
+.avrea/workflows/build.yml path for Avrea CI. With --local-head or
+--local-changes, a bare filename is the Avrea CI workflow.
 
 Inputs are sent as strings. Avrea CI converts each value to the type
 the workflow declares.
