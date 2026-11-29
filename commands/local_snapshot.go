@@ -199,16 +199,22 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 	if err = os.Mkdir(store, 0o700); err != nil {
 		return nil, snapshotFailure("Could not create a temporary directory: " + err.Error())
 	}
-	alternates := objects
-	if inherited := os.Getenv("GIT_ALTERNATE_OBJECT_DIRECTORIES"); inherited != "" {
-		alternates += string(os.PathListSeparator) + inherited
+	// The store reads the repository's objects through its alternates file:
+	// GIT_ALTERNATE_OBJECT_DIRECTORIES splits on ':', which a path may hold.
+	if err = os.Mkdir(filepath.Join(store, "info"), 0o700); err != nil {
+		return nil, snapshotFailure("Could not create a temporary directory: " + err.Error())
+	}
+	if err = os.WriteFile(filepath.Join(store, "info", "alternates"), []byte(objects+"\n"), 0o600); err != nil {
+		return nil, snapshotFailure("Could not create a temporary directory: " + err.Error())
 	}
 	snapshot.env = append(withoutGitStorage(base),
 		"GIT_INDEX_FILE="+filepath.Join(snapshot.dir, "index"),
 		"GIT_OBJECT_DIRECTORY="+store,
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+alternates,
 		"GIT_LITERAL_PATHSPECS=1",
 	)
+	if inherited := os.Getenv("GIT_ALTERNATE_OBJECT_DIRECTORIES"); inherited != "" {
+		snapshot.env = append(snapshot.env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+inherited)
+	}
 	// Index writes stay in the temporary index: a split index would write
 	// its shared part into the repository.
 	scratch := func(stdin []byte, args ...string) (string, error) {

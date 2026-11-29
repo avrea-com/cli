@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -432,6 +433,22 @@ func TestNestedRepositoriesAreReportedApartFromUntrackedFiles(t *testing.T) {
 		}
 		if _, ok := snapshotFiles(t, snapshot)["vendor/lib/file.txt"]; ok {
 			t.Fatalf("%s holds the nested repository's file", test.level)
+		}
+	}
+}
+
+func TestSnapshotOfARepositoryWhosePathHoldsAColon(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows paths cannot hold ':'")
+	}
+	dir := filepath.Join(t.TempDir(), "pro:ject")
+	if err := os.Rename(snapshotRepository(t), dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, level := range []snapshotLevel{snapshotHead, snapshotChanges} {
+		snapshot := capture(t, dir, snapshotOptions{level: level})
+		if got := snapshotFiles(t, snapshot)["same.txt"]; got != "same.txt at HEAD" {
+			t.Fatalf("%s: same.txt %q", level, got)
 		}
 	}
 }
