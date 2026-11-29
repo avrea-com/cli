@@ -145,8 +145,8 @@ func renderWorkflowRecent(d Dependencies, rows []map[string]any, host, slug stri
 	}
 	titleWidth, branchWidth := 10, 6
 	for _, row := range rows {
-		titleWidth = max(titleWidth, utf8.RuneCountInString(fieldText(row, "display_title")))
-		branchWidth = max(branchWidth, utf8.RuneCountInString(fieldText(row, "head_branch")))
+		titleWidth = max(titleWidth, utf8.RuneCountInString(fieldText(row, "display_title"))+2)
+		branchWidth = max(branchWidth, utf8.RuneCountInString(fieldText(row, "head_branch"))+2)
 	}
 	titleWidth, branchWidth = min(titleWidth, 50), min(branchWidth, 32)
 	var b strings.Builder
