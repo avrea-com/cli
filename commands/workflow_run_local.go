@@ -302,13 +302,13 @@ func localRunError(cfg config.Config, err error, action string, hints map[int]st
 		if errors.As(failure, &exit) {
 			return failure
 		}
-		message := failure.Error()
-		if hint := hints[he.Status]; hint != "" {
-			message += "\n  Hint: " + hint
-		}
 		switch he.Status {
 		case 403, 404, 409, 422:
-			return &ExitError{exitRunRefused, "Error: " + message}
+			refused := error(&ExitError{exitRunRefused, "Error: " + failure.Error()})
+			if hint := hints[he.Status]; hint != "" {
+				refused = withHint(refused, hint)
+			}
+			return refused
 		}
 		return failure
 	}

@@ -401,6 +401,10 @@ func TestLocalRunFailsAtOnceOnADispatchPushingAgainCannotChange(t *testing.T) {
 			!strings.Contains(stderr.String(), test.hint) {
 			t.Fatalf("%s: code %d dispatches %d pushes %d stderr %q", test.code, code, len(server.dispatches), len(*pushes), stderr)
 		}
+		// As for any API error, a hint comes before the line naming the host.
+		if hint, api := strings.Index(stderr.String(), "Hint:"), strings.Index(stderr.String(), "\n  API:"); test.hint != "" && (api < 0 || hint > api) {
+			t.Fatalf("%s: hint after the API line: %q", test.code, stderr)
+		}
 	}
 }
 

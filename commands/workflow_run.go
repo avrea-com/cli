@@ -203,20 +203,8 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 		if err != nil {
 			failure := apiError(cfg, err, "dispatch workflow")
 			var he *client.HTTPError
-			hint := ""
-			if errors.As(err, &he) {
-				if !strings.Contains(identifier, "/") && (strings.HasSuffix(identifier, ".yml") || strings.HasSuffix(identifier, ".yaml")) && (he.Status == 404 || he.Status == 422) {
-					hint = "\n  Hint: For Avrea CI, pass the full .avrea/workflows/ path or a wfl- workflow ID."
-				}
-			}
-			if hint != "" {
-				message := failure.Error()
-				if before, after, ok := strings.Cut(message, "\n  API:"); ok {
-					message = before + hint + "\n  API:" + after
-				} else {
-					message += hint
-				}
-				return errors.New(message)
+			if errors.As(err, &he) && !strings.Contains(identifier, "/") && (strings.HasSuffix(identifier, ".yml") || strings.HasSuffix(identifier, ".yaml")) && (he.Status == 404 || he.Status == 422) {
+				return withHint(failure, "For Avrea CI, pass the full .avrea/workflows/ path or a wfl- workflow ID.")
 			}
 			return failure
 		}
