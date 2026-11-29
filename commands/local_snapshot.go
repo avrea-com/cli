@@ -97,7 +97,18 @@ func (e *gitFailure) Error() string {
 	if line == "" {
 		line = e.err.Error()
 	}
-	return "git " + e.args[0] + ": " + output.CellText(line)
+	return "git " + gitSubcommand(e.args) + ": " + output.CellText(line)
+}
+
+// gitSubcommand names the git command in args, past leading -c options.
+func gitSubcommand(args []string) string {
+	for len(args) > 2 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
 }
 
 func runSnapshotGit(ctx context.Context, dir string, env []string, stdin []byte, args ...string) (string, error) {
@@ -207,7 +218,7 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 	if err != nil {
 		return nil, captureError(err)
 	}
-	if snapshot.commit, err = snapshotCommit(snapshot, tree, git, scratch); err != nil {
+	if snapshot.commit, err = snapshotCommit(snapshot, tree, git); err != nil {
 		return nil, captureError(err)
 	}
 	return snapshot, nil
@@ -295,7 +306,7 @@ func changesTree(ctx context.Context, s *localSnapshot, options snapshotOptions,
 }
 
 // snapshotCommit commits tree on top of HEAD with HEAD's dates.
-func snapshotCommit(s *localSnapshot, tree string, git gitCommand, scratch scratchCommand) (string, error) {
+func snapshotCommit(s *localSnapshot, tree string, git gitCommand) (string, error) {
 	raw, err := git(s.env, nil, "cat-file", "commit", s.head)
 	if err != nil {
 		return "", err

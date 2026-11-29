@@ -341,3 +341,16 @@ func TestPathListCountsWhatItLeavesOut(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestAGitFailureNamesTheCommandPastItsOptions(t *testing.T) {
+	for _, args := range [][]string{
+		{"add", "--update"},
+		{"-c", "core.splitIndex=false", "add", "--update"},
+		{"-c", "core.splitIndex=false", "-c", "gc.auto=0", "add", "--update"},
+	} {
+		failure := &gitFailure{args: args, stderr: "error: external filter 'false' failed 1\n"}
+		if got := failure.Error(); got != "git add: error: external filter 'false' failed 1" {
+			t.Errorf("%v: %q", args, got)
+		}
+	}
+}

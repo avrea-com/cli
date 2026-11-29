@@ -96,7 +96,7 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 		return err
 	}
 	defer func() { _ = snapshot.Close() }()
-	if err = reportSnapshot(d, human, stream, snapshot); err != nil {
+	if err = reportSnapshot(d, stream, snapshot); err != nil {
 		return err
 	}
 	orgID, err := resolveOrg(ctx, d, cfg, api, r.org)
@@ -158,7 +158,7 @@ func admissionCommand(cfg config.Config, org, repo, admission string) string {
 
 // reportSnapshot tells the user what the snapshot holds before anything is
 // pushed.
-func reportSnapshot(d, human Dependencies, stream io.Writer, s *localSnapshot) error {
+func reportSnapshot(d Dependencies, stream io.Writer, s *localSnapshot) error {
 	where := "detached HEAD"
 	if s.branch != "" {
 		where = "branch " + output.CellText(s.branch)
