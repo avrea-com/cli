@@ -144,26 +144,32 @@ func renderWorkflowRecent(d Dependencies, rows []map[string]any, host, slug stri
 		return nil
 	}
 	titleWidth, branchWidth := 10, 6
-	for _, row := range rows {
+	refs := make([]runRef, len(rows))
+	events := make([]string, len(rows))
+	for i, row := range rows {
+		refs[i] = runDisplayRef(row)
+		events[i] = refs[i].event
 		titleWidth = max(titleWidth, utf8.RuneCountInString(fieldText(row, "display_title"))+2)
-		branchWidth = max(branchWidth, utf8.RuneCountInString(fieldText(row, "head_branch"))+2)
+		branchWidth = max(branchWidth, utf8.RuneCountInString(refs[i].branch)+2)
 	}
+	eventColumn := eventWidth(events)
 	titleWidth, branchWidth = min(titleWidth, 50), min(branchWidth, 32)
 	var b strings.Builder
 	fmt.Fprintln(&b, "\n"+d.paint("RECENT RUNS", "97;1")+"\n")
-	fmt.Fprintln(&b, workflowHeaders(d, []string{"TITLE", "BRANCH", "EVENT", "ID", "ELAPSED", "AGE"}, []int{titleWidth, branchWidth, 18, 36, 10, 12}, 4, "  "))
-	for _, row := range rows {
+	fmt.Fprintln(&b, workflowHeaders(d, []string{"TITLE", "BRANCH", "EVENT", "ID", "ELAPSED", "AGE"}, []int{titleWidth, branchWidth, eventColumn, 36, 10, 12}, 4, "  "))
+	for i, row := range rows {
+		ref := refs[i]
 		title := padded(shortCell(fieldText(row, "display_title"), titleWidth-2), titleWidth, false)
-		branch := d.paint(padded(shortCell(fieldText(row, "head_branch"), branchWidth-2), branchWidth, false), "1")
+		branch := d.paint(padded(shortCell(ref.branch, branchWidth-2), branchWidth, false), "1")
 		id := d.paint(padded(fieldText(row, "run_id"), 36, false), "36")
 		if host != "" {
 			if fieldText(row, "run_id") != "" {
 				target := host + "/org/" + slug + "/runs/" + fieldText(row, "run_id")
 				title, id = linkCell(title, target), linkCell(id, target)
 			}
-			branch = linkCell(branch, repositoryRefLink(host+"/org/"+slug, fieldText(row, "ci_provider"), diagnosticObject(row["repository"]), "tree", fieldText(row, "head_branch")))
+			branch = linkCell(branch, ref.branchLink(host+"/org/"+slug))
 		}
-		cells := []string{title, branch, padded(fieldText(row, "event"), 18, false), id, padded(formatDuration(row["duration_seconds"]), 10, true), d.paint(padded(relativeAge(fieldText(row, "created_at"), d.Now()), 12, true), "2")}
+		cells := []string{title, branch, padded(ref.event, eventColumn, false), id, padded(formatDuration(row["duration_seconds"]), 10, true), d.paint(padded(relativeAge(fieldText(row, "created_at"), d.Now()), 12, true), "2")}
 		fmt.Fprintln(&b, d.indicator(row, "status")+" "+strings.Join(cells, "  "))
 	}
 	_, err := io.WriteString(d.Out, b.String())

@@ -95,14 +95,14 @@ avr run list --json status,conclusion -q '[.[] | select(.status == "completed")]
 
 **JSON FIELDS**
 
-`ci_provider`, `workflow_name`, `workflow_path`, `conclusion`, `created_at`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`
+`ci_provider`, `conclusion`, `created_at`, `dirty`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `simulated_event`, `source_branch`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`, `workflow_name`, `workflow_path`
 
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - <code class="cli-flag">&#x2D;&#x2D;repo, -R</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter by repository (org/repo or rep-xxx). Pass --repo more than once to filter multiple repositories. Auto-detected from git remote if omitted. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;status</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Filter by state (queued, in_progress, completed) or conclusion (success, failure, ...). Repeatable. _(choices: `action_required`, `cancelled`, `completed`, `failure`, `in_progress`, `neutral`, `queued`, `skipped`, `stale`, `startup_failure`, `success`, `timed_out` · repeatable)_
-- <code class="cli-flag">&#x2D;&#x2D;branch</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter by head branch (repeatable). _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;branch</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter by branch (repeatable); runs of local changes match the branch they were taken from. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;ci-provider</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Filter by CI engine. _(choices: `github_actions`, `gitlab_ci`, `avrea_ci`)_
 - <code class="cli-flag">-w, &#x2D;&#x2D;workflow</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter by workflow ID (wfl-, repeatable). _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;since</code> <code class="cli-value">&lt;TEXT&gt;</code> — Relative time window: '7d', '24h', etc. Sugar for --created-after.
@@ -220,7 +220,7 @@ avr run view run-019e5a2e474e71c297e452279d4bcdea --json '*' --jq '.jobs[].job_n
 
 **JSON FIELDS**
 
-`ci_provider`, `workflow_name`, `workflow_path`, `conclusion`, `created_at`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `jobs`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`
+`ci_provider`, `conclusion`, `created_at`, `dirty`, `display_title`, `duration_seconds`, `event`, `head_branch`, `head_sha`, `jobs`, `platform_run_id`, `repository`, `run_attempt`, `run_id`, `run_number`, `simulated_event`, `source_branch`, `status`, `triggering_actor`, `updated_at`, `workflow`, `workflow_id`, `workflow_name`, `workflow_path`
 
 **Arguments**
 

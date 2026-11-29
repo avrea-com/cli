@@ -70,7 +70,7 @@ func newRunView(d Dependencies) *cobra.Command {
 			// supplied; JSON projection applies to an individual RUN.
 			for _, r := range page.Items {
 				repo, _ := r["repository"].(map[string]any)
-				_, e = fmt.Fprintf(d.Out, "  %s  %s %s -- %s -- %s -- %s\n     %s\n", d.indicator(r, "status"), output.CellText(fieldText(repo, "full_name")), output.CellText(fieldText(r, "display_title")), output.CellText(fieldText(r, "head_branch")), formatDuration(r["duration_seconds"]), relativeAge(fieldText(r, "created_at"), d.Now()), d.paint(output.CellText(fieldText(r, "run_id")), gray))
+				_, e = fmt.Fprintf(d.Out, "  %s  %s %s -- %s -- %s -- %s\n     %s\n", d.indicator(r, "status"), output.CellText(fieldText(repo, "full_name")), output.CellText(fieldText(r, "display_title")), output.CellText(runDisplayRef(r).branch), formatDuration(r["duration_seconds"]), relativeAge(fieldText(r, "created_at"), d.Now()), d.paint(output.CellText(fieldText(r, "run_id")), gray))
 				if e != nil {
 					return e
 				}
@@ -189,13 +189,14 @@ func renderRunMetadata(d Dependencies, fields map[string]any, host, slug string)
 	if file != "" && wf != "" {
 		wf += " (" + path.Base(file) + ")"
 	}
+	ref := runDisplayRef(fields)
 	sha := fieldText(fields, "head_sha")
 	if len(sha) > 8 {
 		sha = sha[:8]
 	}
 	rows := [][2]string{
-		{"Title", fieldText(fields, "display_title")}, {"Conclusion", runState(fields, "status")}, {"Branch", fieldText(fields, "head_branch")}, {"Commit", sha},
-		{"Event", fieldText(fields, "event")}, {"Actor", actorName}, {"Duration", formatDuration(fields["duration_seconds"])},
+		{"Title", fieldText(fields, "display_title")}, {"Conclusion", runState(fields, "status")}, {"Branch", ref.branch}, {"Commit", sha},
+		{"Event", ref.event}, {"Actor", actorName}, {"Duration", formatDuration(fields["duration_seconds"])},
 		{"Run", func() string {
 			label := runLabel(fields, fieldText(fields, "run_id"))
 			if number, present := fields["run_number"]; !present || number != nil {
@@ -232,9 +233,9 @@ func renderRunMetadata(d Dependencies, fields map[string]any, host, slug string)
 					target = base + "/activity?repositories=" + url.QueryEscape(id)
 				}
 			case "Branch":
-				target = repositoryRefLink(base, fieldText(fields, "ci_provider"), repo, "tree", fieldText(fields, "head_branch"))
+				target = ref.branchLink(base)
 			case "Commit":
-				target = repositoryRefLink(base, fieldText(fields, "ci_provider"), repo, "commit", fieldText(fields, "head_sha"))
+				target = ref.commitLink(base)
 			}
 		}
 		if target != "" {

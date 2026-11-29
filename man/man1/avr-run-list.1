@@ -24,9 +24,11 @@ Examples:
 .RS 4
 .nf
 JSON FIELDS
-    ci_provider, workflow_name, workflow_path, conclusion, created_at, display_title, duration_seconds, event,
-    head_branch, head_sha, platform_run_id, repository, run_attempt, run_id,
-    run_number, status, triggering_actor, updated_at, workflow, workflow_id
+    ci_provider, conclusion, created_at, dirty, display_title,
+    duration_seconds, event, head_branch, head_sha, platform_run_id,
+    repository, run_attempt, run_id, run_number, simulated_event,
+    source_branch, status, triggering_actor, updated_at, workflow,
+    workflow_id, workflow_name, workflow_path
 .fi
 .RE
 .SH OPTIONS
@@ -41,7 +43,7 @@ Filter by repository (org/repo or rep-xxx). Pass --repo more than once to filter
 Filter by state (queued, in_progress, completed) or conclusion (success, failure, ...). Repeatable. (choices: action_required, cancelled, completed, failure, in_progress, neutral, queued, skipped, stale, startup_failure, success, timed_out; repeatable)
 .TP
 \fB\-\-branch\fR \fITEXT\fR
-Filter by head branch (repeatable). (repeatable)
+Filter by branch (repeatable); runs of local changes match the branch they were taken from. (repeatable)
 .TP
 \fB\-\-ci\-provider\fR \fICHOICE\fR
 Filter by CI engine. (choices: github_actions, gitlab_ci, avrea_ci)

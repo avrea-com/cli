@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var runFields = []string{"run_id", "ci_provider", "workflow_name", "workflow_path", "platform_run_id", "display_title", "status", "conclusion", "head_branch", "head_sha", "event", "run_number", "run_attempt", "duration_seconds", "created_at", "updated_at", "workflow_id", "workflow", "repository", "triggering_actor"}
+var runFields = []string{"run_id", "ci_provider", "workflow_name", "workflow_path", "platform_run_id", "display_title", "status", "conclusion", "head_branch", "head_sha", "event", "dirty", "source_branch", "simulated_event", "run_number", "run_attempt", "duration_seconds", "created_at", "updated_at", "workflow_id", "workflow", "repository", "triggering_actor"}
 var runStates = map[string]bool{"queued": true, "in_progress": true, "completed": true}
 var runConclusions = map[string]bool{"success": true, "failure": true, "neutral": true, "cancelled": true, "skipped": true, "timed_out": true, "action_required": true, "stale": true, "startup_failure": true}
 var sincePattern = lazyRegexp("^([0-9]+)([dhm])$")
@@ -85,7 +85,7 @@ func newRunList(d Dependencies) *cobra.Command {
 	f.StringVarP(&org, "org", "o", "", "Organization ID or slug.")
 	f.StringArrayVarP(&repos, "repo", "R", nil, "Filter by repository name or ID (repeatable); otherwise detect from Git.")
 	f.StringArrayVar(&statuses, "status", nil, "Filter by run state or conclusion (repeatable).")
-	f.StringArrayVar(&branches, "branch", nil, "Filter by head branch (repeatable).")
+	f.StringArrayVar(&branches, "branch", nil, "Filter by branch (repeatable); runs of local changes match the branch they were taken from.")
 	f.StringArrayVarP(&workflows, "workflow", "w", nil, "Filter by workflow ID (repeatable).")
 	f.StringVar(&provider, "ci-provider", "", "Filter by CI engine.")
 	f.StringVar(&since, "since", "", "Relative time window, e.g. 7d, 24h or 30m.")
@@ -212,7 +212,8 @@ func newRunList(d Dependencies) *cobra.Command {
 			if state == "" {
 				state = fieldText(r, "status")
 			}
-			rows = append(rows, []string{state, fieldText(r, "display_title"), workflowName(r), fieldText(r, "head_branch"), fieldText(r, "event"), fieldText(r, "run_id"), fieldText(r, "duration_seconds"), fieldText(r, "created_at"), runCIProvider(r)})
+			ref := runDisplayRef(r)
+			rows = append(rows, []string{state, fieldText(r, "display_title"), workflowName(r), ref.branch, ref.event, fieldText(r, "run_id"), fieldText(r, "duration_seconds"), fieldText(r, "created_at"), runCIProvider(r)})
 		}
 		if !d.IsTerminal() {
 			return output.Table(d.Out, []string{"status", "title", "workflow", "branch", "event", "run_id", "duration_seconds", "created_at", "ci_provider"}, rows, true)
@@ -227,8 +228,7 @@ func newRunList(d Dependencies) *cobra.Command {
 			slug := orgSlug(cmd.Context(), cfg, api, id)
 			for i, row := range rows {
 				target := consoleURL(cfg.Host) + "/org/" + url.PathEscape(slug) + "/runs/" + url.PathEscape(row[5])
-				repo, _ := page.Items[i]["repository"].(map[string]any)
-				branchTarget := repositoryRefLink(consoleURL(cfg.Host)+"/org/"+url.PathEscape(slug), fieldText(page.Items[i], "ci_provider"), repo, "tree", fieldText(page.Items[i], "head_branch"))
+				branchTarget := runDisplayRef(page.Items[i]).branchLink(consoleURL(cfg.Host) + "/org/" + url.PathEscape(slug))
 				links = append(links, []string{"", target, target, branchTarget, "", target, "", ""})
 			}
 		}
