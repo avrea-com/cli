@@ -224,22 +224,40 @@ func captureError(err error) error {
 type gitCommand func(env []string, stdin []byte, args ...string) (string, error)
 type scratchCommand func(stdin []byte, args ...string) (string, error)
 
+// copyIndex copies the index with its modification time. Git re-reads a
+// file whose cached mtime is not older than the index's own (racy git,
+// https://git-scm.com/docs/racy-git); a copy with a newer mtime would make
+// it trust the cached stat of a file rewritten in that same second. The
+// stat comes first: an index rewritten meanwhile gets an older time, which
+// only makes git re-read more.
+func copyIndex(source, target string) error {
+	info, err := os.Stat(source)
+	if err != nil {
+		return err
+	}
+	content, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if err = os.WriteFile(target, content, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(target, info.ModTime(), info.ModTime())
+}
+
 // changesTree writes the tree of the working tree's tracked files, starting
 // from a copy of the real index so files staged but never committed count as
 // tracked. add --update then records every modification and deletion.
 func changesTree(ctx context.Context, s *localSnapshot, options snapshotOptions, index string, base []string, git gitCommand, scratch scratchCommand) (string, error) {
-	current, err := os.ReadFile(index)
+	err := copyIndex(index, filepath.Join(s.dir, "index"))
 	switch {
 	case err == nil:
-		if err = os.WriteFile(filepath.Join(s.dir, "index"), current, 0o600); err != nil {
-			return "", snapshotFailure("Could not copy the index: " + err.Error())
-		}
 	case errors.Is(err, fs.ErrNotExist):
 		if _, err = scratch(nil, "read-tree", "HEAD"); err != nil {
 			return "", err
 		}
 	default:
-		return "", snapshotFailure("Could not read the index: " + err.Error())
+		return "", snapshotFailure("Could not copy the index: " + err.Error())
 	}
 	if _, err = scratch(nil, "add", "--update"); err != nil {
 		return "", err

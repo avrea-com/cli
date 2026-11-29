@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // isolateGit keeps the user's and the system's git configuration out of a
@@ -168,6 +169,32 @@ func TestSnapshotOfLocalChangesHoldsTheWorkingTree(t *testing.T) {
 	}
 	if len(snapshot.included) != 0 || !slices.Equal(snapshot.skipped, []string{"nested/untracked.txt", "untracked.txt"}) {
 		t.Fatalf("included %v skipped %v", snapshot.included, snapshot.skipped)
+	}
+}
+
+// A file rewritten in the second its index entry was written has the same
+// stat as the entry; git re-reads it only while the index is not older.
+func TestSnapshotReadsAFileRewrittenWhenTheIndexWasWritten(t *testing.T) {
+	dir := snapshotRepository(t)
+	// The rewrite changes the ctime; only the mtime may decide.
+	gitIn(t, dir, "config", "core.trustctime", "false")
+	second := time.Unix(1700000200, 0)
+	backdate := func(name string) {
+		t.Helper()
+		if err := os.Chtimes(filepath.Join(dir, name), second, second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The index entry caches the backdated stat, and the rewrite keeps it.
+	writeFile(t, dir, "same.txt", "bbbb\n")
+	backdate("same.txt")
+	gitIn(t, dir, "add", "same.txt")
+	writeFile(t, dir, "same.txt", "cccc\n")
+	backdate("same.txt")
+	backdate(filepath.Join(".git", "index"))
+	snapshot := capture(t, dir, snapshotOptions{level: snapshotChanges})
+	if got := snapshotFiles(t, snapshot)["same.txt"]; got != "cccc" {
+		t.Fatalf("same.txt: %q, want the working tree's", got)
 	}
 }
 
