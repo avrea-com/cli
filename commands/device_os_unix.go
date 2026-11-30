@@ -1,4 +1,4 @@
-//go:build aix || dragonfly || freebsd || netbsd || openbsd || solaris
+//go:build dragonfly || freebsd || netbsd || openbsd || solaris
 
 package commands
 

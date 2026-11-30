@@ -1,4 +1,4 @@
-//go:build !(aix || dragonfly || freebsd || netbsd || openbsd || solaris || linux || darwin || windows)
+//go:build !(dragonfly || freebsd || netbsd || openbsd || solaris || linux || darwin || windows)
 
 package commands
 

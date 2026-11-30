@@ -226,12 +226,12 @@ waitCallback:
 	if err != nil {
 		return "", err
 	}
-	name, err := d.Hostname()
+	name, err := loginKeyName(d)
 	if err != nil {
-		return "", errors.New("could not determine hostname for API key")
+		return "", err
 	}
 	exchange, stop := context.WithTimeout(parent, 10*time.Second)
-	result, err := api.Request(exchange, http.MethodPost, "/users/me/api-keys", map[string]any{"name": "CLI - " + name, "expires_days": 90}, headers)
+	result, err := api.Request(exchange, http.MethodPost, "/users/me/api-keys", map[string]any{"name": name, "expires_days": 90}, headers)
 	stop()
 	if err != nil {
 		var he *client.HTTPError
@@ -248,6 +248,22 @@ waitCallback:
 	_, _ = api.Request(logout, http.MethodPost, "/users/me/logout", nil, headers)
 	stop()
 	return key, nil
+}
+
+// loginKeyName names the new key after this machine's short hostname, or
+// plain "CLI" when DO_NOT_TRACK is set or no hostname label is left.
+func loginKeyName(d Dependencies) (string, error) {
+	if doNotTrack(d.Getenv) {
+		return "CLI", nil
+	}
+	hostname, err := d.Hostname()
+	if err != nil {
+		return "", errors.New("could not determine hostname for API key")
+	}
+	if short := shortHostname(hostname); short != "" {
+		return "CLI - " + short, nil
+	}
+	return "CLI", nil
 }
 
 func sessionHeaders(cb callback) (http.Header, error) {

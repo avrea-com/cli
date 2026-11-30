@@ -51,9 +51,6 @@ func parseOSRelease(data []byte) string {
 	if pretty := values["PRETTY_NAME"]; pretty != "" {
 		return pretty
 	}
-	if len(values) == 0 {
-		return ""
-	}
 	name := values["NAME"]
 	if name == "" {
 		name = "Linux"
@@ -64,7 +61,7 @@ func parseOSRelease(data []byte) string {
 func osReleaseWithoutComment(raw string) string {
 	var quote rune
 	escaped := false
-	separator := true
+	separator := false
 	for i, c := range raw {
 		if c == '#' && separator {
 			return raw[:i]

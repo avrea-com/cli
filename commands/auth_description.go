@@ -15,9 +15,10 @@ func authDescription(path string) docgen.Description {
 				"credentials. No browser is opened on this machine. QR codes appear only\n" +
 				"in compatible terminals wide enough to display them.\n" +
 				"\n" +
-				"The CLI sends this machine's hostname and operating system version\n" +
-				"before you approve. Use --no-device-details to omit both. Otherwise,\n" +
-				"the approved key is named after this machine in the key list.\n",
+				"The CLI sends this machine's short hostname and operating system\n" +
+				"version before you approve. Use --no-device-details, or set\n" +
+				"DO_NOT_TRACK=1 in the environment, to omit both. Otherwise, the\n" +
+				"approved key is named after this machine in the key list.\n",
 			Short:          "Sign in by approving this machine from any device.",
 			CompletionHelp: "Sign in by approving this machine from...",
 			Parameters: []docgen.Parameter{
@@ -41,7 +42,10 @@ func authDescription(path string) docgen.Description {
 			Help: "Authenticate via a browser on this machine and store credentials.\n" +
 				"\n" +
 				"Without a local browser, as over SSH or in a coding agent, use\n" +
-				"avr auth device-login.\n",
+				"avr auth device-login.\n" +
+				"\n" +
+				"The new key is named after this machine's short hostname. Set\n" +
+				"DO_NOT_TRACK=1 in the environment to name it plain \"CLI\" instead.\n",
 			Short:          "Authenticate via browser and store credentials.",
 			CompletionHelp: "Authenticate via browser and store...",
 			Parameters: []docgen.Parameter{

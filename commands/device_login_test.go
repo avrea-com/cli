@@ -426,6 +426,14 @@ func TestDeviceLoginStartIncludesOnlyAvailableDeviceDetails(t *testing.T) {
 		{"truncate ASCII", strings.Repeat("a", 65), strings.Repeat("b", 65), nil, nil, strings.Repeat("a", 64), strings.Repeat("b", 64)},
 		{"truncate Unicode", strings.Repeat("ä", 65), strings.Repeat("界", 65), nil, nil, strings.Repeat("ä", 64), strings.Repeat("界", 64)},
 		{"exactly 64 characters", strings.Repeat("a", 64), strings.Repeat("b", 64), nil, nil, strings.Repeat("a", 64), strings.Repeat("b", 64)},
+		{"domain dropped", "build-01.corp.example.com", "", nil, nil, "build-01", ""},
+		{"trailing dot dropped", "build-01.", "", nil, nil, "build-01", ""},
+		{"leading dot leaves nothing", ".corp.example.com", "", nil, nil, "", ""},
+		{"truncate after dropping domain", strings.Repeat("a", 65) + ".corp.example.com", "", nil, nil, strings.Repeat("a", 64), ""},
+		{"IPv4 address kept", "192.0.2.10", "", nil, nil, "192.0.2.10", ""},
+		{"IPv6 address kept", "2001:db8::10", "", nil, nil, "2001:db8::10", ""},
+		{"IPv6 address with zone kept", "fe80::1%eth0", "", nil, nil, "fe80::1%eth0", ""},
+		{"IPv4 address with trailing dot kept", "192.0.2.10.", "", nil, nil, "192.0.2.10", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDeviceTestFlow(t)
@@ -453,6 +461,36 @@ func TestDeviceLoginOmitsDeviceDetailsOnRequest(t *testing.T) {
 	}
 }
 
+func TestDeviceLoginOmitsDeviceDetailsWhenDoNotTrackIsSet(t *testing.T) {
+	for _, value := range []string{"1", "true", "TRUE", "yes", " 1 "} {
+		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
+			f := newDeviceTestFlow(t)
+			unexpected := func() (string, error) { t.Error("read device details with DO_NOT_TRACK set"); return "unexpected", nil }
+			f.d.Hostname, f.d.DeviceOS = unexpected, unexpected
+			f.d.Getenv = func(key string) string { return map[string]string{"DO_NOT_TRACK": value}[key] }
+			if code := Execute(t.Context(), []string{"auth", "device-login", "--no-qr"}, f.d); code != 0 {
+				t.Fatal(code, f.d.Err)
+			}
+		})
+	}
+}
+
+func TestDeviceLoginSendsDeviceDetailsWhenDoNotTrackIsOff(t *testing.T) {
+	for _, value := range []string{"", "0", "false", "False", " 0 "} {
+		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
+			f := newDeviceTestFlow(t)
+			f.d.Hostname = func() (string, error) { return "avr-minis-01", nil }
+			f.d.DeviceOS = func() (string, error) { return "macOS 15.3", nil }
+			f.d.Getenv = func(key string) string { return map[string]string{"DO_NOT_TRACK": value}[key] }
+			f.wantStartForm.Set("device_name", "avr-minis-01")
+			f.wantStartForm.Set("device_os", "macOS 15.3")
+			if code := Execute(t.Context(), []string{"auth", "device-login", "--no-qr"}, f.d); code != 0 {
+				t.Fatal(code, f.d.Err)
+			}
+		})
+	}
+}
+
 func TestParseOSRelease(t *testing.T) {
 	for _, tc := range []struct{ name, data, want string }{
 		{"pretty name", `NAME=Fedora
@@ -469,7 +507,11 @@ PRETTY_NAME="Fedora Linux 44 (Workstation Edition)"`, "Fedora Linux 44 (Workstat
 		{"quoted hash", `PRETTY_NAME="Example #1" # comment`, "Example #1"},
 		{"double quote escapes", `PRETTY_NAME="Example \"OS\" \\ \$"`, "Example \"OS\" \\ $"},
 		{"malformed quote falls back", "PRETTY_NAME=\"broken\nNAME=Ubuntu\nVERSION_ID=24.04", "Ubuntu 24.04"},
-		{"empty", "", ""},
+		{"value starting with hash", `PRETTY_NAME=#1\ Linux`, "#1 Linux"},
+		{"hash after leading space is a comment", "NAME=Debian\nPRETTY_NAME= #comment", "Debian"},
+		{"only empty pretty name defaults", `PRETTY_NAME=""`, "Linux"},
+		{"no known keys defaults", "ID=fedora", "Linux"},
+		{"empty defaults", "", "Linux"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := parseOSRelease([]byte(tc.data)); got != tc.want {

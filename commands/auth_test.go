@@ -201,6 +201,42 @@ func TestLoginExchange(t *testing.T) {
 	}
 }
 
+func TestLoginKeyName(t *testing.T) {
+	for _, tc := range []struct {
+		name, doNotTrack, hostname, want string
+	}{
+		{"short hostname kept", "", "test-host", "CLI - test-host"},
+		{"domain dropped", "", "build-01.corp.example.com", "CLI - build-01"},
+		{"IP address kept", "", "192.0.2.10", "CLI - 192.0.2.10"},
+		{"nothing left falls back", "", ".corp.example.com", "CLI"},
+		{"DO_NOT_TRACK off", "0", "test-host", "CLI - test-host"},
+		{"DO_NOT_TRACK set", "1", "unexpected", "CLI"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, _ := testDeps(t)
+			d.Getenv = func(key string) string { return map[string]string{"DO_NOT_TRACK": tc.doNotTrack}[key] }
+			d.Hostname = func() (string, error) {
+				if tc.doNotTrack == "1" {
+					t.Error("read hostname with DO_NOT_TRACK set")
+				}
+				return tc.hostname, nil
+			}
+			got, err := loginKeyName(d)
+			if err != nil || got != tc.want {
+				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoginKeyNameFailsWithoutHostname(t *testing.T) {
+	d, _, _ := testDeps(t)
+	d.Hostname = func() (string, error) { return "", errors.New("hostname failed") }
+	if _, err := loginKeyName(d); err == nil || err.Error() != "could not determine hostname for API key" {
+		t.Fatal(err)
+	}
+}
+
 func TestLoginTimeoutCancellationAndBindFailure(t *testing.T) {
 	for _, mode := range []string{"timeout", "cancel", "occupied"} {
 		t.Run(mode, func(t *testing.T) {

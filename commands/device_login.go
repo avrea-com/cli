@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,7 +21,28 @@ import (
 )
 
 const deviceLabelMax = 64
-const omitDeviceDetailsHelp = "Omit the hostname and operating system from the sign-in request."
+const omitDeviceDetailsHelp = "Omit the hostname and operating system from the sign-in request. DO_NOT_TRACK=1 does the same for every run."
+
+// doNotTrack follows the DO_NOT_TRACK convention (https://consoledonottrack.com):
+// any value other than empty, 0 or false opts out.
+func doNotTrack(getenv func(string) string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv("DO_NOT_TRACK"))) {
+	case "", "0", "false":
+		return false
+	}
+	return true
+}
+
+// shortHostname keeps the first label of a domain name, the only part the
+// API names the key after; an IP address is kept whole.
+func shortHostname(name string) string {
+	name = strings.TrimSuffix(name, ".")
+	if _, err := netip.ParseAddr(name); err == nil {
+		return name
+	}
+	label, _, _ := strings.Cut(name, ".")
+	return label
+}
 
 const deviceInvalidResponse = "The server returned an invalid device-login response."
 
@@ -43,7 +65,7 @@ func NewDeviceLogin(deps Dependencies) *cobra.Command {
 		if err := store.ValidateMutation(); err != nil {
 			return err
 		}
-		key, err := deviceLogin(cmd.Context(), d, api, !noQR, !noDeviceDetails)
+		key, err := deviceLogin(cmd.Context(), d, api, !noQR, !noDeviceDetails && !doNotTrack(d.Getenv))
 		if err != nil {
 			if cmd.Context().Err() != nil {
 				return &ExitError{130, "\nAborted!"}
@@ -248,7 +270,10 @@ func deviceAuthorize(ctx context.Context, d Dependencies, c deviceClient, base *
 				form.Set(field, string(runes[:min(len(runes), deviceLabelMax)]))
 			}
 		}
-		setDeviceLabel("device_name", d.Hostname)
+		setDeviceLabel("device_name", func() (string, error) {
+			name, err := d.Hostname()
+			return shortHostname(name), err
+		})
 		setDeviceLabel("device_os", d.DeviceOS)
 	}
 	started := d.Now()
