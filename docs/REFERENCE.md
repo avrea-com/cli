@@ -2248,8 +2248,14 @@ the code, and approve access. The CLI waits for approval and saves your
 credentials. No browser is opened on this machine. QR codes appear only
 in compatible terminals wide enough to display them.
 
+The CLI sends this machine's short hostname and operating system
+version before you approve. Use --no-device-details, or set
+DO_NOT_TRACK=1 in the environment, to omit both. Otherwise, the
+approved key is named after this machine in the key list.
+
 **Options**
 
+- `--no-device-details` — Omit the hostname and operating system from the sign-in request. DO_NOT_TRACK=1 does the same for every run.
 - `--no-qr` — Hide the terminal QR code; still display the sign-in link.
 
 #### `avr auth login`
@@ -2264,6 +2270,9 @@ Authenticate via a browser on this machine and store credentials.
 
 Without a local browser, as over SSH or in a coding agent, use
 avr auth device-login.
+
+The new key is named after this machine's short hostname. Set
+DO_NOT_TRACK=1 in the environment to name it plain "CLI" instead.
 
 **Options**
 

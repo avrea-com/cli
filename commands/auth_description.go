@@ -13,10 +13,16 @@ func authDescription(path string) docgen.Description {
 				"agent's terminal. Open the displayed link or scan the QR code, confirm\n" +
 				"the code, and approve access. The CLI waits for approval and saves your\n" +
 				"credentials. No browser is opened on this machine. QR codes appear only\n" +
-				"in compatible terminals wide enough to display them.\n",
+				"in compatible terminals wide enough to display them.\n" +
+				"\n" +
+				"The CLI sends this machine's short hostname and operating system\n" +
+				"version before you approve. Use --no-device-details, or set\n" +
+				"DO_NOT_TRACK=1 in the environment, to omit both. Otherwise, the\n" +
+				"approved key is named after this machine in the key list.\n",
 			Short:          "Sign in by approving this machine from any device.",
 			CompletionHelp: "Sign in by approving this machine from...",
 			Parameters: []docgen.Parameter{
+				{Param: docgen.Param{Name: "no_device_details", Kind: "option", Opts: []string{"--no-device-details"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText(omitDeviceDetailsHelp)}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "no_qr", Kind: "option", Opts: []string{"--no-qr"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Hide the terminal QR code; still display the sign-in link.")}, CompletionKind: "Bool"},
 			},
 		}
@@ -36,7 +42,10 @@ func authDescription(path string) docgen.Description {
 			Help: "Authenticate via a browser on this machine and store credentials.\n" +
 				"\n" +
 				"Without a local browser, as over SSH or in a coding agent, use\n" +
-				"avr auth device-login.\n",
+				"avr auth device-login.\n" +
+				"\n" +
+				"The new key is named after this machine's short hostname. Set\n" +
+				"DO_NOT_TRACK=1 in the environment to name it plain \"CLI\" instead.\n",
 			Short:          "Authenticate via browser and store credentials.",
 			CompletionHelp: "Authenticate via browser and store...",
 			Parameters: []docgen.Parameter{

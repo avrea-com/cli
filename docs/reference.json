@@ -17133,12 +17133,30 @@
             "full": "avr auth device-login",
             "is_group": false,
             "short_help": "Sign in by approving this machine from any device.",
-            "help": "Sign in by approving this machine from a browser on any device.\n\nWorks anywhere: a laptop, an SSH session, a VM, a container or a coding\nagent's terminal. Open the displayed link or scan the QR code, confirm\nthe code, and approve access. The CLI waits for approval and saves your\ncredentials. No browser is opened on this machine. QR codes appear only\nin compatible terminals wide enough to display them.\n",
+            "help": "Sign in by approving this machine from a browser on any device.\n\nWorks anywhere: a laptop, an SSH session, a VM, a container or a coding\nagent's terminal. Open the displayed link or scan the QR code, confirm\nthe code, and approve access. The CLI waits for approval and saves your\ncredentials. No browser is opened on this machine. QR codes appear only\nin compatible terminals wide enough to display them.\n\nThe CLI sends this machine's short hostname and operating system\nversion before you approve. Use --no-device-details, or set\nDO_NOT_TRACK=1 in the environment, to omit both. Otherwise, the\napproved key is named after this machine in the key list.\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
             "usage": "avr auth device-login [OPTIONS]",
             "params": [
+              {
+                "name": "no_device_details",
+                "kind": "option",
+                "opts": [
+                  "--no-device-details"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Omit the hostname and operating system from the sign-in request. DO_NOT_TRACK=1 does the same for every run.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
               {
                 "name": "no_qr",
                 "kind": "option",
@@ -17170,7 +17188,7 @@
             "full": "avr auth login",
             "is_group": false,
             "short_help": "Authenticate via browser and store credentials.",
-            "help": "Authenticate via a browser on this machine and store credentials.\n\nWithout a local browser, as over SSH or in a coding agent, use\navr auth device-login.\n",
+            "help": "Authenticate via a browser on this machine and store credentials.\n\nWithout a local browser, as over SSH or in a coding agent, use\navr auth device-login.\n\nThe new key is named after this machine's short hostname. Set\nDO_NOT_TRACK=1 in the environment to name it plain \"CLI\" instead.\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
