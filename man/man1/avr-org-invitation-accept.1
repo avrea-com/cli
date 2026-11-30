@@ -1,0 +1,48 @@
+.TH AVR\-ORG\-INVITATION\-ACCEPT 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-accept \- Accept an invitation and join its organization.
+.SH SYNOPSIS
+.B avr org invitation accept
+[OPTIONS] INVITATION
+.SH DESCRIPTION
+Accept an invitation and join its organization.
+.PP
+INVITATION is one of your pending invitations: its ID (oin-...), or the slug or ID of the organization it invites you to. `avr org invitation received` lists them. Needs no organization.
+.PP
+Accepting makes you a member with the invitation's role; if you are a member already, your role stays as it is.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation accept acme
+    avr org invitation accept oin-0123456789abcdef0123456789abcdef
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    invitation_id, invitation_role, name, organization_id, role, slug
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIINVITATION\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

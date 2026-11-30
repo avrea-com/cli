@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -49,6 +50,7 @@ type groupRefusal struct {
 	action   string // completes "You don't have access to ..."
 	notFound string // 404
 	conflict string // 409 without Retry-After
+	busy     string // 409 with Retry-After, when more than the group can be held
 	unknown  string // a write: what to do when its outcome is unknown
 }
 
@@ -105,7 +107,7 @@ func groupFailure(cfg config.Config, err error, r groupRefusal) error {
 	case he.Status == 404:
 		hints = append(hints, r.notFound)
 	case he.Status == 409 && he.RetryAfter != "":
-		hints = append(hints, "Another change holds the group; the request is safe to retry. "+tokenRetryAfter(he))
+		hints = append(hints, cmp.Or(r.busy, "Another change holds the group; the request is safe to retry.")+" "+tokenRetryAfter(he))
 	case he.Status == 409:
 		hints = append(hints, r.conflict)
 	case unwritten:

@@ -1,0 +1,55 @@
+.TH AVR\-ORG\-INVITATION\-REVOKE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-revoke \- Revoke a pending invitation.
+.SH SYNOPSIS
+.B avr org invitation revoke
+[OPTIONS] INVITATION
+.SH DESCRIPTION
+Revoke a pending invitation.
+.PP
+INVITATION is an invitation ID (oin-...), which `avr org invitation list` shows.
+.PP
+Asks first unless --yes is passed. The person can no longer accept the invitation; a new one can be created at any time.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation revoke oin-0123456789abcdef0123456789abcdef
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    accepted_by_user_id, created_at, expires_at, invitation_id,
+    invited_email, invited_github_username, inviter_user_id, organization_id,
+    role, source, status
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIINVITATION\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Revoke without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1)

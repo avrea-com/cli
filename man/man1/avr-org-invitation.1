@@ -1,0 +1,53 @@
+.TH AVR\-ORG\-INVITATION 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation \- Invite people to the organization and answer invitations.
+.SH SYNOPSIS
+.B avr org invitation
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+Invite people to the organization and answer invitations.
+.PP
+Administrators use list, create, resend, revoke and collaborators, which act on the organization. received, accept and decline act on your own invitations and need no organization, so they also work before you belong to one.
+.SH COMMANDS
+.TP
+accept
+Accept an invitation and join its organization.
+.TP
+collaborators
+List GitHub collaborators who are not members yet.
+.TP
+create
+Invite a person by email or GitHub username.
+.TP
+decline
+Decline an invitation.
+.TP
+list
+List the organization's invitations.
+.TP
+received
+List the invitations you can accept.
+.TP
+resend
+Send a pending invitation again with a fresh expiry.
+.TP
+revoke
+Revoke a pending invitation.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org (1),
+.BR avr-org-create (1),
+.BR avr-org-email-domain (1),
+.BR avr-org-governance (1),
+.BR avr-org-install (1),
+.BR avr-org-list (1),
+.BR avr-org-members (1),
+.BR avr-org-saml (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

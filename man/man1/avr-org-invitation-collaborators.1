@@ -1,0 +1,55 @@
+.TH AVR\-ORG\-INVITATION\-COLLABORATORS 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-collaborators \- List GitHub collaborators who are not members yet.
+.SH SYNOPSIS
+.B avr org invitation collaborators
+[OPTIONS]
+.SH DESCRIPTION
+List GitHub collaborators who are not members yet.
+.PP
+Lists people with access to the organization's GitHub repositories whom you can see there through your own linked GitHub account, with the ID of a pending invitation if they have one. Without a linked GitHub account the list is empty, and it can grow while Avrea is still reading repositories; both are noted on standard error.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation collaborators --search octo
+    avr org invitation collaborators --order repository_count.desc --json login
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    avatar_url, github_user_id, highest_permission, login,
+    pending_invitation_id, repository_count
+.fi
+.RE
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-search\fR \fITEXT\fR
+Show only usernames that contain this text.
+.TP
+\fB\-\-order\fR \fICHOICE\fR
+Sort order. (choices: login.asc, repository_count.desc; default: login.asc)
+.TP
+\fB\-L\fR, \fB\-\-limit\fR \fIINTEGER RANGE\fR
+Max collaborators to return. (default: 50)
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

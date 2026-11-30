@@ -1,0 +1,51 @@
+.TH AVR\-ORG\-INVITATION\-DECLINE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-decline \- Decline an invitation.
+.SH SYNOPSIS
+.B avr org invitation decline
+[OPTIONS] INVITATION
+.SH DESCRIPTION
+Decline an invitation.
+.PP
+INVITATION is one of your pending invitations: its ID (oin-...), or the slug or ID of the organization it invites you to. `avr org invitation received` lists them. Needs no organization.
+.PP
+Asks first unless --yes is passed. Only a new invitation replaces a declined one.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation decline acme
+    avr org invitation decline oin-0123456789abcdef0123456789abcdef
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    invitation_id, organization_id, status
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIINVITATION\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Decline without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

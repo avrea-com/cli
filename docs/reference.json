@@ -3667,6 +3667,951 @@
             ]
           },
           {
+            "name": "invitation",
+            "path": [
+              "avr",
+              "org",
+              "invitation"
+            ],
+            "full": "avr org invitation",
+            "is_group": true,
+            "short_help": "Invite people to the organization and answer invitations.",
+            "help": "Invite people to the organization and answer invitations.\n\nAdministrators use list, create, resend, revoke and collaborators,\nwhich act on the organization. received, accept and decline act on\nyour own invitations and need no organization, so they also work\nbefore you belong to one.\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr org invitation [OPTIONS] COMMAND [ARGS]...",
+            "params": [],
+            "subcommands": [
+              {
+                "name": "accept",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "accept"
+                ],
+                "full": "avr org invitation accept",
+                "is_group": false,
+                "short_help": "Accept an invitation and join its organization.",
+                "help": "Accept an invitation and join its organization.\n\nINVITATION is one of your pending invitations: its ID (oin-...), or\nthe slug or ID of the organization it invites you to. `avr org\ninvitation received` lists them. Needs no organization.\n\nAccepting makes you a member with the invitation's role; if you are\na member already, your role stays as it is.\n\n\b\nExamples:\n    avr org invitation accept acme\n    avr org invitation accept oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    invitation_id, invitation_role, name, organization_id, role, slug\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation accept [OPTIONS] INVITATION",
+                "params": [
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "invitation",
+                    "kind": "argument",
+                    "opts": [
+                      "invitation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "invitation_id",
+                  "invitation_role",
+                  "name",
+                  "organization_id",
+                  "role",
+                  "slug"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "collaborators",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "collaborators"
+                ],
+                "full": "avr org invitation collaborators",
+                "is_group": false,
+                "short_help": "List GitHub collaborators who are not members yet.",
+                "help": "List GitHub collaborators who are not members yet.\n\nLists people with access to the organization's GitHub repositories\nwhom you can see there through your own linked GitHub account, with\nthe ID of a pending invitation if they have one. Without a linked\nGitHub account the list is empty, and it can grow while Avrea is\nstill reading repositories; both are noted on standard error.\n\n\b\nExamples:\n    avr org invitation collaborators --search octo\n    avr org invitation collaborators --order repository_count.desc --json login\n\n\b\nJSON FIELDS\n    avatar_url, github_user_id, highest_permission, login,\n    pending_invitation_id, repository_count\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation collaborators [OPTIONS]",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "search",
+                    "kind": "option",
+                    "opts": [
+                      "--search"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Show only usernames that contain this text.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "order",
+                    "kind": "option",
+                    "opts": [
+                      "--order"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Sort order.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": "login.asc",
+                    "choices": [
+                      "login.asc",
+                      "repository_count.desc"
+                    ]
+                  },
+                  {
+                    "name": "limit",
+                    "kind": "option",
+                    "opts": [
+                      "-L",
+                      "--limit"
+                    ],
+                    "secondary_opts": [],
+                    "type": "integer range",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Max collaborators to return.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": 50
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "avatar_url",
+                  "github_user_id",
+                  "highest_permission",
+                  "login",
+                  "pending_invitation_id",
+                  "repository_count"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "create",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "create"
+                ],
+                "full": "avr org invitation create",
+                "is_group": false,
+                "short_help": "Invite a person by email or GitHub username.",
+                "help": "Invite a person by email or GitHub username.\n\nPass --email or --github-username. The person gets --role, user\nunless given, when accepting makes them a member; someone who is a\nmember already keeps their role. Inviting an administrator asks first\nunless --yes is passed. Avrea may ask you to sign in again first.\n\n`avr org invitation collaborators` lists GitHub accounts to invite with\ntheir numeric IDs. With --github-user-id the ID names the account: a\ncollaborator is invited under the username GitHub last reported for\nthat ID, and for anyone else the invitation is refused if the\nusername now belongs to another account.\n\n\b\nExamples:\n    avr org invitation create --email ada@example.com\n    avr org invitation create --github-username octocat --github-user-id 583231\n    avr org invitation create --email ada@example.com --role admin --yes\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation create [OPTIONS]",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "email",
+                    "kind": "option",
+                    "opts": [
+                      "--email"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Invite the person at this email address.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "github_username",
+                    "kind": "option",
+                    "opts": [
+                      "--github-username"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Invite the GitHub account with this username.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "github_user_id",
+                    "kind": "option",
+                    "opts": [
+                      "--github-user-id"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "The GitHub account's numeric ID, which names the account if the username has changed.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "role",
+                    "kind": "option",
+                    "opts": [
+                      "--role"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "The role the person gets on accepting.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": "user",
+                    "choices": [
+                      "user",
+                      "billing_admin",
+                      "admin"
+                    ]
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Invite an administrator without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "accepted_by_user_id",
+                  "created_at",
+                  "expires_at",
+                  "invitation_id",
+                  "invited_email",
+                  "invited_github_username",
+                  "inviter_user_id",
+                  "organization_id",
+                  "role",
+                  "source",
+                  "status"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "decline",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "decline"
+                ],
+                "full": "avr org invitation decline",
+                "is_group": false,
+                "short_help": "Decline an invitation.",
+                "help": "Decline an invitation.\n\nINVITATION is one of your pending invitations: its ID (oin-...), or\nthe slug or ID of the organization it invites you to. `avr org\ninvitation received` lists them. Needs no organization.\n\nAsks first unless --yes is passed. Only a new invitation replaces a\ndeclined one.\n\n\b\nExamples:\n    avr org invitation decline acme\n    avr org invitation decline oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    invitation_id, organization_id, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation decline [OPTIONS] INVITATION",
+                "params": [
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Decline without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "invitation",
+                    "kind": "argument",
+                    "opts": [
+                      "invitation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "invitation_id",
+                  "organization_id",
+                  "status"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "list",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "list"
+                ],
+                "full": "avr org invitation list",
+                "is_group": false,
+                "short_help": "List the organization's invitations.",
+                "help": "List the organization's invitations.\n\nLists every invitation, answered ones included; --status narrows it.\nA pending invitation past its expiry can still be sent again.\n\n\b\nExamples:\n    avr org invitation list --status pending\n    avr org invitation list --json invitation_id,invited_email,status\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation list [OPTIONS]",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "status",
+                    "kind": "option",
+                    "opts": [
+                      "--status"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Show only invitations in this status.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null,
+                    "choices": [
+                      "pending",
+                      "accepted",
+                      "revoked",
+                      "declined"
+                    ]
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "accepted_by_user_id",
+                  "created_at",
+                  "expires_at",
+                  "invitation_id",
+                  "invited_email",
+                  "invited_github_username",
+                  "inviter_user_id",
+                  "organization_id",
+                  "role",
+                  "source",
+                  "status"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "received",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "received"
+                ],
+                "full": "avr org invitation received",
+                "is_group": false,
+                "short_help": "List the invitations you can accept.",
+                "help": "List the invitations you can accept.\n\nLists the pending invitations sent to an email address you verified\nor to your linked GitHub account. Needs no organization.\n\n\b\nExamples:\n    avr org invitation received\n    avr org invitation received --json invitation_id,organization_slug\n\n\b\nJSON FIELDS\n    created_at, expires_at, invitation_id, invited_email,\n    invited_github_username, inviter_user_id, organization_id,\n    organization_name, organization_slug, role, source\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation received [OPTIONS]",
+                "params": [
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "created_at",
+                  "expires_at",
+                  "invitation_id",
+                  "invited_email",
+                  "invited_github_username",
+                  "inviter_user_id",
+                  "organization_id",
+                  "organization_name",
+                  "organization_slug",
+                  "role",
+                  "source"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "resend",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "resend"
+                ],
+                "full": "avr org invitation resend",
+                "is_group": false,
+                "short_help": "Send a pending invitation again with a fresh expiry.",
+                "help": "Send a pending invitation again with a fresh expiry.\n\nINVITATION is an invitation ID (oin-...), which `avr org invitation\nlist` shows.\n\nThe invitation keeps its ID, invitee and role and gets a new expiry.\nAn expired invitation can be sent again; one that came from an email\ndomain cannot. Avrea may ask you to sign in again first.\n\n\b\nExamples:\n    avr org invitation resend oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation resend [OPTIONS] INVITATION",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "invitation",
+                    "kind": "argument",
+                    "opts": [
+                      "invitation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "accepted_by_user_id",
+                  "created_at",
+                  "expires_at",
+                  "invitation_id",
+                  "invited_email",
+                  "invited_github_username",
+                  "inviter_user_id",
+                  "organization_id",
+                  "role",
+                  "source",
+                  "status"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "revoke",
+                "path": [
+                  "avr",
+                  "org",
+                  "invitation",
+                  "revoke"
+                ],
+                "full": "avr org invitation revoke",
+                "is_group": false,
+                "short_help": "Revoke a pending invitation.",
+                "help": "Revoke a pending invitation.\n\nINVITATION is an invitation ID (oin-...), which `avr org invitation\nlist` shows.\n\nAsks first unless --yes is passed. The person can no longer accept\nthe invitation; a new one can be created at any time.\n\n\b\nExamples:\n    avr org invitation revoke oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org invitation revoke [OPTIONS] INVITATION",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Revoke without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "invitation",
+                    "kind": "argument",
+                    "opts": [
+                      "invitation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "accepted_by_user_id",
+                  "created_at",
+                  "expires_at",
+                  "invitation_id",
+                  "invited_email",
+                  "invited_github_username",
+                  "inviter_user_id",
+                  "organization_id",
+                  "role",
+                  "source",
+                  "status"
+                ],
+                "subcommands": []
+              }
+            ]
+          },
+          {
             "name": "list",
             "path": [
               "avr",
@@ -3738,7 +4683,7 @@
             "full": "avr org members",
             "is_group": true,
             "short_help": "List organization members.",
-            "help": "List organization members.\n\n`avr org members access MEMBER` explains what one member can reach.\n\n\b\nExamples:\n    avr org members\n    avr org members --org org-abc123\n    avr org members --json name,role\n\n\b\nJSON FIELDS\n    joined_at, name, role, user_id\n",
+            "help": "List organization members.\n\n`avr org members access MEMBER` explains what one member can reach,\n`avr org members edit MEMBER --role ROLE` changes a member's role and\n`avr org members remove MEMBER` removes a member.\n\n\b\nExamples:\n    avr org members\n    avr org members --org org-abc123\n    avr org members --json name,role\n\n\b\nJSON FIELDS\n    joined_at, name, role, user_id\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -3910,6 +4855,270 @@
                   "resource_access_complete",
                   "resource_access_truncated",
                   "root_capabilities",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "edit",
+                "path": [
+                  "avr",
+                  "org",
+                  "members",
+                  "edit"
+                ],
+                "full": "avr org members edit",
+                "is_group": false,
+                "short_help": "Change a member's role in the organization.",
+                "help": "Change a member's role in the organization.\n\nMEMBER is a user ID (usr-...) or an email address the member verified.\nDisplay names are not accepted: members choose them, so one can match\nthe wrong person.\n\nRoles are user, billing_admin and admin. Asks first unless --yes is\npassed; a member who already has the role is left alone. You cannot\nchange your own role, and the last administrator keeps theirs. Avrea\nmay ask you to sign in again first.\n\n\b\nExamples:\n    avr org members edit ada@example.com --role admin\n    avr org members edit usr-0123456789abcdef0123456789abcdef --role user --yes\n\n\b\nJSON FIELDS\n    changed, joined_at, name, previous_role, role, state, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org members edit [OPTIONS] MEMBER",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "role",
+                    "kind": "option",
+                    "opts": [
+                      "--role"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "The member's new role.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null,
+                    "choices": [
+                      "user",
+                      "billing_admin",
+                      "admin"
+                    ]
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Change the role without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "changed",
+                  "joined_at",
+                  "name",
+                  "previous_role",
+                  "role",
+                  "state",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "remove",
+                "path": [
+                  "avr",
+                  "org",
+                  "members",
+                  "remove"
+                ],
+                "full": "avr org members remove",
+                "is_group": false,
+                "short_help": "Remove a member from the organization.",
+                "help": "Remove a member from the organization.\n\nMEMBER is a user ID (usr-...) or an email address the member verified.\nDisplay names are not accepted: members choose them, so one can match\nthe wrong person.\n\nAsks first unless --yes is passed. Removal takes the member's group\nmemberships, capability grants and pending invitations with it and\ncancels their queued jobs; running jobs finish. Where that is not\navailable, removal ends only the membership. Only a new invitation\nbrings the member back. You cannot remove yourself or the last\nadministrator.\n\n\b\nExamples:\n    avr org members remove ada@example.com\n    avr org members remove usr-0123456789abcdef0123456789abcdef --yes\n\n\b\nJSON FIELDS\n    name, removed, role, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org members remove [OPTIONS] MEMBER",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "name",
+                  "removed",
+                  "role",
                   "user_id"
                 ],
                 "subcommands": []

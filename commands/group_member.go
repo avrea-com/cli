@@ -55,6 +55,9 @@ type memberResolver struct {
 	label   string
 	me      string
 	members []map[string]any
+	// verified holds the rows the email lookup answered, by user ID, for a
+	// caller that needs more of the member than the ID.
+	verified map[string]map[string]any
 }
 
 // memberKind is how a MEMBER argument names a member.
@@ -144,6 +147,10 @@ func (r *memberResolver) byEmail(ctx context.Context, email string) (memberRef, 
 		if !userIDPattern().MatchString(id) {
 			return memberRef{}, fmt.Errorf("unexpected API response: the member who verified %s has no user ID", quoted)
 		}
+		if r.verified == nil {
+			r.verified = map[string]map[string]any{}
+		}
+		r.verified[id] = page.Items[0]
 		return memberRef{input: email, userID: id, name: fieldText(page.Items[0], "name")}, nil
 	}
 	return memberRef{}, fmt.Errorf("unexpected API response: %d members verified %s", len(page.Items), quoted)
