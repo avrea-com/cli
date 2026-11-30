@@ -471,7 +471,7 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		} else {
 			err = renderGroupMemberResults(d, rows)
 		}
-		summary := groupMemberSummary(rows, check)
+		summary := bulkSummary("member", rows, check)
 		if err != nil {
 			// The summary can be the only report that a member did not
 			// change, so an output failure must not hide it.
@@ -488,48 +488,67 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 	return c
 }
 
-// groupMemberResults pairs each requested member with the API's result for
-// them. A member whose result is missing, repeated, for another action or of
-// a status avr does not know is reported as unknown, never as success.
-func groupMemberResults(action string, members []memberRef, response map[string]any) ([]map[string]any, error) {
+// bulkResultsBy reads the results of a bulk answer and groups them by key,
+// which identifies the item a result is for.
+func bulkResultsBy(response map[string]any, key func(map[string]any) string) (map[string][]map[string]any, error) {
 	raw, ok := response["results"].([]any)
 	if !ok {
 		return nil, errors.New("unexpected API response: expected results")
 	}
-	byUser := map[string][]map[string]any{}
+	by := map[string][]map[string]any{}
 	for _, item := range raw {
 		result, ok := item.(map[string]any)
 		if !ok {
 			return nil, errors.New("unexpected API response: expected result objects")
 		}
-		user := fieldText(result, "user_id")
-		byUser[user] = append(byUser[user], result)
+		k := key(result)
+		by[k] = append(by[k], result)
+	}
+	return by, nil
+}
+
+// bulkResult returns the API's one result for an item of action, or why its
+// outcome is unknown: the result is missing, repeated, for another action or
+// of a status avr does not know. noun names the item.
+func bulkResult(results []map[string]any, action, noun string) (map[string]any, string) {
+	switch {
+	case len(results) == 0:
+		return nil, "the API returned no result for this " + noun
+	case len(results) > 1:
+		return nil, "the API returned more than one result for this " + noun
+	case results[0]["action"] != action:
+		return nil, "the API returned a result for another action"
+	case !slices.Contains([]any{"ok", "noop", "error"}, results[0]["status"]):
+		return nil, "the API returned a status this version of avr does not know: " + pythonValue(results[0]["status"])
+	}
+	return results[0], ""
+}
+
+// groupMemberResults pairs each requested member with the API's result for
+// them. A member whose result bulkResult cannot trust is reported as unknown,
+// never as success.
+func groupMemberResults(action string, members []memberRef, response map[string]any) ([]map[string]any, error) {
+	byUser, err := bulkResultsBy(response, func(result map[string]any) string { return fieldText(result, "user_id") })
+	if err != nil {
+		return nil, err
 	}
 	rows := make([]map[string]any, len(members))
 	for i, member := range members {
 		row := map[string]any{"member": member.input, "user_id": member.userID, "action": action, "status": "unknown", "detail": nil}
-		results := byUser[member.userID]
-		switch {
-		case len(results) == 0:
-			row["detail"] = "the API returned no result for this member"
-		case len(results) > 1:
-			row["detail"] = "the API returned more than one result for this member"
-		case results[0]["action"] != action:
-			row["detail"] = "the API returned a result for another action"
-		case !slices.Contains([]any{"ok", "noop", "error"}, results[0]["status"]):
-			row["detail"] = "the API returned a status this version of avr does not know: " + pythonValue(results[0]["status"])
-		default:
-			row["status"], row["detail"] = results[0]["status"], results[0]["detail"]
+		if result, problem := bulkResult(byUser[member.userID], action, "member"); result == nil {
+			row["detail"] = problem
+		} else {
+			row["status"], row["detail"] = result["status"], result["detail"]
 		}
 		rows[i] = row
 	}
 	return rows, nil
 }
 
-// groupMemberSummary is the error that fails the command unless every member
-// was changed or already in place, counting refusals apart from unknown
-// outcomes, which check tells how to verify; it is empty otherwise.
-func groupMemberSummary(rows []map[string]any, check string) string {
+// bulkSummary is the error that fails a bulk command unless every item, named
+// by noun, was changed or already in place, counting refusals apart from
+// unknown outcomes, which check tells how to verify; it is empty otherwise.
+func bulkSummary(noun string, rows []map[string]any, check string) string {
 	counts := map[any]int{}
 	for _, row := range rows {
 		counts[row["status"]]++
@@ -546,7 +565,7 @@ func groupMemberSummary(rows []map[string]any, check string) string {
 			parts = append(parts, fmt.Sprintf("%d %s", counts[part.status], part.label))
 		}
 	}
-	message := "Error: Not every member was changed: " + strings.Join(parts, ", ") + "."
+	message := "Error: Not every " + noun + " was changed: " + strings.Join(parts, ", ") + "."
 	if counts["unknown"] > 0 {
 		message += "\n  Hint: " + check
 	}
