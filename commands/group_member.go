@@ -76,7 +76,7 @@ func classifyMember(value, label string, names bool) (memberKind, error) {
 	value = strings.TrimSpace(value)
 	switch {
 	case value == "":
-		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': expected a user ID (usr-...), @me or an email address."}
+		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': pass a user ID (usr-...) or a verified email address."}
 	case value == "@me":
 		return memberSelf, nil
 	case userIDPattern().MatchString(value):
@@ -90,7 +90,7 @@ func classifyMember(value, label string, names bool) (memberKind, error) {
 	case names:
 		return memberName, nil
 	}
-	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID, @me or an email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
+	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID or verified email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
 }
 
 func (r *memberResolver) resolve(ctx context.Context, value string, names bool) (memberRef, error) {

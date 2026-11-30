@@ -197,6 +197,8 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 	}{
 		{"last admin", []string{"edit", memberAda, "--role", "admin"}, manageReply{400, nil, `{"detail":"Cannot demote the last eligible admin"}`}, 1, []string{"Cannot demote the last eligible admin", "Nothing changed."}, "unknown"},
 		{"sign in again", []string{"edit", memberAda, "--role", "admin"}, manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"recent sign-in to change the member's role", "Nothing changed."}, "unknown"},
+		{"edit target disappeared", []string{"edit", memberAda, "--role", "admin"}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"The outcome is unknown.", membersCheck}, "Nothing changed."},
+
 		{"edit lost", []string{"edit", memberAda, "--role", "admin"}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck}, "Nothing changed"},
 		{"edit other role", []string{"edit", memberAda, "--role", "admin"}, manageReply{200, nil, `{"data":{"user_id":"` + memberAda + `","role":"user","state":"ACTIVE"}}`}, 1, []string{"The API answered for another member or role", "The outcome is unknown. " + membersCheck}, "Nothing changed"},
 		{"remove gone", []string{"remove", memberAda}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"Nothing changed.", "The member may already be removed, or may be hidden from you."}, "unknown"},
@@ -335,8 +337,13 @@ func TestOrgInvitationWriteFailures(t *testing.T) {
 		{"github busy", []string{"create", "--github-username", "octocat"}, manageReply{503, http.Header{"Retry-After": {"30"}}, `{"detail":"GitHub is rate-limiting requests; please retry shortly"}`}, 1, []string{"GitHub is rate-limiting requests", "Nothing changed."}, "unknown"},
 		{"create other role", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationA + `","invited_email":"ada@example.test","role":"admin"}}`}, 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
 		{"revoke still pending", []string{"revoke", invitationA, "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationA + `","status":"PENDING"}}`}, 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Revoked"},
+		{"create wrong login", []string{"create", "--github-username", "octocat"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": inspectionOrg, "status": "PENDING", "role": "user", "invited_github_username": "other"}})}, 1, []string{"The outcome is unknown."}, "Invited"},
+		{"create revoked", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": invitationRow(invitationA, "ada@example.test", "user", "REVOKED")})}, 1, []string{"The outcome is unknown."}, "Invited"},
+
 		{"create unreadable", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, `{"data":{}}`}, 1, []string{"The API answered without an invitation", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"revoke answered", []string{"revoke", invitationA, "--yes"}, manageReply{404, nil, `{"detail":"Invitation not found or not pending"}`}, 1, []string{"Nothing changed.", "The invitation may not exist, or is no longer pending."}, "unknown"},
+		{"resend wrong org", []string{"resend", invitationA}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "PENDING"}})}, 1, []string{"The outcome is unknown."}, "Reinvited"},
+
 		{"revoke other", []string{"revoke", invitationA, "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationB + `"}}`}, 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"resend member", []string{"resend", invitationA}, manageReply{409, nil, `{"detail":"This person is already a member"}`}, 1, []string{"This person is already a member", "Nothing changed."}, "unknown"},
 		{"resend lost", []string{"resend", invitationA}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
@@ -495,10 +502,10 @@ func TestOrgInvitationAnswersWithoutAnOrganization(t *testing.T) {
 func TestOrgInvitationAnswerNamesOneInvitation(t *testing.T) {
 	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme Inc"), received(invitationB, otherOrg, "acme", "Acme Inc")}
 	for value, want := range map[string]string{
-		"acme": "'acme' names 2 invitations:\n    " + invitationA + "  Acme Inc (acme)\n    " + invitationB + "  Acme Inc (acme)\n  Hint: Pass the invitation ID.",
+		"acme": "the value given names 2 invitations:\n    " + invitationA + "  Acme Inc (acme)\n    " + invitationB + "  Acme Inc (acme)\n  Hint: Pass the invitation ID.",
 		// The organization's name, which its creator chooses, names nothing.
-		"Acme Inc": "No pending invitation for you matches 'Acme Inc'.",
-		"globex":   "No pending invitation for you matches 'globex'. It may have expired, been revoked or been answered already.\n  Hint: Run `avr org invitation received`",
+		"Acme Inc": "No pending invitation for you matches the value given.",
+		"globex":   "No pending invitation for you matches the value given. It may have expired, been revoked or been answered already.\n  Hint: Run `avr org invitation received`",
 	} {
 		h := newInviteeHarness(t, receivedAPI(t, rows, nil))
 		if code := h.run(t, "org", "invitation", "accept", value); code != 1 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), want) {
@@ -533,9 +540,14 @@ func TestOrgInvitationAnswerFailures(t *testing.T) {
 		{"sent before removal", []string{"accept", "acme"}, manageReply{409, nil, `{"detail":"The invitation predates your removal; ask an administrator for a new invitation"}`}, []string{"The invitation predates your removal", "The invitation no longer stands; ask an administrator of the organization for a new one."}, "Nothing changed"},
 		// A reason that repeats the secret does not carry it to the terminal.
 		{"echoed secret", []string{"accept", "acme"}, manageReply{422, nil, `{"detail":"bad token ` + invitationSecret + `"}`}, []string{"bad token [hidden]", "Nothing changed."}, "unknown"},
-		{"accept lost", []string{"accept", "acme"}, manageReply{502, nil, `{}`}, []string{"The outcome is unknown. Check it with `avr org invitation received` before retrying. An answered invitation is no longer listed."}, "Nothing changed"},
+		{"accept lost", []string{"accept", "acme"}, manageReply{502, nil, `{}`}, []string{"The outcome is unknown.", "`avr org list`", "`avr org invitation received`"}, "Nothing changed"},
 		{"decline other invitation", []string{"decline", "acme", "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationB + `","organization_id":"` + otherOrg + `","status":"DECLINED"}}`}, []string{"The API answered for another invitation", "The outcome is unknown."}, "Declined"},
 		{"accept other organization", []string{"accept", "acme"}, manageReply{200, nil, `{"data":{"organization_id":"` + inspectionOrg + `","name":"Other","slug":"other","role":"user","invitation_role":"user"}}`}, []string{"The API answered for another invitation", "The outcome is unknown."}, "Joined"},
+		{"decline still pending", []string{"decline", "acme", "--yes"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "PENDING"}})}, []string{"The outcome is unknown."}, "Declined"},
+		{"decline missing id", []string{"decline", "acme", "--yes"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"organization_id": otherOrg, "status": "DECLINED"}})}, []string{"The outcome is unknown."}, "Declined"},
+		{"accept missing roles", []string{"accept", "acme"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"organization_id": otherOrg}})}, []string{"The outcome is unknown."}, "Joined"},
+		{"membership disappeared after accept", []string{"accept", "acme"}, manageReply{404, nil, `{"detail":"Membership not found"}`}, []string{"The outcome is unknown.", "avr org list"}, "Nothing changed"},
+
 		{"decline lost", []string{"decline", "acme", "--yes"}, manageReply{502, nil, `{}`}, []string{"The outcome is unknown. Check it with `avr org invitation received` before retrying. An answered invitation is no longer listed."}, "Nothing changed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -616,7 +628,7 @@ func TestOrgInvitationCreateNamesTheGitHubAccountItAsksAbout(t *testing.T) {
 func TestOrgInvitationAnswerReadsAnIDAsAnID(t *testing.T) {
 	rows := []map[string]any{received(invitationA, otherOrg, invitationB, "Lookalike")}
 	h := newInviteeHarness(t, receivedAPI(t, rows, nil))
-	if code := h.run(t, "org", "invitation", "accept", invitationB); code != 1 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "No pending invitation for you matches '"+invitationB+"'") {
+	if code := h.run(t, "org", "invitation", "accept", invitationB); code != 1 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "No pending invitation for you matches the value given") {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
 	h = newInviteeHarness(t, receivedAPI(t, rows, nil))
@@ -632,5 +644,48 @@ func TestOrgMembersChangeReadsTheListOnlyForAUserID(t *testing.T) {
 		if code := h.run(t, "org", "members", "remove", value, "--yes"); code != 0 || len(requestsTo(h, "GET", orgMembers)) != lists || !strings.Contains(h.out.String(), "Removed Ada ("+memberAda+")") {
 			t.Fatal(value, code, h.operations(), h.out, h.stderr)
 		}
+	}
+}
+
+func TestInvitationArgumentsDoNotEchoUnlistedSecrets(t *testing.T) {
+	const pasted = "unlisted-invitation-secret"
+	for _, args := range [][]string{{"accept", pasted}, {"decline", invitationA, pasted}, {"resend", pasted}, {"revoke", pasted}, {"received", pasted}} {
+		h := newInviteeHarness(t, receivedAPI(t, []map[string]any{}, nil))
+		if code := h.run(t, append([]string{"org", "invitation"}, args...)...); code == 0 || strings.Contains(h.out.String()+h.stderr.String(), pasted) {
+			t.Errorf("%s echoed an argument or succeeded", args[0])
+		}
+	}
+}
+
+func TestOrgMemberChangeRequiresReportedState(t *testing.T) {
+	row := memberRow(memberAda, "Ada", "admin", "ACTIVE")
+	delete(row, "state")
+	h := newManageHarness(t, managePersonal, peopleAPI(t, func(r manageRequest) (manageReply, bool) {
+		return listReply(t, []map[string]any{row}), r.path == orgMembers
+	}))
+	if code := h.run(t, "org", "members", "remove", memberAda, "--yes"); code != 1 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "unexpected API response") {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
+func TestOrgInvitationAcceptPreservesExistingRole(t *testing.T) {
+	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}
+	record := map[string]any{"organization_id": otherOrg, "name": "Acme", "slug": "acme", "role": "billing_admin", "invitation_role": "user"}
+	h := newInviteeHarness(t, receivedAPI(t, rows, func(r manageRequest) (manageReply, bool) {
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": record})}, r.method == "POST"
+	}))
+	if code := h.run(t, "org", "invitation", "accept", invitationA); code != 0 || !strings.Contains(h.out.String(), "your role stays billing_admin") {
+		t.Fatal(code, h.out, h.stderr)
+	}
+}
+
+func TestOrgInvitationCreateAllowsRenamedAccountByID(t *testing.T) {
+	record := invitationRow(invitationA, "", "user", "PENDING")
+	record["invited_github_username"] = "new-login"
+	h := newManageHarness(t, managePersonal, invitationAPI(t, func(r manageRequest) (manageReply, bool) {
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": record})}, r.method == "POST"
+	}))
+	if code := h.run(t, "org", "invitation", "create", "--github-username", "old-login", "--github-user-id", "583231"); code != 0 || !strings.Contains(h.out.String(), "Invited @new-login") {
+		t.Fatal(code, h.out, h.stderr)
 	}
 }

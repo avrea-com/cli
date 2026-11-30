@@ -72,10 +72,20 @@ func invitee(row map[string]any) string {
 	return fieldText(row, "invited_email")
 }
 
+// A pasted invitation token can land in an extra positional argument.
+func invitationArguments(names ...string) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) > len(names) {
+			return &ExitError{2, "Error: Unexpected extra invitation argument."}
+		}
+		return positionalArguments(names...)(cmd, args)
+	}
+}
+
 func invitationID(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if !invitationIDPattern().MatchString(value) {
-		return "", &ExitError{2, "Error: Invalid value for 'INVITATION': " + pythonQuote(output.CellText(value)) + " is not an invitation ID. An invitation ID is oin- followed by 32 lowercase hexadecimal characters."}
+		return "", &ExitError{2, "Error: The value given is not an invitation ID. An invitation ID is oin- followed by 32 lowercase hexadecimal characters."}
 	}
 	return value, nil
 }
@@ -83,7 +93,7 @@ func invitationID(value string) (string, error) {
 func newInvitationList(d Dependencies) *cobra.Command {
 	var org, status string
 	var o jsonOptions
-	c := &cobra.Command{Use: "list", Short: "List the organization's invitations.", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "list", Short: "List the organization's invitations.", Args: invitationArguments()}
 	orgFlag(c, &org)
 	c.Flags().StringVar(&status, "status", "", "Show only invitations in this status.")
 	o.flags(c)
@@ -146,7 +156,7 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 	var org, email, login, githubID, role string
 	var yes bool
 	var o jsonOptions
-	c := &cobra.Command{Use: "create", Short: "Invite a person by email or GitHub username.", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "create", Short: "Invite a person by email or GitHub username.", Args: invitationArguments()}
 	orgFlag(c, &org)
 	f := c.Flags()
 	f.StringVar(&email, "email", "", "Invite the person at this email address.")
@@ -195,7 +205,7 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 			who += " (GitHub account " + githubID + ")"
 		}
 		if role == "admin" {
-			if err = confirmChange(cmd, d, yes, "inviting an administrator needs confirmation", "", "Invite "+output.CellText(who)+" as an administrator? Accepting gives them full control of the organization."); err != nil {
+			if err = confirmChange(cmd, d, yes, "inviting an administrator needs confirmation", "", "Invite "+output.CellText(who)+" as an administrator? A new member gets full control of the organization."); err != nil {
 				return err
 			}
 		}
@@ -212,9 +222,11 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 		switch {
 		case !invitationIDPattern().MatchString(fieldText(record, "invitation_id")):
 			return unknownAnswer("The API answered without an invitation", check)
-		case fieldText(record, "role") != role || (email != "" && !strings.EqualFold(fieldText(record, "invited_email"), email)) || (login != "" && fieldText(record, "invited_github_username") == ""):
-			// A GitHub invitation answers with the account's own spelling of
-			// its username, so only its presence is checked.
+		case record["organization_id"] != id || record["status"] != "PENDING" || record["role"] != role,
+			email != "" && !strings.EqualFold(fieldText(record, "invited_email"), email),
+			login != "" && fieldText(record, "invited_github_username") == "",
+			login != "" && githubID == "" && !strings.EqualFold(fieldText(record, "invited_github_username"), login):
+			// An invitation by numeric account ID can return a renamed login.
 			return unknownAnswer("The API answered with another invitation than the one requested", check)
 		}
 		if cmd.Flags().Changed("json") {
@@ -235,7 +247,7 @@ func newInvitationChange(d Dependencies, action string) *cobra.Command {
 	if action == "revoke" {
 		short = "Revoke a pending invitation."
 	}
-	c := &cobra.Command{Use: action + " INVITATION", Short: short, Args: positionalArguments("INVITATION")}
+	c := &cobra.Command{Use: action + " INVITATION", Short: short, Args: invitationArguments("INVITATION")}
 	orgFlag(c, &org)
 	if action == "revoke" {
 		c.Flags().BoolVarP(&yes, "yes", "y", false, "Revoke without asking.")
@@ -274,7 +286,7 @@ func newInvitationChange(d Dependencies, action string) *cobra.Command {
 		if action == "revoke" {
 			wanted = "REVOKED"
 		}
-		if fieldText(record, "invitation_id") != invitation || !strings.EqualFold(fieldText(record, "status"), wanted) {
+		if record["organization_id"] != id || fieldText(record, "invitation_id") != invitation || !strings.EqualFold(fieldText(record, "status"), wanted) {
 			return unknownAnswer("The API answered for another invitation or status than the one requested", refusal.unknown)
 		}
 		if cmd.Flags().Changed("json") {
@@ -293,7 +305,7 @@ func newInvitationCollaborators(d Dependencies) *cobra.Command {
 	var org, search, order string
 	var limit int
 	var o jsonOptions
-	c := &cobra.Command{Use: "collaborators", Short: "List GitHub collaborators who are not members yet.", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "collaborators", Short: "List GitHub collaborators who are not members yet.", Args: invitationArguments()}
 	orgFlag(c, &org)
 	f := c.Flags()
 	f.StringVar(&search, "search", "", "Show only usernames that contain this text.")
@@ -416,7 +428,7 @@ func invitationOrganization(row map[string]any) string {
 
 func newInvitationReceived(d Dependencies) *cobra.Command {
 	var o jsonOptions
-	c := &cobra.Command{Use: "received", Short: "List the invitations you can accept.", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "received", Short: "List the invitations you can accept.", Args: invitationArguments()}
 	o.flags(c)
 	c.RunE = run(func(cmd *cobra.Command, _ []string) error {
 		if done, err := o.prepare(cmd, d, receivedInvitationFields); done || err != nil {
@@ -450,17 +462,10 @@ func newInvitationReceived(d Dependencies) *cobra.Command {
 // ID, or by the ID or slug of the organization it invites to. A name does
 // not serve: whoever creates an organization chooses it, so one can match
 // the wrong organization.
-func receivedInvitation(rows []map[string]any, tokens map[string]string, value string) (map[string]any, error) {
+func receivedInvitation(rows []map[string]any, value string) (map[string]any, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return nil, &ExitError{2, "Error: Invalid value for 'INVITATION': expected an invitation ID or the organization's slug."}
-	}
-	quoted := pythonQuote(output.CellText(value))
-	for _, token := range tokens {
-		// A pasted secret is not echoed back.
-		if token != "" && strings.Contains(value, token) {
-			quoted = "the value given"
-		}
 	}
 	// A value shaped like an invitation ID names only an invitation, even
 	// when an organization has taken it as its slug.
@@ -473,12 +478,12 @@ func receivedInvitation(rows []map[string]any, tokens map[string]string, value s
 	}
 	switch len(matches) {
 	case 0:
-		return nil, &ExitError{1, "Error: No pending invitation for you matches " + quoted + ". It may have expired, been revoked or been answered already.\n  Hint: Run " + receivedInvitationsCommand + " to see your invitations."}
+		return nil, &ExitError{1, "Error: No pending invitation for you matches the value given. It may have expired, been revoked or been answered already.\n  Hint: Run " + receivedInvitationsCommand + " to see your invitations."}
 	case 1:
 		return matches[0], nil
 	}
 	var message strings.Builder
-	fmt.Fprintf(&message, "Error: Invalid value for 'INVITATION': %s names %d invitations:", quoted, len(matches))
+	fmt.Fprintf(&message, "Error: Invalid value for 'INVITATION': the value given names %d invitations:", len(matches))
 	for _, row := range matches {
 		fmt.Fprintf(&message, "\n    %s  %s", output.CellText(fieldText(row, "invitation_id")), output.CellText(invitationOrganization(row)))
 	}
@@ -495,7 +500,7 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 	if action == "decline" {
 		short, fields = "Decline an invitation.", invitationDeclineFields
 	}
-	c := &cobra.Command{Use: action + " INVITATION", Short: short, Args: positionalArguments("INVITATION")}
+	c := &cobra.Command{Use: action + " INVITATION", Short: short, Args: invitationArguments("INVITATION")}
 	if action == "decline" {
 		c.Flags().BoolVarP(&yes, "yes", "y", false, "Decline without asking.")
 	}
@@ -512,21 +517,22 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		invitation, err := receivedInvitation(rows, tokens, args[0])
+		invitation, err := receivedInvitation(rows, args[0])
 		if err != nil {
 			return err
 		}
 		id, organization := fieldText(invitation, "invitation_id"), output.CellText(invitationOrganization(invitation))
-		if !invitationIDPattern().MatchString(id) || tokens[id] == "" {
+		if !invitationIDPattern().MatchString(id) || tokens[id] == "" || fieldText(invitation, "organization_id") == "" || fieldText(invitation, "role") == "" {
 			return fmt.Errorf("unexpected API response: the invitation to %s cannot be answered", organization)
 		}
 		refusal := groupRefusal{
 			action:   "accept the invitation",
 			notFound: "The invitation may have expired, been revoked or been answered already.",
-			unknown:  checkBeforeRetry(receivedInvitationsCommand) + " An answered invitation is no longer listed.",
+			unknown:  "Check your membership with `avr org list` and your pending invitations with " + receivedInvitationsCommand + " before retrying.",
 		}
 		if action == "decline" {
 			refusal.action = "decline the invitation"
+			refusal.unknown = checkBeforeRetry(receivedInvitationsCommand) + " An answered invitation is no longer listed."
 			if err = confirmChange(cmd, d, yes, "declining an invitation needs confirmation", "", "Decline the invitation to "+organization+"? Only a new invitation replaces it."); err != nil {
 				return err
 			}
@@ -535,7 +541,10 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 		if err != nil {
 			var he *client.HTTPError
 			failure := groupFailure(cfg, err, refusal)
-			if action == "accept" && errors.As(err, &he) && he.Status == 409 && !reauthenticationRequired(he) {
+			if action == "accept" && errors.As(err, &he) && he.Status == 404 && (he.Detail == "Membership not found" || he.Detail == "Organization not found") {
+				// The server looks up the resulting membership after accepting.
+				failure = unknownAnswer("The API could not read the organization or membership after acceptance", refusal.unknown)
+			} else if action == "accept" && errors.As(err, &he) && he.Status == 409 && !reauthenticationRequired(he) {
 				// The API withdraws an invitation it refuses this way, so
 				// this is not a refusal that changed nothing.
 				failure = insertTokenHint(apiError(cfg, he, refusal.action), "The invitation no longer stands; ask an administrator of the organization for a new one.")
@@ -545,7 +554,17 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 		if answered, ok := record["invitation_id"]; fieldText(record, "organization_id") != fieldText(invitation, "organization_id") || (ok && answered != id) {
 			return unknownAnswer("The API answered for another invitation than the one requested", refusal.unknown)
 		}
-		record["invitation_id"] = id
+		if action == "decline" {
+			if record["invitation_id"] == nil || record["status"] != "DECLINED" {
+				return unknownAnswer("The API did not confirm the declined invitation", refusal.unknown)
+			}
+		} else {
+			if record["invitation_role"] != invitation["role"] || fieldText(record, "role") == "" || fieldText(record, "name") == "" || fieldText(record, "slug") == "" {
+				return unknownAnswer("The API did not confirm the accepted invitation and resulting membership", refusal.unknown)
+			}
+			// The accept endpoint identifies the organization, but omits the invitation ID.
+			record["invitation_id"] = id
+		}
 		if cmd.Flags().Changed("json") {
 			return o.record(cmd, d, record, fields)
 		}

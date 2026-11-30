@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -81,7 +82,11 @@ func activeMember(ctx context.Context, cfg config.Config, api *client.Client, or
 		}
 		row = rows[i]
 	}
-	if state := fieldText(row, "state"); !strings.EqualFold(state, "active") {
+	state := fieldText(row, "state")
+	if state == "" || fieldText(row, "role") == "" {
+		return member, nil, errors.New("unexpected API response: the member has no state or role")
+	}
+	if !strings.EqualFold(state, "active") {
 		return member, nil, &ExitError{1, "Error: " + member.userID + " is not an active member of the organization: the API reports the state " + output.CellText(state) + "."}
 	}
 	member.name = fieldText(row, "name")
@@ -128,6 +133,11 @@ func newOrgMembersEdit(d Dependencies) *cobra.Command {
 			}
 			changed, err := api.DataRecord(cmd.Context(), http.MethodPatch, "/orgs/"+url.PathEscape(id)+"/members/"+url.PathEscape(member.userID), map[string]any{"role": role})
 			if err != nil {
+				var he *client.HTTPError
+				if errors.As(err, &he) && he.Status == 404 && he.Detail == "Member not found" {
+					// The same error can come from reading the user after the role update.
+					return unknownAnswer("The API could not confirm the member's role", checkBeforeRetry(orgMembersCommand(id)))
+				}
 				return groupFailure(cfg, err, groupRefusal{
 					action:   "change the member's role",
 					notFound: "The member may no longer be active in the organization, or may be hidden from you.",
