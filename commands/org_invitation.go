@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -110,17 +111,7 @@ func newInvitationList(d Dependencies) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		all, _, err := walkPages("invitation", 0, func(cursor string, _ int) (client.Page, error) {
-			query := url.Values{}
-			if cursor != "" {
-				query.Set("cursor", cursor)
-			}
-			page, err := api.DataList(cmd.Context(), invitationsRoute(id), query)
-			if err != nil {
-				return page, peopleFailure(cfg, err, groupRefusal{action: "list the organization's invitations"})
-			}
-			return page, nil
-		})
+		all, err := organizationInvitations(cmd.Context(), cfg, api, id)
 		if err != nil {
 			return err
 		}
@@ -144,6 +135,41 @@ func newInvitationList(d Dependencies) *cobra.Command {
 		return output.Grid(d.Out, []string{"Invitation ID", "Invitee", "Role", "Status", "Expires"}, cells)
 	})
 	return c
+}
+
+// organizationInvitations reads every invitation of the organization,
+// following cursors if the API pages the listing.
+func organizationInvitations(ctx context.Context, cfg config.Config, api *client.Client, org string) ([]map[string]any, error) {
+	rows, _, err := walkPages("invitation", 0, func(cursor string, _ int) (client.Page, error) {
+		query := url.Values{}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		page, err := api.DataList(ctx, invitationsRoute(org), query)
+		if err != nil {
+			return page, peopleFailure(cfg, err, groupRefusal{action: "list the organization's invitations"})
+		}
+		return page, nil
+	})
+	return rows, err
+}
+
+// pendingInvitation reads the invitation a revoke asks about, so the
+// question names whom it is for. An invitation that is unknown or no longer
+// pending is refused before the question.
+func pendingInvitation(ctx context.Context, cfg config.Config, api *client.Client, org, invitation string) (map[string]any, error) {
+	rows, err := organizationInvitations(ctx, cfg, api, org)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(rows, func(row map[string]any) bool { return fieldText(row, "invitation_id") == invitation })
+	if i < 0 {
+		return nil, &ExitError{1, "Error: The organization has no invitation " + invitation + ".\n  Hint: Run " + invitationListCommand(org) + " to see its invitations."}
+	}
+	if status := fieldText(rows[i], "status"); !strings.EqualFold(status, "PENDING") {
+		return nil, &ExitError{1, "Error: Invitation " + invitation + " is " + output.CellText(strings.ToLower(status)) + ", not pending, so there is nothing to revoke."}
+	}
+	return rows[i], nil
 }
 
 // renderInvitation reports what a write did to which invitation.
@@ -285,8 +311,16 @@ func newInvitationChange(d Dependencies, action string) *cobra.Command {
 		if action == "revoke" {
 			method, path = http.MethodDelete, invitationsRoute(id, invitation)
 			refusal.action, refusal.notFound = "revoke the invitation", "The invitation may not exist, or is no longer pending."
-			if err = confirmChange(cmd, d, yes, "revoking an invitation needs confirmation", "", "Revoke invitation "+invitation+"? The person can no longer accept it."); err != nil {
-				return err
+			// With --yes nothing is asked, so nothing is read first: the API
+			// refuses an unknown or answered invitation without a change.
+			if !yes {
+				row, err := pendingInvitation(cmd.Context(), cfg, api, id, invitation)
+				if err != nil {
+					return err
+				}
+				if err = confirmChange(cmd, d, yes, "revoking an invitation needs confirmation", "", "Revoke the invitation of "+output.CellText(invitee(row))+" as "+output.CellText(fieldText(row, "role"))+" ("+invitation+")? The person can no longer accept it."); err != nil {
+					return err
+				}
 			}
 		}
 		record, err := api.DataRecord(cmd.Context(), method, path, nil)

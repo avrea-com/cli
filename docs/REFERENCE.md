@@ -5244,8 +5244,10 @@ avr org invitation revoke [OPTIONS] INVITATION
 INVITATION is an invitation ID (oin-...), which `avr org invitation
 list` shows.
 
-Asks first unless --yes is passed. The person can no longer accept
-the invitation; a new one can be created at any time.
+Asks first, naming whom the invitation is for and its role, unless
+--yes is passed; an invitation that is not pending is refused before
+the question. The person can no longer accept the invitation; a new
+one can be created at any time.
 
 **Examples**
 

@@ -4494,7 +4494,7 @@
                 "full": "avr org invitation revoke",
                 "is_group": false,
                 "short_help": "Revoke a pending invitation.",
-                "help": "Revoke a pending invitation.\n\nINVITATION is an invitation ID (oin-...), which `avr org invitation\nlist` shows.\n\nAsks first unless --yes is passed. The person can no longer accept\nthe invitation; a new one can be created at any time.\n\n\b\nExamples:\n    avr org invitation revoke oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "help": "Revoke a pending invitation.\n\nINVITATION is an invitation ID (oin-...), which `avr org invitation\nlist` shows.\n\nAsks first, naming whom the invitation is for and its role, unless\n--yes is passed; an invitation that is not pending is refused before\nthe question. The person can no longer accept the invitation; a new\none can be created at any time.\n\n\b\nExamples:\n    avr org invitation revoke oin-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,

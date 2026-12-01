@@ -417,6 +417,9 @@ func TestOrgInvitationListFiltersByStatus(t *testing.T) {
 	}
 }
 
+// revoke names whom the invitation is for before asking, and with --yes
+// sends only the revocation, which the API refuses for an invitation that is
+// not pending.
 func TestOrgInvitationRevokeAsksAndResendDoesNot(t *testing.T) {
 	for input, sent := range map[string]bool{"": false, "y\n": true} {
 		h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
@@ -425,10 +428,33 @@ func TestOrgInvitationRevokeAsksAndResendDoesNot(t *testing.T) {
 		if n := len(writes(h)); (sent && (n != 1 || !strings.Contains(h.out.String(), "Revoked invitation "+invitationA+" for ada@example.test."))) || (!sent && n != 0) || (code == 0) != sent {
 			t.Fatal(input, code, h.operations(), h.out, h.stderr)
 		}
+		if !strings.Contains(h.out.String(), "Revoke the invitation of ada@example.test as user ("+invitationA+")? The person can no longer accept it. [y/N]") {
+			t.Fatal(input, h.out)
+		}
 	}
 	h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
+	if code := h.run(t, "org", "invitation", "revoke", invitationA, "--yes"); code != 0 || fmt.Sprint(h.operations()) != "[DELETE "+invitationsPath+"/"+invitationA+"]" {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, invitationAPI(t, nil))
 	if code := h.run(t, "org", "invitation", "resend", invitationA); code != 0 || fmt.Sprint(writes(h)) != "[POST "+invitationsPath+"/"+invitationA+"/resend]" || !strings.Contains(h.out.String(), "Reinvited ada@example.test as user.") {
 		t.Fatal(code, h.operations(), h.out, h.stderr)
+	}
+}
+
+// An invitation that is unknown or no longer pending is refused before the
+// question, so nobody is asked about a revocation that cannot happen.
+func TestOrgInvitationRevokeRefusesWhatIsNotPending(t *testing.T) {
+	unknown := "oin-" + "019a00000000700080000000000000ee"
+	for invitation, want := range map[string]string{
+		invitationB: "Error: Invitation " + invitationB + " is accepted, not pending, so there is nothing to revoke.",
+		unknown:     "Error: The organization has no invitation " + unknown + ".\n  Hint: Run `avr org invitation list --org " + inspectionOrg + "` to see its invitations.",
+	} {
+		h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
+		h.d.In = strings.NewReader("y\n")
+		if code := h.run(t, "org", "invitation", "revoke", invitation); code != 1 || len(writes(h)) != 0 || strings.Contains(h.out.String(), "[y/N]") || !strings.Contains(h.stderr.String(), want) {
+			t.Error(invitation, code, h.operations(), h.out, h.stderr)
+		}
 	}
 }
 

@@ -580,8 +580,10 @@ func orgDescription(path string) docgen.Description {
 			"An expired invitation can be sent again; one that came from an email\n"+
 			"domain cannot. Avrea may ask you to sign in again first.\n", []docgen.Parameter(nil)
 		if path == "avr org invitation revoke" {
-			short, body, extra = "Revoke a pending invitation.", "Asks first unless --yes is passed. The person can no longer accept\n"+
-				"the invitation; a new one can be created at any time.\n", []docgen.Parameter{groupYesOption("Revoke without asking.")}
+			short, body, extra = "Revoke a pending invitation.", "Asks first, naming whom the invitation is for and its role, unless\n"+
+				"--yes is passed; an invitation that is not pending is refused before\n"+
+				"the question. The person can no longer accept the invitation; a new\n"+
+				"one can be created at any time.\n", []docgen.Parameter{groupYesOption("Revoke without asking.")}
 		}
 		verb := strings.TrimPrefix(path, "avr org invitation ")
 		return docgen.Description{
