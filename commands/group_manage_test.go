@@ -1240,11 +1240,11 @@ func TestMemberNamesContainingAnAtSign(t *testing.T) {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
 	for value, want := range map[string]memberKind{"Ada @ Avrea": memberName, "ada@example.com": memberEmail, "@ada": memberName, "#ada@example.com": memberEmail} {
-		if kind, err := classifyMember(value, "MEMBER", true); err != nil || kind != want {
+		if kind, err := classifyMember(value, "MEMBER", true, true); err != nil || kind != want {
 			t.Errorf("read %q: %v %v", value, kind, err)
 		}
 	}
-	if kind, err := classifyMember("Ada @ Avrea", "MEMBER", false); err != nil || kind != memberEmail {
+	if kind, err := classifyMember("Ada @ Avrea", "MEMBER", false, true); err != nil || kind != memberEmail {
 		t.Error("write", kind, err)
 	}
 }

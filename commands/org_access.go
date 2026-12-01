@@ -21,7 +21,7 @@ func newOrgMembersAccess(d Dependencies) *cobra.Command {
 	orgFlag(c, &org)
 	o.flags(c)
 	c.RunE = run(func(cmd *cobra.Command, args []string) error {
-		if _, err := classifyMember(args[0], "MEMBER", true); err != nil {
+		if _, err := classifyMember(args[0], "MEMBER", true, true); err != nil {
 			return err
 		}
 		if done, err := o.prepare(cmd, d, effectiveAccessFields); done || err != nil {

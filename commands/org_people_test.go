@@ -135,6 +135,27 @@ func TestOrgMembersChangesRefuseBeforeAnyRequest(t *testing.T) {
 	}
 }
 
+// A refused MEMBER offers @me only to a command that takes it: a change to a
+// member never acts on the caller, while a group member change and an access
+// explanation do.
+func TestMemberRefusalsOfferOnlyTheFormsTheCommandTakes(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"org", "members", "edit", "Ada", "--role", "admin"}, "'Ada' is not a user ID or an email address."},
+		{[]string{"org", "members", "remove", " ", "--yes"}, "expected a user ID (usr-...) or an email address."},
+		{[]string{"group", "member", "add", "Acme/Platform", "Ada"}, "'Ada' is not a user ID, @me or an email address."},
+		{[]string{"group", "member", "remove", "Acme/Platform", " ", "--yes"}, "expected a user ID (usr-...), @me or an email address."},
+		{[]string{"org", "members", "access", " "}, "expected a user ID (usr-...), @me or an email address."},
+	} {
+		h := newManageHarness(t, managePersonal, peopleAPI(t, nil))
+		if code := h.run(t, tt.args...); code != 2 || len(h.requests) != 0 || !strings.Contains(h.stderr.String(), tt.want) {
+			t.Error(tt.args, code, h.operations(), h.stderr)
+		}
+	}
+}
+
 // Someone who is not an active member the caller can see has no eligible
 // match, and a state is named only when the API reports one.
 func TestOrgMembersChangesNeedAnActiveMember(t *testing.T) {

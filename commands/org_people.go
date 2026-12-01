@@ -48,7 +48,7 @@ func orgMembersCommand(org string) string {
 // or a verified email and never a display name, which members set themselves.
 // It never takes the caller: another administrator changes or removes them.
 func memberToChange(value, selfRefusal string) error {
-	kind, err := classifyMember(value, "MEMBER", false)
+	kind, err := classifyMember(value, "MEMBER", false, false)
 	if err != nil {
 		return err
 	}
