@@ -469,7 +469,7 @@ avr run watch run-019e5a2e474e71c297e452279d4bcdea --ndjson | jq -c .
 - `--org, -o <TEXT>` — Organization ID or slug.
 - `--repo, -R <TEXT>` — Scope the auto-select to a repo (org/name or rep-xxx, repeatable). Auto-detected from git remote if omitted. _(repeatable)_
 - `--exit-status` — Exit non-zero if run failed.
-- `--interval <INTEGER>` — Refresh interval in seconds. _(default: `3`)_
+- `--interval <INTEGER>` — Refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
 - `--ndjson` — Force NDJSON event stream (default when stdout isn't a TTY).
 
 ### `avr pr`
@@ -1593,7 +1593,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - `--json` — Read a JSON object of inputs from stdin.
 - `-w, --watch / -W, --no-watch` — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - `--exit-status` — With --watch, exit non-zero if the run failed.
-- `--interval <INTEGER>` — With --watch, refresh interval in seconds. _(default: `3`)_
+- `--interval <INTEGER>` — With --watch, refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
 - `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.

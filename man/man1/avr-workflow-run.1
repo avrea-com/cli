@@ -89,7 +89,7 @@ Poll for the new run and watch it until completion. Pass --no-watch / -W to retu
 With --watch, exit non-zero if the run failed.
 .TP
 \fB\-\-interval\fR \fIINTEGER\fR
-With --watch, refresh interval in seconds. (default: 3)
+With --watch, refresh interval in seconds once every job has started; until then, every second. (default: 3)
 .TP
 \fB\-\-idempotency\-key\fR \fIUUID\fR
 For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.

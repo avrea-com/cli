@@ -50,7 +50,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 	f.VarP(inverseBool{&watch}, "no-watch", "W", "Return immediately after dispatch.")
 	f.Lookup("no-watch").NoOptDefVal = "true"
 	f.BoolVar(&exitStatus, "exit-status", false, "With --watch, exit unsuccessfully if the run fails.")
-	f.IntVar(&interval, "interval", 3, "Watch refresh interval in seconds.")
+	f.IntVar(&interval, "interval", 3, "Watch refresh interval in seconds once every job has started; until then, every second.")
 	invocationKeyFlag(c, &invocationKey, "For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.")
 	f.BoolVar(&ndjson, "ndjson", false, "Write JSON events to stdout: the snapshot, the dispatch, then the watched run.")
 	local.flags(c)

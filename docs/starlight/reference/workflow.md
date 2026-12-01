@@ -166,7 +166,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - <code class="cli-flag">&#x2D;&#x2D;json</code> — Read a JSON object of inputs from stdin.
 - <code class="cli-flag">-w, &#x2D;&#x2D;watch / -W, &#x2D;&#x2D;no-watch</code> — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - <code class="cli-flag">&#x2D;&#x2D;exit-status</code> — With --watch, exit non-zero if the run failed.
-- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — With --watch, refresh interval in seconds. _(default: `3`)_
+- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — With --watch, refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
 - <code class="cli-flag">&#x2D;&#x2D;idempotency-key</code> <code class="cli-value">&lt;UUID&gt;</code> — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - <code class="cli-flag">&#x2D;&#x2D;ndjson</code> — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - <code class="cli-flag">&#x2D;&#x2D;local-head</code> — Run an Avrea CI workflow at the local HEAD commit, pushed or not.

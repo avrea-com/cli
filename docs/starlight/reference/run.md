@@ -274,5 +274,5 @@ avr run watch run-019e5a2e474e71c297e452279d4bcdea --ndjson | jq -c .
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug.
 - <code class="cli-flag">&#x2D;&#x2D;repo, -R</code> <code class="cli-value">&lt;TEXT&gt;</code> — Scope the auto-select to a repo (org/name or rep-xxx, repeatable). Auto-detected from git remote if omitted. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;exit-status</code> — Exit non-zero if run failed.
-- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — Refresh interval in seconds. _(default: `3`)_
+- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — Refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
 - <code class="cli-flag">&#x2D;&#x2D;ndjson</code> — Force NDJSON event stream (default when stdout isn't a TTY).

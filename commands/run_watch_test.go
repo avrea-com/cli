@@ -108,6 +108,53 @@ func TestWatchMultipleJobsTransitionsAndFinalPayload(t *testing.T) {
 	}
 }
 
+// Until every job has started, the watch checks every second, so a started
+// job shows soon after it starts; then it keeps to --interval.
+func TestWatchChecksEverySecondWhileAJobIsQueued(t *testing.T) {
+	for _, test := range []struct {
+		args  []string
+		waits []time.Duration
+	}{
+		{nil, []time.Duration{time.Second, time.Second, time.Second, 3 * time.Second}},
+		{[]string{"--interval", "5"}, []time.Duration{time.Second, time.Second, time.Second, 5 * time.Second}},
+		{[]string{"--interval", "1"}, []time.Duration{time.Second, time.Second, time.Second, time.Second}},
+	} {
+		t.Run(fmt.Sprint(test.args), func(t *testing.T) {
+			d, _, stderr := testDeps(t)
+			polls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				polls++
+				status, jobs := "in_progress", []map[string]any{}
+				switch polls {
+				case 1:
+					// No jobs yet.
+				case 2:
+					jobs = []map[string]any{{"job_id": inspectionJob, "state": "queued"}}
+				case 3:
+					jobs = []map[string]any{{"job_id": inspectionJob, "state": "in_progress"}, {"job_id": "job-019a0000000070008000000000000006", "state": "queued"}}
+				case 4:
+					jobs = []map[string]any{{"job_id": inspectionJob, "state": "completed"}, {"job_id": "job-019a0000000070008000000000000006", "state": "in_progress"}}
+				default:
+					status = "completed"
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"run_id": inspectionRun, "status": status, "conclusion": "success", "jobs": jobs}})
+			}))
+			defer server.Close()
+			d.LoadConfig = func() (config.Config, error) {
+				return config.Config{Host: server.URL, Token: "avr_fixture", Org: inspectionOrg}, nil
+			}
+			var waits []time.Duration
+			d.Wait = func(ctx context.Context, delay time.Duration) error { waits = append(waits, delay); return ctx.Err() }
+			if code := Execute(t.Context(), append([]string{"run", "watch", inspectionRun}, test.args...), d); code != 0 {
+				t.Fatal(code, stderr)
+			}
+			if fmt.Sprint(waits) != fmt.Sprint(test.waits) {
+				t.Fatalf("waits %v, want %v", waits, test.waits)
+			}
+		})
+	}
+}
+
 func TestWatchCancellationRestoresTerminal(t *testing.T) {
 	for _, terminal := range []bool{false, true} {
 		t.Run(fmt.Sprint(terminal), func(t *testing.T) {

@@ -10396,7 +10396,7 @@
                 "nargs": 1,
                 "is_flag": false,
                 "envvar": null,
-                "help": "Refresh interval in seconds.",
+                "help": "Refresh interval in seconds once every job has started; until then, every second.",
                 "hidden": false,
                 "show_default": true,
                 "default": 3
@@ -15501,7 +15501,7 @@
                 "nargs": 1,
                 "is_flag": false,
                 "envvar": null,
-                "help": "With --watch, refresh interval in seconds.",
+                "help": "With --watch, refresh interval in seconds once every job has started; until then, every second.",
                 "hidden": false,
                 "show_default": true,
                 "default": 3
