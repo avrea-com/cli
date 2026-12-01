@@ -311,6 +311,27 @@ func TestOrgInvitationCreateSendsTheInvitee(t *testing.T) {
 	}
 }
 
+// A status is read without regard to case everywhere, so an answer in
+// another case does not turn a written invitation or a recorded decline into
+// an unknown outcome.
+func TestOrgInvitationWritesReadTheStatusInAnyCase(t *testing.T) {
+	created := newManageHarness(t, managePersonal, invitationAPI(t, func(r manageRequest) (manageReply, bool) {
+		row := invitationRow(invitationA, "ada@example.test", "user", "pending")
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": row})}, r.method == "POST" && r.path == invitationsPath
+	}))
+	if code := created.run(t, "org", "invitation", "create", "--email", "ada@example.test"); code != 0 || !strings.Contains(created.out.String(), "Invited ada@example.test as user.") {
+		t.Fatal(code, created.out, created.stderr)
+	}
+	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}
+	reply := manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "declined"}})
+	declined := newInviteeHarness(t, receivedAPI(t, rows, func(r manageRequest) (manageReply, bool) {
+		return manageReply{200, nil, reply}, r.method == "POST"
+	}))
+	if code := declined.run(t, "org", "invitation", "decline", "acme", "--yes"); code != 0 || strings.Contains(declined.stderr.String(), "unknown") {
+		t.Fatal(code, declined.out, declined.stderr)
+	}
+}
+
 // Every role above user is asked about before the invitation is sent, as a
 // change of a member's role is; a user invitation is sent without asking.
 func TestOrgInvitationCreateAsksBeforeInvitingAboveUser(t *testing.T) {

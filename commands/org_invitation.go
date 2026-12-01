@@ -259,7 +259,7 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 		switch {
 		case !invitationIDPattern().MatchString(fieldText(record, "invitation_id")):
 			return unknownAnswer("The API answered without an invitation", check)
-		case record["organization_id"] != id || record["status"] != "PENDING" || record["role"] != role,
+		case record["organization_id"] != id || !strings.EqualFold(fieldText(record, "status"), "PENDING") || record["role"] != role,
 			email != "" && !strings.EqualFold(fieldText(record, "invited_email"), email),
 			login != "" && fieldText(record, "invited_github_username") == "",
 			login != "" && githubID == "" && !strings.EqualFold(fieldText(record, "invited_github_username"), login):
@@ -601,7 +601,7 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 			return unknownAnswer("The API answered for another invitation than the one requested", refusal.unknown)
 		}
 		if action == "decline" {
-			if record["invitation_id"] == nil || record["status"] != "DECLINED" {
+			if record["invitation_id"] == nil || !strings.EqualFold(fieldText(record, "status"), "DECLINED") {
 				return unknownAnswer("The API did not confirm the declined invitation", refusal.unknown)
 			}
 		} else {
