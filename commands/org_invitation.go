@@ -467,12 +467,13 @@ func receivedInvitation(rows []map[string]any, value string) (map[string]any, er
 	if value == "" {
 		return nil, &ExitError{2, "Error: Invalid value for 'INVITATION': expected an invitation ID or the organization's slug."}
 	}
-	// A value shaped like an invitation ID names only an invitation, even
-	// when an organization has taken it as its slug.
-	byID := invitationIDPattern().MatchString(value)
+	// A value shaped like an invitation or organization ID names only what
+	// that ID names, even when an organization has taken it as its slug.
+	byInvitation, byOrganization := invitationIDPattern().MatchString(value), organizationIDPattern().MatchString(value)
 	var matches []map[string]any
 	for _, row := range rows {
-		if fieldText(row, "invitation_id") == value || (!byID && (fieldText(row, "organization_id") == value || strings.EqualFold(fieldText(row, "organization_slug"), value))) {
+		if fieldText(row, "invitation_id") == value || (!byInvitation && fieldText(row, "organization_id") == value) ||
+			(!byInvitation && !byOrganization && strings.EqualFold(fieldText(row, "organization_slug"), value)) {
 			matches = append(matches, row)
 		}
 	}

@@ -660,6 +660,20 @@ func TestOrgInvitationAnswerReadsAnIDAsAnID(t *testing.T) {
 	}
 }
 
+// A value shaped like an organization ID names only that organization's
+// invitation, never one from an organization that took the ID as its slug.
+func TestOrgInvitationAnswerReadsAnOrganizationIDAsAnID(t *testing.T) {
+	lookalike := received(invitationB, inspectionOrg, otherOrg, "Lookalike")
+	h := newInviteeHarness(t, receivedAPI(t, []map[string]any{lookalike}, nil))
+	if code := h.run(t, "org", "invitation", "accept", otherOrg); code != 1 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "No pending invitation for you matches the value given") {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	h = newInviteeHarness(t, receivedAPI(t, []map[string]any{received(invitationA, otherOrg, "acme", "Acme"), lookalike}, nil))
+	if code := h.run(t, "org", "invitation", "accept", otherOrg); code != 0 || fmt.Sprint(writes(h)) != "[POST "+receivedPath+"/"+invitationA+"/accept]" || !strings.Contains(h.out.String(), "Joined Acme (acme)") {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
 // A user ID is found in the member list; a verified email needs no list.
 func TestOrgMembersChangeReadsTheListOnlyForAUserID(t *testing.T) {
 	for value, lists := range map[string]int{memberAda: 1, "ada@example.test": 0} {
