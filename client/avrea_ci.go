@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -36,10 +37,39 @@ func (c *Client) DispatchAvreaCIWorkflow(ctx context.Context, org, repo, workflo
 	return decodeRecord(fields)
 }
 
+// Repository addresses a repository on the routes that take either form: by
+// ID within organization Org, or by Name (owner/repository) on Platform. A
+// name selects at most one repository on its platform, so Org does not scope
+// it.
+type Repository struct {
+	Org, ID, Name, Platform string
+}
+
+// path is the route suffix names under the repository, with the platform of
+// a name.
+func (r Repository) path(suffix string) string {
+	if r.Name == "" {
+		return "/orgs/" + url.PathEscape(r.Org) + "/repos/" + url.PathEscape(r.ID) + suffix
+	}
+	parts := strings.Split(r.Name, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	query := url.Values{}
+	if r.Platform != "" {
+		query.Set("platform", r.Platform)
+	}
+	path := "/repos/" + strings.Join(parts, "/") + suffix
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	return path
+}
+
 // DirtyPushTargets asks where to push a snapshot commit before running a
 // workflow at it. The response is not wrapped in a data envelope.
-func (c *Client) DirtyPushTargets(ctx context.Context, org, repo, commit string) (map[string]any, error) {
-	fields, err := c.Do(ctx, http.MethodPost, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/mirror/dirty-push-targets", map[string]any{"commit_sha": commit})
+func (c *Client) DirtyPushTargets(ctx context.Context, repo Repository, commit string) (map[string]any, error) {
+	fields, err := c.Do(ctx, http.MethodPost, repo.path("/mirror/dirty-push-targets"), map[string]any{"commit_sha": commit})
 	if err != nil {
 		return nil, err
 	}
@@ -49,12 +79,12 @@ func (c *Client) DirtyPushTargets(ctx context.Context, org, repo, commit string)
 // DispatchDirtyWorkflow runs an Avrea CI workflow at a pushed snapshot. Like
 // DispatchAvreaCIWorkflow, it outlasts the time the API may hold the request,
 // and a request that repeats the invocation key returns the first receipt.
-func (c *Client) DispatchDirtyWorkflow(ctx context.Context, org, repo string, request map[string]any) (map[string]any, error) {
+func (c *Client) DispatchDirtyWorkflow(ctx context.Context, repo Repository, request map[string]any) (map[string]any, error) {
 	content, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}
-	body, err := c.submitAvreaCIRequest(ctx, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/dirty-workflow-dispatches", content)
+	body, err := c.submitAvreaCIRequest(ctx, repo.path("/dirty-workflow-dispatches"), content)
 	if err != nil {
 		return nil, err
 	}
@@ -63,13 +93,18 @@ func (c *Client) DispatchDirtyWorkflow(ctx context.Context, org, repo string, re
 }
 
 // WorkflowAdmission reads the receipt of an Avrea CI dispatch.
-func (c *Client) WorkflowAdmission(ctx context.Context, org, repo, admission string) (map[string]any, error) {
-	body, err := c.Get(ctx, "/orgs/"+url.PathEscape(org)+"/repos/"+url.PathEscape(repo)+"/workflow-admissions/"+url.PathEscape(admission), nil)
+func (c *Client) WorkflowAdmission(ctx context.Context, repo Repository, admission string) (map[string]any, error) {
+	body, err := c.Get(ctx, repo.AdmissionPath(admission), nil)
 	if err != nil {
 		return nil, err
 	}
 	fields, _ := body["data"].(map[string]any)
 	return decodeRecord(fields)
+}
+
+// AdmissionPath is the API path of a dispatch receipt, for avr api.
+func (r Repository) AdmissionPath(admission string) string {
+	return r.path("/workflow-admissions/" + url.PathEscape(admission))
 }
 
 func (c *Client) submitAvreaCIRequest(ctx context.Context, path string, content []byte) (map[string]any, error) {

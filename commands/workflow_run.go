@@ -243,7 +243,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 		}
 		if avreaCI {
 			next := avreaCIFollowUp{follow: "Follow the run with:\n  " + follow, resume: "Resume with:\n  " + resume, rejected: 1}
-			return followAvreaCIDispatch(cmd, human, cfg, api, orgID, repoID, response, watch, exitStatus, interval, next, stream)
+			return followAvreaCIDispatch(cmd, human, cfg, api, orgID, client.Repository{Org: orgID, ID: repoID}, response, watch, exitStatus, interval, next, stream)
 		}
 		if !watch {
 			_, err = fmt.Fprintln(d.Err, d.errorPaint("  → avr run list --repo "+output.CellText(hintRepo)+"    # avrea sync lands shortly", "2"))
@@ -288,9 +288,9 @@ type avreaCIFollowUp struct {
 }
 
 // followAvreaCIDispatch follows the receipt of an accepted Avrea CI dispatch
-// to its run, then watches the run unless watch is false. d writes what a
-// person reads; stream, when not nil, receives the run's JSON events.
-func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, repoID string, response map[string]any, watch, exitStatus bool, interval int, next avreaCIFollowUp, stream io.Writer) error {
+// in repo to its run, then watches the run unless watch is false. d writes
+// what a person reads; stream, when not nil, receives the run's JSON events.
+func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID string, repo client.Repository, response map[string]any, watch, exitStatus bool, interval int, next avreaCIFollowUp, stream io.Writer) error {
 	run := fieldText(response, "run_id")
 	if !watch {
 		if run != "" {
@@ -306,7 +306,7 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 	if run == "" {
 		var read bool
 		var err error
-		if run, read, err = awaitAvreaCIRun(cmd.Context(), d, cfg, api, orgID, repoID, fieldText(response, "admission_id"), next.rejected); err != nil {
+		if run, read, err = awaitAvreaCIRun(cmd.Context(), d, cfg, api, repo, fieldText(response, "admission_id"), next.rejected); err != nil {
 			return err
 		}
 		if !read {

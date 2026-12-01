@@ -398,7 +398,7 @@ func TestWorkflowRunReadsTheReceiptOftenAtFirst(t *testing.T) {
 				waits = append(waits, delay)
 				return wait(ctx, delay)
 			}
-			if _, _, err := awaitAvreaCIRun(t.Context(), d, config.Config{}, api, inspectionOrg, "rep-fixture", avreaAdmissionFixture, 1); err != nil {
+			if _, _, err := awaitAvreaCIRun(t.Context(), d, config.Config{}, api, client.Repository{Org: inspectionOrg, ID: "rep-fixture"}, avreaAdmissionFixture, 1); err != nil {
 				t.Fatal(err)
 			}
 			if len(waits) != test.reads-1 && len(waits) != test.reads {

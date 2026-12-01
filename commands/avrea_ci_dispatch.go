@@ -114,11 +114,11 @@ const (
 // returns no run ID when the receipt names none after 90 seconds, and reports
 // whether the receipt could be read at all. A rejected dispatch exits with
 // the rejected code.
-func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, admission string, rejected int) (string, bool, error) {
+func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, repo client.Repository, admission string, rejected int) (string, bool, error) {
 	read := false
 	start := d.Now()
 	for deadline := start.Add(90 * time.Second); d.Now().Before(deadline); {
-		receipt, err := api.WorkflowAdmission(ctx, org, repo, admission)
+		receipt, err := api.WorkflowAdmission(ctx, repo, admission)
 		if err == nil {
 			read = true
 			if runs, _ := receipt["run_ids"].([]any); len(runs) > 0 {

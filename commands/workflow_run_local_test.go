@@ -50,7 +50,17 @@ type localRunServer struct {
 	repeatRefusal bool
 	// dispatchRetryAfter is the Retry-After header of every dispatch refusal.
 	dispatchRetryAfter string
+	// idRoutesOnly answers the routes that take a repository name with 404, as
+	// an API without them does.
+	idRoutesOnly bool
+	// resolves counts repository name lookups, and named the requests to the
+	// routes that take a repository name.
+	resolves int
+	named    []string
 }
+
+// localRunName is the name of localRepositoryFixture.
+const localRunName = "acme/web"
 
 // refusalDetails words each refusal as the API does, by status or by code.
 var refusalDetails = map[string]string{
@@ -82,9 +92,33 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		// A route that takes the repository's name answers as the one that
+		// takes its ID, for a name on GitHub, the platform a name defaults to.
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			s.named = append(s.named, r.Method+" "+r.URL.String())
+			rest, known := strings.CutPrefix(r.URL.Path, "/repos/"+localRunName+"/")
+			query := r.URL.Query()
+			switch {
+			case s.idRoutesOnly || !known:
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Not Found"}`)
+				return
+			case query.Has("platform") && query.Get("platform") != "github":
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Repository `+localRunName+` not found"}`)
+				return
+			}
+			r.URL.Path = "/orgs/" + inspectionOrg + "/repos/" + localRepositoryFixture + "/" + rest
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/repos/resolve"):
-			id := map[string]string{"acme/web": localRepositoryFixture, "acme/other": "rep-other"}[r.URL.Query().Get("name")]
+			s.resolves++
+			id, ok := map[string]string{localRunName: localRepositoryFixture, "acme/other": "rep-other"}[r.URL.Query().Get("name")]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Repository not found"}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"data":{"repository_id":"`+id+`"}}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/mirror/dirty-push-targets"):
 			var request map[string]any
@@ -124,6 +158,8 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 			w.WriteHeader(http.StatusAccepted)
 			response, _ := json.Marshal(map[string]any{"data": map[string]any{"workflow": request["workflow"], "ref": request["ref"], "commit_sha": request["commit_sha"], "admission_id": avreaAdmissionFixture, "run_id": nil}})
 			_, _ = w.Write(response)
+		case strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/workflows"):
+			_, _ = io.WriteString(w, `{"data":[{"workflow_id":"`+avreaWorkflowFixture+`","ci_provider":"avrea_ci","name":"Build","path":".avrea/workflows/build.yml"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
 			if s.watched != nil {
 				s.watched()
@@ -664,5 +700,96 @@ func TestARefusedPushCredentialIsNamedAsSuch(t *testing.T) {
 	}
 	if got := pushRefusal(ToolResult{Code: 1, Stderr: "error: failed to push some refs\n"}, pushTokenA); got != "    error: failed to push some refs" {
 		t.Fatal(got)
+	}
+}
+
+// A run at local state addresses a GitHub repository by name, so it needs no
+// lookup of the repository's ID.
+func TestLocalRunAddressesTheRepositoryByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--watch"}, d); code != 0 || len(*pushes) != 2 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	// The name alone selects the repository: no organization is sent.
+	query := "?platform=github"
+	want := []string{
+		"POST /repos/acme/web/mirror/dirty-push-targets" + query,
+		"POST /repos/acme/web/dirty-workflow-dispatches" + query,
+		"GET /repos/acme/web/workflow-admissions/" + avreaAdmissionFixture + query,
+	}
+	if server.resolves != 0 || !slices.Equal(server.named, want) {
+		t.Fatalf("resolves %d named %q", server.resolves, server.named)
+	}
+}
+
+// --repo naming the checkout's repository needs no lookup either, and the
+// printed command reads the receipt by name too.
+func TestLocalRunAddressesANamedRepositoryByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, _ := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch", "--repo", "ACME/web"}, d); code != 0 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	if server.resolves != 0 || len(server.named) != 2 || !strings.Contains(stderr.String(), "avr api '/repos/acme/web/workflow-admissions/") {
+		t.Fatalf("resolves %d named %q stderr %q", server.resolves, server.named, stderr)
+	}
+}
+
+// An API without the named routes answers the first with 404; the run then
+// looks the repository up and uses the routes that take its ID.
+func TestLocalRunFallsBackToTheRepositoryIDWithoutNamedRoutes(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.idRoutesOnly = true
+	d, _, stderr, pushes := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--watch"}, d); code != 0 || len(*pushes) != 2 || len(server.dispatches) != 1 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	if server.resolves != 1 || len(server.named) != 1 || !strings.HasPrefix(server.named[0], "POST /repos/acme/web/mirror/dirty-push-targets?") {
+		t.Fatalf("resolves %d named %q", server.resolves, server.named)
+	}
+}
+
+// A remote the named routes do not cover, on GitLab or behind an SSH host
+// alias, is looked up once and addressed by its ID.
+func TestLocalRunLooksUpARepositoryWhoseRemoteIsNotOnGitHub(t *testing.T) {
+	for _, remote := range []string{"https://gitlab.com/acme/web.git", "git@github.com-work:acme/web.git"} {
+		t.Run(remote, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, _, stderr, pushes := localRunDeps(t, server)
+			d.GitRemote = func(context.Context) (string, error) { return remote, nil }
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+			if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(*pushes) != 2 || len(server.dispatches) != 1 {
+				t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
+			}
+		})
+	}
+}
+
+// A repository the API does not have is reported by the lookup.
+func TestLocalRunReportsAnUnknownRepository(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "https://github.com/acme/missing.git", nil }
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code == 0 || server.resolves != 1 || len(*pushes) != 0 || !strings.Contains(stderr.String(), "acme/missing") {
+		t.Fatalf("code %d resolves %d stderr %q", code, server.resolves, stderr)
+	}
+}
+
+// Workflows are listed by repository ID, so a workflow named by its display
+// name needs the lookup, and the run then uses the routes that take the ID.
+func TestLocalRunLooksUpTheRepositoryToFindAWorkflowByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, _ := localRunDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", "Build", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(server.dispatches) != 1 || server.dispatches[0]["workflow"] != avreaWorkflowFixture {
+		t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
 	}
 }
