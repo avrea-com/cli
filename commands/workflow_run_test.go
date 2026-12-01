@@ -420,6 +420,43 @@ func TestWorkflowRunReadsTheReceiptOftenAtFirst(t *testing.T) {
 	}
 }
 
+// The organization's slug, which only the run's console link needs, is
+// looked up while the receipt is read, not after it names the run. This
+// receipt names the run only once the slug has been asked for, and rejects
+// the dispatch if that does not happen while it waits.
+func TestWorkflowRunLooksUpTheConsoleLinkWhileWaitingForTheRun(t *testing.T) {
+	asked := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/rep-fixture/dispatch-workflow"):
+			_, _ = io.WriteString(w, avreaDispatchAccepted)
+		case strings.HasSuffix(r.URL.Path, "/workflows"):
+			_, _ = io.WriteString(w, `{"data":[{"workflow_id":"`+avreaWorkflowFixture+`","ci_provider":"avrea_ci","name":"Build","path":".avrea/workflows/build.yml"}]}`)
+		case r.URL.Path == "/users/me/organizations":
+			close(asked)
+			_, _ = io.WriteString(w, `{"data":[{"organization_id":"`+inspectionOrg+`","slug":"acme"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
+			select {
+			case <-asked:
+				_, _ = io.WriteString(w, avreaAdmission("admitted", "", avreaRunFixture))
+			case <-time.After(10 * time.Second):
+				_, _ = io.WriteString(w, avreaAdmission("rejected", "the slug was not looked up while waiting"))
+			}
+		case strings.HasSuffix(r.URL.Path, "/workflow-runs/"+avreaRunFixture):
+			_, _ = io.WriteString(w, `{"data":{"run_id":"`+avreaRunFixture+`","status":"completed","conclusion":"success","jobs":[]}}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	d, stdout, stderr := avreaDispatchDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", avreaWorkflowFixture, "--repo", "rep-fixture", "--ref", "main"}, d)
+	if code != 0 || !strings.Contains(stdout.String(), "/org/acme/runs/"+avreaRunFixture) {
+		t.Fatalf("code %d out %q stderr %q", code, stdout, stderr)
+	}
+}
+
 func TestWorkflowRunReusesTheInvocationKeyAndItsRun(t *testing.T) {
 	const key = "019a0000-0000-7000-8000-000000000008"
 	server, dispatched := avreaDispatchServer(t, `{"data":{"workflow":"`+avreaWorkflowFixture+`","ref":"main","run_id":"`+avreaRunFixture+`","admission_id":"`+avreaAdmissionFixture+`"}}`)

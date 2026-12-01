@@ -273,7 +273,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 		if runID == "" {
 			_, _ = fmt.Fprintln(d.Err, d.errorPaint("  GitHub returned no run ID; following the newest workflow_dispatch run of this workflow on "+output.CellText(ref)+", which a concurrent dispatch could also have started.", "2"))
 		}
-		return watchDispatchedWorkflow(cmd, human, cfg, api, orgID, fieldText(row, "run_id"), interval, exitStatus, stream)
+		return watchDispatchedWorkflow(cmd, human, cfg, api, orgID, fieldText(row, "run_id"), orgSlug(cmd.Context(), cfg, api, orgID), interval, exitStatus, stream)
 	})
 	return c
 }
@@ -300,6 +300,9 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 		return err
 	}
 	_, _ = fmt.Fprintln(d.Err, d.errorPaint("Waiting for run to appear in Avrea...", "2"))
+	// Look up the slug for the run's console link while the receipt is read.
+	slug := make(chan string, 1)
+	go func() { slug <- orgSlug(cmd.Context(), cfg, api, orgID) }()
 	if run == "" {
 		var read bool
 		var err error
@@ -319,7 +322,7 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 		_, err := fmt.Fprintln(d.Err, d.errorPaint("  "+message, "2"))
 		return err
 	}
-	return watchDispatchedWorkflow(cmd, d, cfg, api, orgID, run, interval, exitStatus, stream)
+	return watchDispatchedWorkflow(cmd, d, cfg, api, orgID, run, <-slug, interval, exitStatus, stream)
 }
 
 // emitDispatched writes the dispatch response as a JSON event to stream.
@@ -347,11 +350,10 @@ func printDispatchedRun(d Dependencies, cfg config.Config, slug, runID string) e
 	return err
 }
 
-// watchDispatchedWorkflow watches a dispatched run. d writes what a person
-// reads; stream, when not nil, receives the run's JSON events instead of the
-// live display.
-func watchDispatchedWorkflow(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, runID string, interval int, exitStatus bool, stream io.Writer) error {
-	slug := orgSlug(cmd.Context(), cfg, api, orgID)
+// watchDispatchedWorkflow watches a dispatched run of the organization with
+// slug. d writes what a person reads; stream, when not nil, receives the
+// run's JSON events instead of the live display.
+func watchDispatchedWorkflow(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, runID, slug string, interval int, exitStatus bool, stream io.Writer) error {
 	if runID != "" {
 		if err := printDispatchedRun(d, cfg, slug, runID); err != nil {
 			return err
