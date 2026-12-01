@@ -102,13 +102,22 @@ func submitAvreaCIDispatch(ctx context.Context, d Dependencies, api *client.Clie
 	return nil, &ExitError{1, "Error: Could not confirm the dispatch. Recover the same dispatch:\n" + retry}
 }
 
+// Avrea usually admits a dispatch within seconds, so its receipt is read
+// often at first and then once a second.
+const (
+	admissionFastPoll   = 250 * time.Millisecond
+	admissionFastPeriod = 10 * time.Second
+	admissionSlowPoll   = time.Second
+)
+
 // awaitAvreaCIRun reads the dispatch receipt until it names the run. It
 // returns no run ID when the receipt names none after 90 seconds, and reports
 // whether the receipt could be read at all. A rejected dispatch exits with
 // the rejected code.
 func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, admission string, rejected int) (string, bool, error) {
 	read := false
-	for deadline := d.Now().Add(90 * time.Second); d.Now().Before(deadline); {
+	start := d.Now()
+	for deadline := start.Add(90 * time.Second); d.Now().Before(deadline); {
 		receipt, err := api.WorkflowAdmission(ctx, org, repo, admission)
 		if err == nil {
 			read = true
@@ -139,7 +148,11 @@ func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api
 				return "", read, err
 			}
 		}
-		if err := d.Wait(ctx, time.Second); err != nil {
+		poll := admissionSlowPoll
+		if d.Now().Sub(start) < admissionFastPeriod {
+			poll = admissionFastPoll
+		}
+		if err := d.Wait(ctx, poll); err != nil {
 			return "", read, err
 		}
 	}

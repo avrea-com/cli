@@ -375,6 +375,51 @@ func TestWorkflowRunFollowsTheRunItsAvreaCIDispatchStarted(t *testing.T) {
 	}
 }
 
+// The receipt is read every 250 ms for the first ten seconds, when Avrea
+// usually admits a dispatch, then every second until 90 seconds have passed.
+func TestWorkflowRunReadsTheReceiptOftenAtFirst(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		admissions []string
+		reads      int
+		waited     time.Duration
+	}{
+		{"admitted", []string{avreaAdmission("pending", ""), avreaAdmission("pending", ""), avreaAdmission("admitted", "", avreaRunFixture)}, 3, 500 * time.Millisecond},
+		{"never", []string{avreaAdmission("pending", "")}, 40 + 80, 90 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server, _ := avreaDispatchServer(t, avreaDispatchAccepted, test.admissions...)
+			d, _, _ := avreaDispatchDeps(t, server)
+			api := d.defaults().apiClient(config.Config{Host: server.URL, Token: "avr_fixture"})
+			start := d.Now()
+			var waits []time.Duration
+			wait := d.Wait
+			d.Wait = func(ctx context.Context, delay time.Duration) error {
+				waits = append(waits, delay)
+				return wait(ctx, delay)
+			}
+			if _, _, err := awaitAvreaCIRun(t.Context(), d, config.Config{}, api, inspectionOrg, "rep-fixture", avreaAdmissionFixture, 1); err != nil {
+				t.Fatal(err)
+			}
+			if len(waits) != test.reads-1 && len(waits) != test.reads {
+				t.Fatalf("reads %d, waits %v", test.reads, waits)
+			}
+			if waited := d.Now().Sub(start); waited != test.waited {
+				t.Fatalf("waited %s, want %s", waited, test.waited)
+			}
+			for i, delay := range waits {
+				want := 250 * time.Millisecond
+				if i >= 40 {
+					want = time.Second
+				}
+				if delay != want {
+					t.Fatalf("wait %d is %s, want %s", i, delay, want)
+				}
+			}
+		})
+	}
+}
+
 func TestWorkflowRunReusesTheInvocationKeyAndItsRun(t *testing.T) {
 	const key = "019a0000-0000-7000-8000-000000000008"
 	server, dispatched := avreaDispatchServer(t, `{"data":{"workflow":"`+avreaWorkflowFixture+`","ref":"main","run_id":"`+avreaRunFixture+`","admission_id":"`+avreaAdmissionFixture+`"}}`)
