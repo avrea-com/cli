@@ -527,8 +527,9 @@ avr org invitation create [OPTIONS]
 
 Pass --email or --github-username. The person gets --role, user
 unless given, when accepting makes them a member; someone who is a
-member already keeps their role. Inviting an administrator asks first
-unless --yes is passed. Avrea may ask you to sign in again first.
+member already keeps their role. Inviting with any role other than user
+asks first unless --yes is passed. Avrea may ask you to sign in again
+first.
 
 `avr org invitation collaborators` lists GitHub accounts to invite with
 their numeric IDs. With --github-user-id the ID names the account: a
@@ -555,7 +556,7 @@ avr org invitation create --email ada@example.com --role admin --yes
 - <code class="cli-flag">&#x2D;&#x2D;github-username</code> <code class="cli-value">&lt;TEXT&gt;</code> — Invite the GitHub account with this username.
 - <code class="cli-flag">&#x2D;&#x2D;github-user-id</code> <code class="cli-value">&lt;TEXT&gt;</code> — The GitHub account's numeric ID, which names the account if the username has changed.
 - <code class="cli-flag">&#x2D;&#x2D;role</code> <code class="cli-value">&lt;CHOICE&gt;</code> — The role the person gets on accepting. _(choices: `user`, `billing_admin`, `admin` · default: `user`)_
-- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Invite an administrator without asking.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Invite with a role other than user without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 

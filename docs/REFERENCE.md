@@ -5073,8 +5073,9 @@ avr org invitation create [OPTIONS]
 
 Pass --email or --github-username. The person gets --role, user
 unless given, when accepting makes them a member; someone who is a
-member already keeps their role. Inviting an administrator asks first
-unless --yes is passed. Avrea may ask you to sign in again first.
+member already keeps their role. Inviting with any role other than user
+asks first unless --yes is passed. Avrea may ask you to sign in again
+first.
 
 `avr org invitation collaborators` lists GitHub accounts to invite with
 their numeric IDs. With --github-user-id the ID names the account: a
@@ -5101,7 +5102,7 @@ avr org invitation create --email ada@example.com --role admin --yes
 - `--github-username <TEXT>` — Invite the GitHub account with this username.
 - `--github-user-id <TEXT>` — The GitHub account's numeric ID, which names the account if the username has changed.
 - `--role <CHOICE>` — The role the person gets on accepting. _(choices: `user`, `billing_admin`, `admin` · default: `user`)_
-- `-y, --yes` — Invite an administrator without asking.
+- `-y, --yes` — Invite with a role other than user without asking.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 

@@ -163,7 +163,7 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 	f.StringVar(&login, "github-username", "", "Invite the GitHub account with this username.")
 	f.StringVar(&githubID, "github-user-id", "", "The GitHub account's numeric ID, which names the account if the username has changed.")
 	f.StringVar(&role, "role", organizationRoles[0], "The role the person gets on accepting.")
-	f.BoolVarP(&yes, "yes", "y", false, "Invite an administrator without asking.")
+	f.BoolVarP(&yes, "yes", "y", false, "Invite with a role other than user without asking.")
 	o.flags(c)
 	c.RunE = run(func(cmd *cobra.Command, _ []string) error {
 		if done, err := o.prepare(cmd, d, invitationFields); done || err != nil {
@@ -204,8 +204,19 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 			// from the organization's repositories, whatever the username.
 			who += " (GitHub account " + githubID + ")"
 		}
-		if role == "admin" {
-			if err = confirmChange(cmd, d, yes, "inviting an administrator needs confirmation", "", "Invite "+output.CellText(who)+" as an administrator? A new member gets full control of the organization."); err != nil {
+		// Every role above user lets a new member do more than run jobs.
+		var asked, question string
+		switch role {
+		case "user":
+		case "billing_admin":
+			asked, question = "inviting a billing administrator", "as a billing administrator? A new member can manage the organization's billing, invoices and payment methods."
+		case "admin":
+			asked, question = "inviting an administrator", "as an administrator? A new member gets full control of the organization."
+		default:
+			return fmt.Errorf("no confirmation is defined for the role %s", role)
+		}
+		if question != "" {
+			if err = confirmChange(cmd, d, yes, asked+" needs confirmation", "", "Invite "+output.CellText(who)+" "+question); err != nil {
 				return err
 			}
 		}

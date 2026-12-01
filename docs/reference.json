@@ -3920,7 +3920,7 @@
                 "full": "avr org invitation create",
                 "is_group": false,
                 "short_help": "Invite a person by email or GitHub username.",
-                "help": "Invite a person by email or GitHub username.\n\nPass --email or --github-username. The person gets --role, user\nunless given, when accepting makes them a member; someone who is a\nmember already keeps their role. Inviting an administrator asks first\nunless --yes is passed. Avrea may ask you to sign in again first.\n\n`avr org invitation collaborators` lists GitHub accounts to invite with\ntheir numeric IDs. With --github-user-id the ID names the account: a\ncollaborator is invited under the username GitHub last reported for\nthat ID, and for anyone else the invitation is refused if the\nusername now belongs to another account.\n\n\b\nExamples:\n    avr org invitation create --email ada@example.com\n    avr org invitation create --github-username octocat --github-user-id 583231\n    avr org invitation create --email ada@example.com --role admin --yes\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
+                "help": "Invite a person by email or GitHub username.\n\nPass --email or --github-username. The person gets --role, user\nunless given, when accepting makes them a member; someone who is a\nmember already keeps their role. Inviting with any role other than user\nasks first unless --yes is passed. Avrea may ask you to sign in again\nfirst.\n\n`avr org invitation collaborators` lists GitHub accounts to invite with\ntheir numeric IDs. With --github-user-id the ID names the account: a\ncollaborator is invited under the username GitHub last reported for\nthat ID, and for anyone else the invitation is refused if the\nusername now belongs to another account.\n\n\b\nExamples:\n    avr org invitation create --email ada@example.com\n    avr org invitation create --github-username octocat --github-user-id 583231\n    avr org invitation create --email ada@example.com --role admin --yes\n\n\b\nJSON FIELDS\n    accepted_by_user_id, created_at, expires_at, invitation_id,\n    invited_email, invited_github_username, inviter_user_id, organization_id,\n    role, source, status\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -4036,7 +4036,7 @@
                     "nargs": 1,
                     "is_flag": true,
                     "envvar": null,
-                    "help": "Invite an administrator without asking.",
+                    "help": "Invite with a role other than user without asking.",
                     "hidden": false,
                     "show_default": false,
                     "default": null

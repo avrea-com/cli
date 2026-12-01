@@ -298,7 +298,7 @@ func TestOrgInvitationCreateSendsTheInvitee(t *testing.T) {
 		want string
 	}{
 		{[]string{"--email", " ada@example.test "}, map[string]any{"email": "ada@example.test", "role": "user"}, "Invited ada@example.test as user. Invitation " + invitationA + " expires "},
-		{[]string{"--github-username", "@octocat", "--role", "billing_admin"}, map[string]any{"github_username": "octocat", "role": "billing_admin"}, "Invited @octocat as billing_admin."},
+		{[]string{"--github-username", "@octocat", "--role", "billing_admin", "--yes"}, map[string]any{"github_username": "octocat", "role": "billing_admin"}, "Invited @octocat as billing_admin."},
 		{[]string{"--github-username", "octocat", "--github-user-id", "583231", "--role", "admin", "--yes"}, map[string]any{"github_username": "octocat", "github_user_id": "583231", "role": "admin"}, "Invited @octocat as admin."},
 	} {
 		h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
@@ -311,14 +311,25 @@ func TestOrgInvitationCreateSendsTheInvitee(t *testing.T) {
 	}
 }
 
-func TestOrgInvitationCreateAsksBeforeInvitingAnAdministrator(t *testing.T) {
-	for input, sent := range map[string]bool{"": false, "n\n": false, "y\n": true} {
-		h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
-		h.d.In = strings.NewReader(input)
-		code := h.run(t, "org", "invitation", "create", "--email", "ada@example.test", "--role", "admin")
-		if n := len(writes(h)); (sent && n != 1) || (!sent && n != 0) || (code == 0) != sent || !strings.Contains(h.out.String(), "Invite ada@example.test as an administrator?") {
-			t.Fatal(input, code, h.operations(), h.out, h.stderr)
+// Every role above user is asked about before the invitation is sent, as a
+// change of a member's role is; a user invitation is sent without asking.
+func TestOrgInvitationCreateAsksBeforeInvitingAboveUser(t *testing.T) {
+	for role, question := range map[string]string{
+		"admin":         "Invite ada@example.test as an administrator? A new member gets full control of the organization. [y/N]",
+		"billing_admin": "Invite ada@example.test as a billing administrator? A new member can manage the organization's billing, invoices and payment methods. [y/N]",
+	} {
+		for input, sent := range map[string]bool{"": false, "n\n": false, "y\n": true} {
+			h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
+			h.d.In = strings.NewReader(input)
+			code := h.run(t, "org", "invitation", "create", "--email", "ada@example.test", "--role", role)
+			if n := len(writes(h)); (sent && n != 1) || (!sent && n != 0) || (code == 0) != sent || !strings.Contains(h.out.String(), question) {
+				t.Error(role, input, code, h.operations(), h.out, h.stderr)
+			}
 		}
+	}
+	h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
+	if code := h.run(t, "org", "invitation", "create", "--email", "ada@example.test"); code != 0 || len(writes(h)) != 1 || strings.Contains(h.out.String(), "[y/N]") {
+		t.Error(code, h.operations(), h.out, h.stderr)
 	}
 }
 

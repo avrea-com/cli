@@ -7,7 +7,7 @@ avr-org-invitation-create \- Invite a person by email or GitHub username.
 .SH DESCRIPTION
 Invite a person by email or GitHub username.
 .PP
-Pass --email or --github-username. The person gets --role, user unless given, when accepting makes them a member; someone who is a member already keeps their role. Inviting an administrator asks first unless --yes is passed. Avrea may ask you to sign in again first.
+Pass --email or --github-username. The person gets --role, user unless given, when accepting makes them a member; someone who is a member already keeps their role. Inviting with any role other than user asks first unless --yes is passed. Avrea may ask you to sign in again first.
 .PP
 `avr org invitation collaborators` lists GitHub accounts to invite with their numeric IDs. With --github-user-id the ID names the account: a collaborator is invited under the username GitHub last reported for that ID, and for anyone else the invitation is refused if the username now belongs to another account.
 .PP
@@ -46,7 +46,7 @@ The GitHub account's numeric ID, which names the account if the username has cha
 The role the person gets on accepting. (choices: user, billing_admin, admin; default: user)
 .TP
 \fB\-y\fR, \fB\-\-yes\fR
-Invite an administrator without asking.
+Invite with a role other than user without asking.
 .TP
 \fB\-\-json\fR \fITEXT\fR
 Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.

@@ -549,8 +549,9 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				"Pass --email or --github-username. The person gets --role, user\n" +
 				"unless given, when accepting makes them a member; someone who is a\n" +
-				"member already keeps their role. Inviting an administrator asks first\n" +
-				"unless --yes is passed. Avrea may ask you to sign in again first.\n" +
+				"member already keeps their role. Inviting with any role other than user\n" +
+				"asks first unless --yes is passed. Avrea may ask you to sign in again\n" +
+				"first.\n" +
 				"\n" +
 				"`avr org invitation collaborators` lists GitHub accounts to invite with\n" +
 				"their numeric IDs. With --github-user-id the ID names the account: a\n" +
@@ -571,7 +572,7 @@ func orgDescription(path string) docgen.Description {
 				groupTextOption("github-username", "USERNAME", "Invite the GitHub account with this username."),
 				groupTextOption("github-user-id", "ID", "The GitHub account's numeric ID, which names the account if the username has changed."),
 				orgRoleOption("The role the person gets on accepting.", "user"),
-				groupYesOption("Invite an administrator without asking."),
+				groupYesOption("Invite with a role other than user without asking."),
 			),
 		}
 	case "avr org invitation revoke", "avr org invitation resend":
