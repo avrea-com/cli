@@ -45,7 +45,8 @@ func listReply(t *testing.T, rows []map[string]any) manageReply {
 }
 
 // peopleAPI answers the member list with Ada (user), Bob (admin) and an
-// inactive member, beside what governanceAPI answers; handle goes first.
+// inactive member, and the lookup of Ada's address with the same row, beside
+// what governanceAPI answers; handle goes first.
 func peopleAPI(t *testing.T, handle func(manageRequest) (manageReply, bool)) func(manageRequest) manageReply {
 	t.Helper()
 	members := []map[string]any{memberRow(memberAda, "Ada", "user", "ACTIVE"), memberRow(memberBob, "Bob", "admin", "ACTIVE"), memberRow(memberMe, "Gone", "user", "INACTIVE")}
@@ -58,6 +59,8 @@ func peopleAPI(t *testing.T, handle func(manageRequest) (manageReply, bool)) fun
 		switch {
 		case r.method == "GET" && r.path == orgMembers:
 			return listReply(t, members), true
+		case r.method == "POST" && r.path == memberLookups && r.body["email"] == "ada@example.test":
+			return listReply(t, members[:1]), true
 		case r.method == "PATCH" && r.path == memberAdaRoute:
 			return manageReply{200, nil, manageJSON(t, map[string]any{"data": memberRow(memberAda, "Ada", fieldText(r.body, "role"), "ACTIVE")})}, true
 		case r.method == "DELETE" && r.path == memberAdaRoute:
@@ -85,10 +88,10 @@ func TestOrgMembersEditAsksThenSendsTheRole(t *testing.T) {
 		if (tt.sent && len(sent) != 1) || (!tt.sent && len(writes(h)) != 0) || (code == 0) != tt.sent {
 			t.Fatal(tt, code, h.operations(), h.stderr)
 		}
-		if tt.sent && (fmt.Sprint(sent[0].body) != "map[role:admin]" || !strings.Contains(h.out.String(), "Changed the role of Ada ("+memberAda+") from member to admin.")) {
+		if tt.sent && (fmt.Sprint(sent[0].body) != "map[role:admin]" || !strings.Contains(h.out.String(), "Changed the role of Ada ("+memberAda+") from user to admin.")) {
 			t.Fatal(sent[0].body, h.out)
 		}
-		if len(tt.args) == 0 && !strings.Contains(h.out.String(), "Change the role of Ada ("+memberAda+") from member to admin? [y/N]") {
+		if len(tt.args) == 0 && !strings.Contains(h.out.String(), "Change the role of Ada ("+memberAda+") from user to admin? [y/N]") {
 			t.Fatal(h.out)
 		}
 	}
