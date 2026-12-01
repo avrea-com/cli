@@ -332,10 +332,15 @@ type pushTargets struct {
 // Bounds on waiting for the repository's mirrors and on repeating the push
 // and the dispatch.
 const (
-	mirrorReadyWait   = time.Minute
-	snapshotRepushes  = 2
-	dispatchAttempts  = 5
-	dispatchRetryWait = 2 * time.Second
+	mirrorReadyWait  = time.Minute
+	snapshotRepushes = 2
+	// Eight attempts with waits of 0.5, 1, 2, 4, 8, 8 and 8 seconds: about
+	// 30 seconds in all, with the first retries soon after a brief refusal.
+	dispatchAttempts     = 8
+	dispatchRetryWait    = 500 * time.Millisecond
+	dispatchRetryMaxWait = 8 * time.Second
+	// The longest Retry-After a dispatch retry honors.
+	dispatchRetryAfterCap = 10 * time.Second
 	// A credential this close to its expiry is replaced before pushing again.
 	pushTokenMargin = time.Minute
 )
@@ -554,9 +559,11 @@ func pushRefusal(result ToolResult, token string) string {
 // snapshot or permission right now (503, any other 5xx, 429 or a lost
 // response), it repeats the same request with bounded backoff and no new
 // push: the dispatch may have been admitted, and a repeat with the same
-// invocation key returns its receipt. Any other error comes back unwrapped.
+// invocation key returns its receipt. A 503 or 429 with Retry-After seconds
+// waits that long instead, up to dispatchRetryAfterCap. Any other error comes
+// back unwrapped.
 func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, org, repo string, request map[string]any) (map[string]any, error) {
-	for attempt, delay := 1, dispatchRetryWait; ; attempt, delay = attempt+1, delay*2 {
+	for attempt, delay := 1, dispatchRetryWait; ; attempt, delay = attempt+1, min(delay*2, dispatchRetryMaxWait) {
 		response, err := api.DispatchDirtyWorkflow(ctx, org, repo, request)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -573,8 +580,21 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 		if !transient || attempt == dispatchAttempts {
 			return nil, err
 		}
-		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet. Retrying in %s...", delay), "2"))
-		if err = d.Wait(ctx, delay); err != nil {
+		wait := delay
+		var reason string
+		if te != nil {
+			reason = output.CellText(te.Reason)
+		} else {
+			reason = strings.TrimSuffix(output.CellText(he.Detail), ".")
+			if reason == "" {
+				reason = fmt.Sprintf("HTTP %d", he.Status)
+			}
+			if (he.Status == 503 || he.Status == 429) && sbomRetrySeconds().MatchString(strings.TrimSpace(he.RetryAfter)) {
+				wait = min(vmRetryDelay(he.RetryAfter), dispatchRetryAfterCap)
+			}
+		}
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet (%s). Retrying in %s...", reason, wait), "2"))
+		if err = d.Wait(ctx, wait); err != nil {
 			return nil, err
 		}
 	}

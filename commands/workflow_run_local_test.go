@@ -48,6 +48,8 @@ type localRunServer struct {
 	watched func()
 	// repeatRefusal answers every dispatch after the queue with its last status.
 	repeatRefusal bool
+	// dispatchRetryAfter is the Retry-After header of every dispatch refusal.
+	dispatchRetryAfter string
 }
 
 // refusalDetails words each refusal as the API does, by status or by code.
@@ -112,6 +114,9 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 				status := s.dispatchRefusals[0]
 				if len(s.dispatchRefusals) > 1 || !s.repeatRefusal {
 					s.dispatchRefusals = s.dispatchRefusals[1:]
+				}
+				if s.dispatchRetryAfter != "" {
+					w.Header().Set("Retry-After", s.dispatchRetryAfter)
 				}
 				refuse(w, "dispatch", status, s.dispatchRefusalCode)
 				return
@@ -456,8 +461,41 @@ func TestLocalRunRetriesAnUnconfirmedDispatchWithoutPushingAgain(t *testing.T) {
 			t.Fatalf("dispatches %v", server.dispatches)
 		}
 	}
-	if !strings.Contains(stderr.String(), "Retrying in 2s") || !strings.Contains(stderr.String(), "Retrying in 4s") {
-		t.Fatalf("stderr %q", stderr)
+	// The retry names why, and the backoff starts at half a second.
+	for _, line := range []string{
+		"Avrea could not confirm the dispatch yet (" + refusalDetails["dispatch 503"] + "). Retrying in 500ms...",
+		"Avrea could not confirm the dispatch yet (" + refusalDetails["dispatch 503"] + "). Retrying in 1s...",
+	} {
+		if !strings.Contains(stderr.String(), line) {
+			t.Fatalf("missing %q in stderr %q", line, stderr)
+		}
+	}
+}
+
+func TestLocalRunDispatchRetryHonorsRetryAfter(t *testing.T) {
+	for _, test := range []struct {
+		header string
+		wait   time.Duration
+	}{
+		{"3", 3 * time.Second},
+		// A longer request is capped, and a malformed one falls back to the backoff.
+		{"120", 10 * time.Second},
+		{"soon", 500 * time.Millisecond},
+	} {
+		t.Run(test.header, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			server.dispatchRefusals, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, test.header
+			d, _, stderr, _ := localRunDeps(t, server)
+			start := d.Now()
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+			if code != 0 || len(server.dispatches) != 2 {
+				t.Fatalf("code %d dispatches %d stderr %q", code, len(server.dispatches), stderr)
+			}
+			if waited := d.Now().Sub(start); waited != test.wait {
+				t.Fatalf("waited %s, want %s", waited, test.wait)
+			}
+		})
 	}
 }
 
@@ -469,11 +507,11 @@ func TestLocalRunStopsRetryingADispatchAvreaCannotConfirm(t *testing.T) {
 	d, _, stderr, pushes := localRunDeps(t, server)
 	start := d.Now()
 	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
-	if code == 0 || code == exitRunRefused || len(*pushes) != 2 || len(server.dispatches) != 5 || !strings.Contains(stderr.String(), refusalDetails["dispatch 503"]) {
+	if code == 0 || code == exitRunRefused || len(*pushes) != 2 || len(server.dispatches) != 8 || !strings.Contains(stderr.String(), refusalDetails["dispatch 503"]) {
 		t.Fatalf("code %d pushes %d dispatches %d stderr %q", code, len(*pushes), len(server.dispatches), stderr)
 	}
-	// Backoff of 2, 4, 8 and 16 seconds between the five attempts.
-	if waited := d.Now().Sub(start); waited != 30*time.Second {
+	// Backoff of 0.5, 1, 2, 4 and then 8 seconds between the eight attempts.
+	if waited := d.Now().Sub(start); waited != 31500*time.Millisecond {
 		t.Fatalf("waited %s", waited)
 	}
 }

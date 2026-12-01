@@ -1530,10 +1530,11 @@ While a mirror is still syncing, the command waits up to a minute
 for it. When a mirror answers the dispatch without the snapshot, it
 pushes the snapshot to every mirror again and repeats the dispatch,
 twice at most. When Avrea cannot confirm the dispatch right now, it
-repeats the same dispatch for about 30 seconds without pushing
-again; a repeat never starts a second run. A repository without
-mirroring or with Avrea CI workflows turned off, and an invocation
-key used for another dispatch, fail at once.
+repeats the same dispatch without pushing again, first after half a
+second and then less often, for about 30 seconds, waiting longer
+when Avrea asks to; a repeat never starts a second run. A repository
+without mirroring or with Avrea CI workflows turned off, and an
+invocation key used for another dispatch, fail at once.
 
 Ignored files are never included. --local-changes names the
 untracked files it leaves out. --include-untracked lists the files
