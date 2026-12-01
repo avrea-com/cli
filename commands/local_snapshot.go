@@ -171,12 +171,6 @@ func captureSnapshot(ctx context.Context, dir string, options snapshotOptions) (
 	} else if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	// The mirrors refuse the shallow lines git sends from a shallow clone.
-	if shallow, err := git(base, nil, "rev-parse", "--is-shallow-repository"); err != nil {
-		return nil, captureError(err)
-	} else if shallow == "true" {
-		return nil, snapshotFailure("This repository is a shallow clone, which the mirrors cannot receive yet. Run `git fetch --unshallow`, then try again.")
-	}
 	paths, err := git(base, nil, "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path", "objects")
 	if err != nil {
 		return nil, captureError(err)
