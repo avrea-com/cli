@@ -223,6 +223,7 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 		{"edit lost", []string{"edit", memberAda, "--role", "admin"}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck}, "Nothing changed"},
 		{"edit other role", []string{"edit", memberAda, "--role", "admin"}, manageReply{200, nil, `{"data":{"user_id":"` + memberAda + `","role":"user","state":"ACTIVE"}}`}, 1, []string{"The API answered for another member or role", "The outcome is unknown. " + membersCheck}, "Nothing changed"},
 		{"remove gone", []string{"remove", memberAda}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"Nothing changed.", "The member may already be removed, or may be hidden from you."}, "unknown"},
+		{"edit busy", []string{"edit", memberAda, "--role", "admin"}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "holds the group"},
 		{"remove busy", []string{"remove", memberAda}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry."}, "holds the group"},
 		{"remove lost", []string{"remove", memberAda}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck + " A removed member is no longer listed."}, "Nothing changed"},
 		{"remove unconfirmed", []string{"remove", memberAda}, manageReply{200, nil, `{}`}, 1, []string{"The API did not confirm the removal", "The outcome is unknown. " + membersCheck}, "Removed"},
@@ -367,6 +368,7 @@ func TestOrgInvitationWriteFailures(t *testing.T) {
 
 		{"revoke other", []string{"revoke", invitationA, "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationB + `"}}`}, 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"resend member", []string{"resend", invitationA}, manageReply{409, nil, `{"detail":"This person is already a member"}`}, 1, []string{"This person is already a member", "Nothing changed."}, "unknown"},
+		{"revoke busy", []string{"revoke", invitationA, "--yes"}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "holds the group"},
 		{"resend lost", []string{"resend", invitationA}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

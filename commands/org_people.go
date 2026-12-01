@@ -138,7 +138,7 @@ func newOrgMembersEdit(d Dependencies) *cobra.Command {
 					// The same error can come from reading the user after the role update.
 					return unknownAnswer("The API could not confirm the member's role", checkBeforeRetry(orgMembersCommand(id)))
 				}
-				return groupFailure(cfg, err, groupRefusal{
+				return peopleFailure(cfg, err, groupRefusal{
 					action:   "change the member's role",
 					notFound: "The member may no longer be active in the organization, or may be hidden from you.",
 					unknown:  checkBeforeRetry(orgMembersCommand(id)),
@@ -192,10 +192,9 @@ func newOrgMembersRemove(d Dependencies) *cobra.Command {
 		check := checkBeforeRetry(orgMembersCommand(id)) + " A removed member is no longer listed."
 		answer, err := api.Do(cmd.Context(), http.MethodDelete, "/orgs/"+url.PathEscape(id)+"/members/"+url.PathEscape(member.userID), nil)
 		if err != nil {
-			return groupFailure(cfg, err, groupRefusal{
+			return peopleFailure(cfg, err, groupRefusal{
 				action:   "remove the member",
 				notFound: "The member may already be removed, or may be hidden from you.",
-				busy:     "Member management is busy; the request is safe to retry.",
 				unknown:  check,
 			})
 		}
@@ -211,6 +210,13 @@ func newOrgMembersRemove(d Dependencies) *cobra.Command {
 		return err
 	})
 	return c
+}
+
+// peopleFailure explains a failed member or invitation request as
+// groupFailure does a group's, with busy advice that names no group.
+func peopleFailure(cfg config.Config, err error, r groupRefusal) error {
+	r.busy = "Member management is busy; the request is safe to retry."
+	return groupFailure(cfg, err, r)
 }
 
 // unknownAnswer reports a write whose answer does not name what the command

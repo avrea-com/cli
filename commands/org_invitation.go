@@ -117,7 +117,7 @@ func newInvitationList(d Dependencies) *cobra.Command {
 			}
 			page, err := api.DataList(cmd.Context(), invitationsRoute(id), query)
 			if err != nil {
-				return page, groupFailure(cfg, err, groupRefusal{action: "list the organization's invitations"})
+				return page, peopleFailure(cfg, err, groupRefusal{action: "list the organization's invitations"})
 			}
 			return page, nil
 		})
@@ -217,7 +217,7 @@ func newInvitationCreate(d Dependencies) *cobra.Command {
 				// Refused before any invitation was written.
 				return insertTokenHint(apiError(cfg, he, "invite people to the organization"), "Nothing changed. "+tokenRetryAfter(he))
 			}
-			return groupFailure(cfg, err, groupRefusal{action: "invite people to the organization", unknown: check})
+			return peopleFailure(cfg, err, groupRefusal{action: "invite people to the organization", unknown: check})
 		}
 		switch {
 		case !invitationIDPattern().MatchString(fieldText(record, "invitation_id")):
@@ -280,7 +280,7 @@ func newInvitationChange(d Dependencies, action string) *cobra.Command {
 		}
 		record, err := api.DataRecord(cmd.Context(), method, path, nil)
 		if err != nil {
-			return groupFailure(cfg, err, refusal)
+			return peopleFailure(cfg, err, refusal)
 		}
 		wanted := "PENDING"
 		if action == "revoke" {
@@ -340,7 +340,7 @@ func newInvitationCollaborators(d Dependencies) *cobra.Command {
 			}
 			page, err := api.DataList(cmd.Context(), "/orgs/"+url.PathEscape(id)+"/github-collaborators", query)
 			if err != nil {
-				return page, groupFailure(cfg, err, groupRefusal{action: "list the organization's GitHub collaborators"})
+				return page, peopleFailure(cfg, err, groupRefusal{action: "list the organization's GitHub collaborators"})
 			}
 			if completeness == nil {
 				completeness, _ = page.Fields["completeness"].(map[string]any)
@@ -407,7 +407,7 @@ func receivedInvitations(ctx context.Context, cfg config.Config, api *client.Cli
 		}
 		page, err := api.DataList(ctx, "/users/me/invitations", query)
 		if err != nil {
-			return page, groupFailure(cfg, err, groupRefusal{action: "list your invitations"})
+			return page, peopleFailure(cfg, err, groupRefusal{action: "list your invitations"})
 		}
 		return page, nil
 	})
@@ -540,7 +540,7 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 		record, err := api.DataRecord(cmd.Context(), http.MethodPost, "/users/me/invitations/"+url.PathEscape(id)+"/"+action, map[string]any{"token": tokens[id]})
 		if err != nil {
 			var he *client.HTTPError
-			failure := groupFailure(cfg, err, refusal)
+			failure := peopleFailure(cfg, err, refusal)
 			if action == "accept" && errors.As(err, &he) && he.Status == 404 && (he.Detail == "Membership not found" || he.Detail == "Organization not found") {
 				// The server looks up the resulting membership after accepting.
 				failure = unknownAnswer("The API could not read the organization or membership after acceptance", refusal.unknown)
