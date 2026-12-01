@@ -622,6 +622,8 @@ func TestOrgInvitationAnswerFailures(t *testing.T) {
 		{"expired", []string{"accept", "acme"}, manageReply{404, nil, `{"detail":"Invitation not found, expired, or already accepted"}`}, []string{"Nothing changed.", "The invitation may have expired, been revoked or been answered already."}, "unknown"},
 		// The API withdraws an invitation it refuses this way.
 		{"sent before removal", []string{"accept", "acme"}, manageReply{409, nil, `{"detail":"The invitation predates your removal; ask an administrator for a new invitation"}`}, []string{"The invitation predates your removal", "The invitation no longer stands; ask an administrator of the organization for a new one."}, "Nothing changed"},
+		// A refusal that names a retry time leaves the invitation standing.
+		{"busy", []string{"accept", "acme"}, manageReply{409, http.Header{"Retry-After": {"5"}}, `{"detail":"Busy"}`}, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 5s."}, "no longer stands"},
 		// A reason that repeats the secret does not carry it to the terminal.
 		{"echoed secret", []string{"accept", "acme"}, manageReply{422, nil, `{"detail":"bad token ` + invitationSecret + `"}`}, []string{"bad token [hidden]", "Nothing changed."}, "unknown"},
 		{"accept lost", []string{"accept", "acme"}, manageReply{502, nil, `{}`}, []string{"The outcome is unknown.", "`avr org list`", "`avr org invitation received`"}, "Nothing changed"},

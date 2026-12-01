@@ -590,9 +590,11 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 			if action == "accept" && errors.As(err, &he) && he.Status == 404 && (he.Detail == "Membership not found" || he.Detail == "Organization not found") {
 				// The server looks up the resulting membership after accepting.
 				failure = unknownAnswer("The API could not read the organization or membership after acceptance", refusal.unknown)
-			} else if action == "accept" && errors.As(err, &he) && he.Status == 409 {
+			} else if action == "accept" && errors.As(err, &he) && he.Status == 409 && he.RetryAfter == "" {
 				// The API withdraws an invitation it refuses this way, so
-				// this is not a refusal that changed nothing.
+				// this is not a refusal that changed nothing. A 409 that
+				// names a retry time is a busy refusal and keeps the
+				// invitation.
 				failure = insertTokenHint(apiError(cfg, he, refusal.action), "The invitation no longer stands; ask an administrator of the organization for a new one.")
 			}
 			return withoutSecret(failure, tokens[id])
