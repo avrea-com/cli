@@ -240,6 +240,15 @@ func TestAPIContract(t *testing.T) {
 		{"service-token revoke-all --yes", "POST " + org + "/service-tokens/revoke-all"},
 		{"service-token list --group CI", "GET " + org + "/groups"},
 		{"group list --limit 17", "GET " + org + "/groups"},
+		{"org members edit " + memberAda + " --role admin --yes", "GET " + org + "/members"},
+		{"org members remove " + memberAda + " --yes", "GET " + org + "/members"},
+		{"org invitation list --status pending", "GET " + org + "/invitations"},
+		{"org invitation create --github-username octocat --github-user-id 583231 --role admin --yes", "POST " + org + "/invitations"},
+		{"org invitation revoke " + invitationA + " --yes", "DELETE " + org + "/invitations/{invitation_id}"},
+		{"org invitation resend " + invitationA, "POST " + org + "/invitations/{invitation_id}/resend"},
+		{"org invitation collaborators --search octo --order repository_count.desc --limit 17", "GET " + org + "/github-collaborators"},
+		{"org invitation received", "GET /users/me/invitations"},
+		{"org invitation accept " + invitationA, "GET /users/me/invitations"},
 		{"builder list --state running --limit 17", "GET " + org + "/builder-sessions"},
 	}
 	for _, tc := range cases {

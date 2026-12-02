@@ -55,6 +55,9 @@ type memberResolver struct {
 	label   string
 	me      string
 	members []map[string]any
+	// verified holds the rows the email lookup answered, by user ID, for a
+	// caller that needs more of the member than the ID.
+	verified map[string]map[string]any
 }
 
 // memberKind is how a MEMBER argument names a member.
@@ -68,12 +71,17 @@ const (
 )
 
 // classifyMember reads a MEMBER argument without asking the API, so a value no
-// request could resolve is refused before any request.
-func classifyMember(value, label string, names bool) (memberKind, error) {
+// request could resolve is refused before any request. A refusal offers @me
+// only where self says the command takes it.
+func classifyMember(value, label string, names, self bool) (memberKind, error) {
 	value = strings.TrimSpace(value)
+	me := ""
+	if self {
+		me = ", @me"
+	}
 	switch {
 	case value == "":
-		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': expected a user ID (usr-...), @me or an email address."}
+		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': expected a user ID (usr-...)" + me + " or an email address."}
 	case value == "@me":
 		return memberSelf, nil
 	case userIDPattern().MatchString(value):
@@ -87,12 +95,12 @@ func classifyMember(value, label string, names bool) (memberKind, error) {
 	case names:
 		return memberName, nil
 	}
-	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID, @me or an email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
+	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID" + me + " or an email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
 }
 
 func (r *memberResolver) resolve(ctx context.Context, value string, names bool) (memberRef, error) {
 	value = strings.TrimSpace(value)
-	kind, err := classifyMember(value, r.label, names)
+	kind, err := classifyMember(value, r.label, names, true)
 	if err != nil {
 		return memberRef{}, err
 	}
@@ -144,6 +152,10 @@ func (r *memberResolver) byEmail(ctx context.Context, email string) (memberRef, 
 		if !userIDPattern().MatchString(id) {
 			return memberRef{}, fmt.Errorf("unexpected API response: the member who verified %s has no user ID", quoted)
 		}
+		if r.verified == nil {
+			r.verified = map[string]map[string]any{}
+		}
+		r.verified[id] = page.Items[0]
 		return memberRef{input: email, userID: id, name: fieldText(page.Items[0], "name")}, nil
 	}
 	return memberRef{}, fmt.Errorf("unexpected API response: %d members verified %s", len(page.Items), quoted)
@@ -399,7 +411,7 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 			return &ExitError{2, "Error: Pass at least one MEMBER, or --file."}
 		}
 		for _, value := range values {
-			if _, err := classifyMember(value, "MEMBER", false); err != nil {
+			if _, err := classifyMember(value, "MEMBER", false, true); err != nil {
 				return err
 			}
 		}

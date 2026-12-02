@@ -1,0 +1,52 @@
+.TH AVR\-ORG\-MEMBERS\-EDIT 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-members-edit \- Change a member's role in the organization.
+.SH SYNOPSIS
+.B avr org members edit
+[OPTIONS] MEMBER
+.SH DESCRIPTION
+Change a member's role in the organization.
+.PP
+MEMBER is a user ID (usr-...) or an email address the member verified. Display names are not accepted: members choose them, so one can match the wrong person.
+.PP
+Roles are user, billing_admin and admin. Asks first unless --yes is passed; a member who already has the role is left alone. You cannot change your own role, and the last administrator keeps theirs. Avrea may ask you to sign in again first.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org members edit ada@example.com --role admin
+    avr org members edit usr-0123456789abcdef0123456789abcdef --role user --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    changed, joined_at, name, previous_role, role, state, user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIMEMBER\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-role\fR \fICHOICE\fR
+The member's new role. (choices: user, billing_admin, admin; required)
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Change the role without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-members (1),
+.BR avr-org-members-access (1),
+.BR avr-org-members-remove (1)

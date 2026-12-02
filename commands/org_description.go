@@ -1,7 +1,25 @@
 // Command prose and semantic parameter descriptions. Maintain these with the command implementation.
 package commands
 
-import "github.com/avrea-com/cli/docgen"
+import (
+	"strings"
+
+	"github.com/avrea-com/cli/docgen"
+)
+
+// orgMemberNaming explains MEMBER for a command that changes a member.
+const orgMemberNaming = "MEMBER is a user ID (usr-...) or an email address the member verified.\n" +
+	"Display names are not accepted: members choose them, so one can match\n" +
+	"the wrong person.\n"
+
+// orgRoleOption describes --role; fallback is its default, if it has one.
+func orgRoleOption(help, fallback string) docgen.Parameter {
+	p := docgen.Parameter{Param: docgen.Param{Name: "role", Kind: "option", Opts: []string{"--role"}, Type: "choice", Nargs: 1, Help: descriptionText(help), Choices: organizationRoles}, CompletionKind: "Choice"}
+	if fallback != "" {
+		p.ShowDefault, p.Default, p.Suffix = true, fallback, "  [default: "+fallback+"]"
+	}
+	return p
+}
 
 func orgDescription(path string) docgen.Description {
 	switch path {
@@ -401,7 +419,9 @@ func orgDescription(path string) docgen.Description {
 		return docgen.Description{
 			Help: "List organization members.\n" +
 				"\n" +
-				"`avr org members access MEMBER` explains what one member can reach.\n" +
+				"`avr org members access MEMBER` explains what one member can reach,\n" +
+				"`avr org members edit MEMBER --role ROLE` changes a member's role and\n" +
+				"`avr org members remove MEMBER` removes a member.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -435,6 +455,225 @@ func orgDescription(path string) docgen.Description {
 				jsonFieldsHelp(effectiveAccessFields),
 			Short:      "Explain a member's effective access and where it comes from.",
 			Parameters: append([]docgen.Parameter{serviceTokenOrgParameter()}, serviceTokenJSONParameters()...),
+		}
+	case "avr org members edit":
+		return docgen.Description{
+			Help: "Change a member's role in the organization.\n" +
+				"\n" +
+				orgMemberNaming +
+				"\n" +
+				"Roles are user, billing_admin and admin. Asks first unless --yes is\n" +
+				"passed; a member who already has the role is left alone. You cannot\n" +
+				"change your own role, and the last administrator keeps theirs. Avrea\n" +
+				"may ask you to sign in again first.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org members edit ada@example.com --role admin\n" +
+				"    avr org members edit usr-0123456789abcdef0123456789abcdef --role user --yes\n" +
+				"\n" +
+				jsonFieldsHelp(memberEditFields),
+			Short: "Change a member's role in the organization.",
+			Parameters: groupParameters(
+				groupRequired(orgRoleOption("The member's new role.", "")),
+				groupYesOption("Change the role without asking."),
+			),
+		}
+	case "avr org members remove":
+		return docgen.Description{
+			Help: "Remove a member from the organization.\n" +
+				"\n" +
+				orgMemberNaming +
+				"\n" +
+				"Asks first unless --yes is passed. Removal takes the member's group\n" +
+				"memberships, capability grants and pending invitations with it and\n" +
+				"cancels their queued jobs; running jobs finish, and only a new\n" +
+				"invitation brings the member back. Where that is not available,\n" +
+				"removal ends only the membership, and an invitation that is still\n" +
+				"pending can bring the member back: check `avr org invitation list`\n" +
+				"and revoke theirs. You cannot remove yourself or the last\n" +
+				"administrator.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org members remove ada@example.com\n" +
+				"    avr org members remove usr-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(memberRemoveFields),
+			Short: "Remove a member from the organization.",
+			Parameters: groupParameters(
+				groupYesOption("Remove without asking."),
+			),
+		}
+	case "avr org invitation":
+		return docgen.Description{
+			Help: "Invite people to the organization and answer invitations.\n" +
+				"\n" +
+				"Administrators use list, create, resend, revoke and collaborators,\n" +
+				"which act on the organization. received, accept and decline act on\n" +
+				"your own invitations and need no organization, so they also work\n" +
+				"before you belong to one.\n",
+			Short:    "Invite people to the organization and answer invitations.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "accept", Description: "Accept an invitation and join its organization.", AutoShort: true},
+				{Name: "collaborators", Description: "List GitHub collaborators who are not members yet.", AutoShort: true},
+				{Name: "create", Description: "Invite a person by email or GitHub username.", AutoShort: true},
+				{Name: "decline", Description: "Decline an invitation.", AutoShort: true},
+				{Name: "list", Description: "List the organization's invitations.", AutoShort: true},
+				{Name: "received", Description: "List the invitations you can accept.", AutoShort: true},
+				{Name: "resend", Description: "Send a pending invitation again with a fresh expiry.", AutoShort: true},
+				{Name: "revoke", Description: "Revoke a pending invitation.", AutoShort: true},
+			},
+		}
+	case "avr org invitation list":
+		return docgen.Description{
+			Help: "List the organization's invitations.\n" +
+				"\n" +
+				"Lists every invitation, answered ones included; --status narrows it.\n" +
+				"A pending invitation past its expiry can still be sent again.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation list --status pending\n" +
+				"    avr org invitation list --json invitation_id,invited_email,status\n" +
+				"\n" +
+				jsonFieldsHelp(invitationFields),
+			Short: "List the organization's invitations.",
+			Parameters: groupParameters(
+				docgen.Parameter{Param: docgen.Param{Name: "status", Kind: "option", Opts: []string{"--status"}, Type: "choice", Nargs: 1, Help: descriptionText("Show only invitations in this status."), Choices: invitationStatuses}, CompletionKind: "Choice"},
+			),
+		}
+	case "avr org invitation create":
+		return docgen.Description{
+			Help: "Invite a person by email or GitHub username.\n" +
+				"\n" +
+				"Pass --email or --github-username. The person gets --role, user\n" +
+				"unless given, when accepting makes them a member; someone who is a\n" +
+				"member already keeps their role. Accepting one invitation accepts the\n" +
+				"person's other pending invitations to the organization too, and a new\n" +
+				"member gets the most privileged role among them. Inviting with any role\n" +
+				"other than user asks first unless --yes is passed. Avrea may ask you to\n" +
+				"sign in again first.\n" +
+				"\n" +
+				"`avr org invitation collaborators` lists GitHub accounts to invite with\n" +
+				"their numeric IDs. With --github-user-id the ID names the account: a\n" +
+				"collaborator is invited under the username GitHub last reported for\n" +
+				"that ID, and for anyone else the invitation is refused if the\n" +
+				"username now belongs to another account.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation create --email ada@example.com\n" +
+				"    avr org invitation create --github-username octocat --github-user-id 583231\n" +
+				"    avr org invitation create --email ada@example.com --role admin --yes\n" +
+				"\n" +
+				jsonFieldsHelp(invitationFields),
+			Short: "Invite a person by email or GitHub username.",
+			Parameters: groupParameters(
+				groupTextOption("email", "ADDRESS", "Invite the person at this email address."),
+				groupTextOption("github-username", "USERNAME", "Invite the GitHub account with this username."),
+				groupTextOption("github-user-id", "ID", "The GitHub account's numeric ID, which names the account if the username has changed."),
+				orgRoleOption("The role the person gets on accepting.", "user"),
+				groupYesOption("Invite with a role other than user without asking."),
+			),
+		}
+	case "avr org invitation revoke", "avr org invitation resend":
+		short, body, extra := "Send a pending invitation again with a fresh expiry.", "The invitation keeps its ID, invitee and role and gets a new expiry.\n"+
+			"An expired invitation can be sent again; one that came from an email\n"+
+			"domain cannot. Avrea may ask you to sign in again first.\n", []docgen.Parameter(nil)
+		if path == "avr org invitation revoke" {
+			short, body, extra = "Revoke a pending invitation.", "Asks first, naming whom the invitation is for and its role, unless\n"+
+				"--yes is passed; an invitation that is not pending is refused before\n"+
+				"the question. The person can no longer accept the invitation; a new\n"+
+				"one can be created at any time.\n", []docgen.Parameter{groupYesOption("Revoke without asking.")}
+		}
+		verb := strings.TrimPrefix(path, "avr org invitation ")
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				"INVITATION is an invitation ID (oin-...), which `avr org invitation\n" +
+				"list` shows.\n" +
+				"\n" +
+				body +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation " + verb + " oin-0123456789abcdef0123456789abcdef\n" +
+				"\n" +
+				jsonFieldsHelp(invitationFields),
+			Short:      short,
+			Parameters: groupParameters(extra...),
+		}
+	case "avr org invitation collaborators":
+		return docgen.Description{
+			Help: "List GitHub collaborators who are not members yet.\n" +
+				"\n" +
+				"Lists people with access to the organization's GitHub repositories\n" +
+				"whom you can see there through your own linked GitHub account, with\n" +
+				"the ID of a pending invitation if they have one. Without a linked\n" +
+				"GitHub account the list is empty, and it can grow while Avrea is\n" +
+				"still reading repositories; both are noted on standard error.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation collaborators --search octo\n" +
+				"    avr org invitation collaborators --order repository_count.desc --json login\n" +
+				"\n" +
+				jsonFieldsHelp(collaboratorFields),
+			Short: "List GitHub collaborators who are not members yet.",
+			Parameters: groupParameters(
+				groupTextOption("search", "TEXT", "Show only usernames that contain this text."),
+				docgen.Parameter{Param: docgen.Param{Name: "order", Kind: "option", Opts: []string{"--order"}, Type: "choice", Nargs: 1, Help: descriptionText("Sort order."), ShowDefault: true, Default: collaboratorOrders[0], Choices: collaboratorOrders}, Suffix: "  [default: " + collaboratorOrders[0] + "]", CompletionKind: "Choice"},
+				docgen.Parameter{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max collaborators to return."), ShowDefault: true, Default: 50}, Suffix: "  [default: 50; x>=1]", CompletionKind: "IntRange"},
+			),
+		}
+	case "avr org invitation received":
+		return docgen.Description{
+			Help: "List the invitations you can accept.\n" +
+				"\n" +
+				"Lists the pending invitations sent to an email address you verified\n" +
+				"or to your linked GitHub account. Needs no organization.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation received\n" +
+				"    avr org invitation received --json invitation_id,organization_slug\n" +
+				"\n" +
+				jsonFieldsHelp(receivedInvitationFields),
+			Short:      "List the invitations you can accept.",
+			Parameters: serviceTokenJSONParameters(),
+		}
+	case "avr org invitation accept", "avr org invitation decline":
+		short, body, fields, extra := "Accept an invitation and join its organization.", "Accepting makes you a member and accepts your other pending\n"+
+			"invitations to the organization with it, such as one to your email\n"+
+			"address and one to your GitHub account. You join with the most\n"+
+			"privileged role among them, which can be higher than the role of\n"+
+			"the invitation you name; if you are a member already, your role\n"+
+			"stays as it is.\n", invitationAcceptFields, []docgen.Parameter(nil)
+		if path == "avr org invitation decline" {
+			short, body, fields, extra = "Decline an invitation.", "Asks first unless --yes is passed. Only a new invitation replaces a\n"+
+				"declined one.\n", invitationDeclineFields, []docgen.Parameter{groupYesOption("Decline without asking.")}
+		}
+		verb := strings.TrimPrefix(path, "avr org invitation ")
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				"INVITATION is one of your pending invitations: its ID (oin-...), or\n" +
+				"the slug or ID of the organization it invites you to. `avr org\n" +
+				"invitation received` lists them. Needs no organization.\n" +
+				"\n" +
+				body +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org invitation " + verb + " acme\n" +
+				"    avr org invitation " + verb + " oin-0123456789abcdef0123456789abcdef\n" +
+				"\n" +
+				jsonFieldsHelp(fields),
+			Short:      short,
+			Parameters: append(extra, serviceTokenJSONParameters()...),
 		}
 	case "avr org governance":
 		return docgen.Description{
@@ -605,6 +844,7 @@ func orgDescription(path string) docgen.Description {
 				{Name: "email-domain", Description: "Claim and verify organization email domains.", AutoShort: true},
 				{Name: "governance", Description: "Show what you may manage in the organization.", AutoShort: true},
 				{Name: "install", Description: "Manage GitHub and GitLab installations.", AutoShort: true},
+				{Name: "invitation", Description: "Invite people to the organization and answer invitations.", AutoShort: true},
 				{Name: "list", Description: "List organizations you belong to.", AutoShort: true},
 				{Name: "members", Description: "List organization members.", AutoShort: true},
 				{Name: "saml", Description: "Configure SAML single sign-on for an organization.", AutoShort: true},

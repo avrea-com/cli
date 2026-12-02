@@ -1,0 +1,44 @@
+.TH AVR\-ORG\-INVITATION\-RECEIVED 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-received \- List the invitations you can accept.
+.SH SYNOPSIS
+.B avr org invitation received
+[OPTIONS]
+.SH DESCRIPTION
+List the invitations you can accept.
+.PP
+Lists the pending invitations sent to an email address you verified or to your linked GitHub account. Needs no organization.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation received
+    avr org invitation received --json invitation_id,organization_slug
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created_at, expires_at, invitation_id, invited_email,
+    invited_github_username, inviter_user_id, organization_id,
+    organization_name, organization_slug, role, source
+.fi
+.RE
+.SH OPTIONS
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-create (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

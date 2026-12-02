@@ -16,7 +16,7 @@ import (
 var feedbackFields = []string{"id", "status", "created_at"}
 var feedbackSubmitFields = []string{"id", "status", "created_at", "idempotency_key"}
 var feedbackIDPattern = lazyRegexp(`^fdb-[0-9a-f]{32}$`)
-var feedbackOrgPattern = lazyRegexp(`^org-[0-9a-f]{32}$`)
+var organizationIDPattern = lazyRegexp(`^org-[0-9a-f]{32}$`)
 
 // NewFeedback submits authenticated feedback and reads its delivery status.
 func NewFeedback(deps Dependencies) *cobra.Command {
@@ -61,7 +61,7 @@ func NewFeedback(deps Dependencies) *cobra.Command {
 		if cmd.ArgsLenAtDash() != 0 && len(strings.Fields(message)) == 1 && (strings.EqualFold(message, "help") || len(cmd.SuggestionsFor(message)) > 0) {
 			return usageError(cmd, "Use avr feedback --help for help or avr feedback status FEEDBACK_ID for status. To send this literal message, use avr feedback -- MESSAGE.")
 		}
-		if cmd.Flags().Changed("org") && (strings.TrimSpace(org) == "" || strings.HasPrefix(org, "org-") && !feedbackOrgPattern().MatchString(org)) {
+		if cmd.Flags().Changed("org") && (strings.TrimSpace(org) == "" || strings.HasPrefix(org, "org-") && !organizationIDPattern().MatchString(org)) {
 			return usageError(cmd, "--org must be an organization slug or canonical ID.")
 		}
 		cfg, _, api, err := d.load()

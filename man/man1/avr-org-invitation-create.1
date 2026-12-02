@@ -1,0 +1,65 @@
+.TH AVR\-ORG\-INVITATION\-CREATE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-invitation-create \- Invite a person by email or GitHub username.
+.SH SYNOPSIS
+.B avr org invitation create
+[OPTIONS]
+.SH DESCRIPTION
+Invite a person by email or GitHub username.
+.PP
+Pass --email or --github-username. The person gets --role, user unless given, when accepting makes them a member; someone who is a member already keeps their role. Accepting one invitation accepts the person's other pending invitations to the organization too, and a new member gets the most privileged role among them. Inviting with any role other than user asks first unless --yes is passed. Avrea may ask you to sign in again first.
+.PP
+`avr org invitation collaborators` lists GitHub accounts to invite with their numeric IDs. With --github-user-id the ID names the account: a collaborator is invited under the username GitHub last reported for that ID, and for anyone else the invitation is refused if the username now belongs to another account.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org invitation create --email ada@example.com
+    avr org invitation create --github-username octocat --github-user-id 583231
+    avr org invitation create --email ada@example.com --role admin --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    accepted_by_user_id, created_at, expires_at, invitation_id,
+    invited_email, invited_github_username, inviter_user_id, organization_id,
+    role, source, status
+.fi
+.RE
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-email\fR \fITEXT\fR
+Invite the person at this email address.
+.TP
+\fB\-\-github\-username\fR \fITEXT\fR
+Invite the GitHub account with this username.
+.TP
+\fB\-\-github\-user\-id\fR \fITEXT\fR
+The GitHub account's numeric ID, which names the account if the username has changed.
+.TP
+\fB\-\-role\fR \fICHOICE\fR
+The role the person gets on accepting. (choices: user, billing_admin, admin; default: user)
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Invite with a role other than user without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-invitation (1),
+.BR avr-org-invitation-accept (1),
+.BR avr-org-invitation-collaborators (1),
+.BR avr-org-invitation-decline (1),
+.BR avr-org-invitation-list (1),
+.BR avr-org-invitation-received (1),
+.BR avr-org-invitation-resend (1),
+.BR avr-org-invitation-revoke (1)

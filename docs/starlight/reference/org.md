@@ -435,6 +435,301 @@ it.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 
+### `avr org invitation`
+
+Invite people to the organization and answer invitations.
+
+```sh
+avr org invitation [OPTIONS] COMMAND [ARGS]...
+```
+
+Administrators use list, create, resend, revoke and collaborators,
+which act on the organization. received, accept and decline act on
+your own invitations and need no organization, so they also work
+before you belong to one.
+
+#### `avr org invitation accept`
+
+Accept an invitation and join its organization.
+
+```sh
+avr org invitation accept [OPTIONS] INVITATION
+```
+
+INVITATION is one of your pending invitations: its ID (oin-...), or
+the slug or ID of the organization it invites you to. `avr org
+invitation received` lists them. Needs no organization.
+
+Accepting makes you a member and accepts your other pending
+invitations to the organization with it, such as one to your email
+address and one to your GitHub account. You join with the most
+privileged role among them, which can be higher than the role of
+the invitation you name; if you are a member already, your role
+stays as it is.
+
+**Examples**
+
+```sh
+avr org invitation accept acme
+avr org invitation accept oin-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`invitation_id`, `invitation_role`, `name`, `organization_id`, `role`, `slug`
+
+**Arguments**
+
+- <code class="cli-arg">INVITATION</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation collaborators`
+
+List GitHub collaborators who are not members yet.
+
+```sh
+avr org invitation collaborators [OPTIONS]
+```
+
+Lists people with access to the organization's GitHub repositories
+whom you can see there through your own linked GitHub account, with
+the ID of a pending invitation if they have one. Without a linked
+GitHub account the list is empty, and it can grow while Avrea is
+still reading repositories; both are noted on standard error.
+
+**Examples**
+
+```sh
+avr org invitation collaborators --search octo
+avr org invitation collaborators --order repository_count.desc --json login
+```
+
+**JSON FIELDS**
+
+`avatar_url`, `github_user_id`, `highest_permission`, `login`, `pending_invitation_id`, `repository_count`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;search</code> <code class="cli-value">&lt;TEXT&gt;</code> — Show only usernames that contain this text.
+- <code class="cli-flag">&#x2D;&#x2D;order</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Sort order. _(choices: `login.asc`, `repository_count.desc` · default: `login.asc`)_
+- <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max collaborators to return. _(default: `50`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation create`
+
+Invite a person by email or GitHub username.
+
+```sh
+avr org invitation create [OPTIONS]
+```
+
+Pass --email or --github-username. The person gets --role, user
+unless given, when accepting makes them a member; someone who is a
+member already keeps their role. Accepting one invitation accepts the
+person's other pending invitations to the organization too, and a new
+member gets the most privileged role among them. Inviting with any role
+other than user asks first unless --yes is passed. Avrea may ask you to
+sign in again first.
+
+`avr org invitation collaborators` lists GitHub accounts to invite with
+their numeric IDs. With --github-user-id the ID names the account: a
+collaborator is invited under the username GitHub last reported for
+that ID, and for anyone else the invitation is refused if the
+username now belongs to another account.
+
+**Examples**
+
+```sh
+avr org invitation create --email ada@example.com
+avr org invitation create --github-username octocat --github-user-id 583231
+avr org invitation create --email ada@example.com --role admin --yes
+```
+
+**JSON FIELDS**
+
+`accepted_by_user_id`, `created_at`, `expires_at`, `invitation_id`, `invited_email`, `invited_github_username`, `inviter_user_id`, `organization_id`, `role`, `source`, `status`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;email</code> <code class="cli-value">&lt;TEXT&gt;</code> — Invite the person at this email address.
+- <code class="cli-flag">&#x2D;&#x2D;github-username</code> <code class="cli-value">&lt;TEXT&gt;</code> — Invite the GitHub account with this username.
+- <code class="cli-flag">&#x2D;&#x2D;github-user-id</code> <code class="cli-value">&lt;TEXT&gt;</code> — The GitHub account's numeric ID, which names the account if the username has changed.
+- <code class="cli-flag">&#x2D;&#x2D;role</code> <code class="cli-value">&lt;CHOICE&gt;</code> — The role the person gets on accepting. _(choices: `user`, `billing_admin`, `admin` · default: `user`)_
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Invite with a role other than user without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation decline`
+
+Decline an invitation.
+
+```sh
+avr org invitation decline [OPTIONS] INVITATION
+```
+
+INVITATION is one of your pending invitations: its ID (oin-...), or
+the slug or ID of the organization it invites you to. `avr org
+invitation received` lists them. Needs no organization.
+
+Asks first unless --yes is passed. Only a new invitation replaces a
+declined one.
+
+**Examples**
+
+```sh
+avr org invitation decline acme
+avr org invitation decline oin-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`invitation_id`, `organization_id`, `status`
+
+**Arguments**
+
+- <code class="cli-arg">INVITATION</code>
+
+**Options**
+
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Decline without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation list`
+
+List the organization's invitations.
+
+```sh
+avr org invitation list [OPTIONS]
+```
+
+Lists every invitation, answered ones included; --status narrows it.
+A pending invitation past its expiry can still be sent again.
+
+**Examples**
+
+```sh
+avr org invitation list --status pending
+avr org invitation list --json invitation_id,invited_email,status
+```
+
+**JSON FIELDS**
+
+`accepted_by_user_id`, `created_at`, `expires_at`, `invitation_id`, `invited_email`, `invited_github_username`, `inviter_user_id`, `organization_id`, `role`, `source`, `status`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;status</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Show only invitations in this status. _(choices: `pending`, `accepted`, `revoked`, `declined`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation received`
+
+List the invitations you can accept.
+
+```sh
+avr org invitation received [OPTIONS]
+```
+
+Lists the pending invitations sent to an email address you verified
+or to your linked GitHub account. Needs no organization.
+
+**Examples**
+
+```sh
+avr org invitation received
+avr org invitation received --json invitation_id,organization_slug
+```
+
+**JSON FIELDS**
+
+`created_at`, `expires_at`, `invitation_id`, `invited_email`, `invited_github_username`, `inviter_user_id`, `organization_id`, `organization_name`, `organization_slug`, `role`, `source`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation resend`
+
+Send a pending invitation again with a fresh expiry.
+
+```sh
+avr org invitation resend [OPTIONS] INVITATION
+```
+
+INVITATION is an invitation ID (oin-...), which `avr org invitation
+list` shows.
+
+The invitation keeps its ID, invitee and role and gets a new expiry.
+An expired invitation can be sent again; one that came from an email
+domain cannot. Avrea may ask you to sign in again first.
+
+**Examples**
+
+```sh
+avr org invitation resend oin-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`accepted_by_user_id`, `created_at`, `expires_at`, `invitation_id`, `invited_email`, `invited_github_username`, `inviter_user_id`, `organization_id`, `role`, `source`, `status`
+
+**Arguments**
+
+- <code class="cli-arg">INVITATION</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org invitation revoke`
+
+Revoke a pending invitation.
+
+```sh
+avr org invitation revoke [OPTIONS] INVITATION
+```
+
+INVITATION is an invitation ID (oin-...), which `avr org invitation
+list` shows.
+
+Asks first, naming whom the invitation is for and its role, unless
+--yes is passed; an invitation that is not pending is refused before
+the question. The person can no longer accept the invitation; a new
+one can be created at any time.
+
+**Examples**
+
+```sh
+avr org invitation revoke oin-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`accepted_by_user_id`, `created_at`, `expires_at`, `invitation_id`, `invited_email`, `invited_github_username`, `inviter_user_id`, `organization_id`, `role`, `source`, `status`
+
+**Arguments**
+
+- <code class="cli-arg">INVITATION</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Revoke without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
 ### `avr org list`
 
 List organizations you belong to.
@@ -468,7 +763,9 @@ List organization members.
 avr org members [OPTIONS] [COMMAND [ARGS]...]
 ```
 
-`avr org members access MEMBER` explains what one member can reach.
+`avr org members access MEMBER` explains what one member can reach,
+`avr org members edit MEMBER --role ROLE` changes a member's role and
+`avr org members remove MEMBER` removes a member.
 
 **Examples**
 
@@ -519,6 +816,89 @@ avr org members access usr-0123456789abcdef0123456789abcdef --json groups
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org members edit`
+
+Change a member's role in the organization.
+
+```sh
+avr org members edit [OPTIONS] MEMBER
+```
+
+MEMBER is a user ID (usr-...) or an email address the member verified.
+Display names are not accepted: members choose them, so one can match
+the wrong person.
+
+Roles are user, billing_admin and admin. Asks first unless --yes is
+passed; a member who already has the role is left alone. You cannot
+change your own role, and the last administrator keeps theirs. Avrea
+may ask you to sign in again first.
+
+**Examples**
+
+```sh
+avr org members edit ada@example.com --role admin
+avr org members edit usr-0123456789abcdef0123456789abcdef --role user --yes
+```
+
+**JSON FIELDS**
+
+`changed`, `joined_at`, `name`, `previous_role`, `role`, `state`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">MEMBER</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;role</code> <code class="cli-value">&lt;CHOICE&gt;</code> — The member's new role. _(choices: `user`, `billing_admin`, `admin` · required)_
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Change the role without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org members remove`
+
+Remove a member from the organization.
+
+```sh
+avr org members remove [OPTIONS] MEMBER
+```
+
+MEMBER is a user ID (usr-...) or an email address the member verified.
+Display names are not accepted: members choose them, so one can match
+the wrong person.
+
+Asks first unless --yes is passed. Removal takes the member's group
+memberships, capability grants and pending invitations with it and
+cancels their queued jobs; running jobs finish, and only a new
+invitation brings the member back. Where that is not available,
+removal ends only the membership, and an invitation that is still
+pending can bring the member back: check `avr org invitation list`
+and revoke theirs. You cannot remove yourself or the last
+administrator.
+
+**Examples**
+
+```sh
+avr org members remove ada@example.com
+avr org members remove usr-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`name`, `removed`, `role`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">MEMBER</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Remove without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 
