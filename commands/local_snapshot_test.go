@@ -408,6 +408,31 @@ func TestASnapshotOfAShallowClonePushesToAMirrorWithTheHistory(t *testing.T) {
 	gitIn(t, mirror, "fsck", "--no-progress", "--connectivity-only")
 }
 
+// A mirror without the history a shallow clone stops at refuses its push,
+// and the failure says how to recover.
+func TestAShallowSnapshotAMirrorCannotConnectSaysHowToRecover(t *testing.T) {
+	source := snapshotRepository(t)
+	gitIn(t, source, "commit", "-q", "-m", "second")
+	mirror := filepath.Join(t.TempDir(), "mirror.git")
+	gitIn(t, t.TempDir(), "init", "-q", "--bare", mirror)
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitIn(t, t.TempDir(), "clone", "-q", "--depth", "1", "file://"+source, clone)
+	d, _, _ := testDeps(t)
+	d.RunTool = func(ctx context.Context, command ToolCommand) (ToolResult, error) {
+		return executeTool(ctx, d, command)
+	}
+	snapshot := capture(t, clone, snapshotOptions{level: snapshotHead})
+	ref := "refs/avrea/dirty/0000019a00000000-" + snapshot.commit
+	err := pushSnapshot(t.Context(), d, snapshot, ref, []pushTarget{{url: "file://" + mirror, token: "push.token"}})
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != exitPushFailed || !strings.Contains(exit.Message, "shallow update not allowed") || !strings.Contains(exit.Message, "git fetch --unshallow") {
+		t.Fatalf("%v", err)
+	}
+	if refs := gitIn(t, mirror, "for-each-ref"); refs != "" {
+		t.Fatalf("the mirror received %q", refs)
+	}
+}
+
 func TestSnapshotWithChangedLFSFilesIsRefused(t *testing.T) {
 	dir := snapshotRepository(t)
 	// No LFS driver is configured, so git stores these files as they are.

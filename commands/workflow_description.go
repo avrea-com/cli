@@ -79,7 +79,9 @@ func workflowDescription(path string) docgen.Description {
 				"tokens are refused. A bare file name (ci.yml) means\n" +
 				".avrea/workflows/ci.yml in the snapshot, which may be a workflow the\n" +
 				"default branch does not have yet. A snapshot that adds or changes Git\n" +
-				"LFS files is refused.\n" +
+				"LFS files is refused. From a shallow clone, a mirror that does not\n" +
+				"have the history the clone stops at refuses the push (exit 6): wait\n" +
+				"for the mirror to sync, or run git fetch --unshallow, then try again.\n" +
 				"\n" +
 				"While a mirror is still syncing, the command waits up to a minute\n" +
 				"for it. When a mirror answers the dispatch without the snapshot, it\n" +

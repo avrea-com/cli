@@ -95,7 +95,9 @@ organization, and a personal login or API key: scoped and service
 tokens are refused. A bare file name (ci.yml) means
 .avrea/workflows/ci.yml in the snapshot, which may be a workflow the
 default branch does not have yet. A snapshot that adds or changes Git
-LFS files is refused.
+LFS files is refused. From a shallow clone, a mirror that does not
+have the history the clone stops at refuses the push (exit 6): wait
+for the mirror to sync, or run git fetch --unshallow, then try again.
 
 While a mirror is still syncing, the command waits up to a minute
 for it. When a mirror answers the dispatch without the snapshot, it
