@@ -13,9 +13,9 @@ import (
 
 var groupLimitFields = []string{"group_id", "limit_key", "kind", "limit_type", "value", "period", "timezone", "inherited"}
 
-var groupLimitSetFields = append(groupLimitFields[:len(groupLimitFields):len(groupLimitFields)], "previous_value")
+var groupLimitSetFields = append(groupLimitFields[:len(groupLimitFields):len(groupLimitFields)], "group_path", "previous_value")
 
-var groupLimitClearFields = []string{"group_id", "limit_key", "cleared"}
+var groupLimitClearFields = []string{"group_id", "group_path", "limit_key", "cleared"}
 
 var groupUsageFields = []string{"group_id", "group_state", "used_vcpu", "measured_at", "pools"}
 
@@ -149,7 +149,7 @@ func newGroupLimitSet(d Dependencies) *cobra.Command {
 		}
 		body := map[string]any{"kind": "shared_pool", "limit_type": "concurrent", "value": vcpu}
 		record, err := api.DataRecord(cmd.Context(), http.MethodPut, groupRoute(id, group.id, "limits", groupVCPULimit), body)
-		if err == nil && (fieldText(record, "limit_key") != groupVCPULimit || record["value"] == nil) {
+		if err == nil && (fieldText(record, "limit_key") != groupVCPULimit || record["value"] == nil || fieldText(record, "group_id") != group.id) {
 			// An answer without the limit cannot say it was set.
 			err = errors.New("unexpected API response: the limit that was set is not in the answer")
 		}
@@ -160,7 +160,7 @@ func newGroupLimitSet(d Dependencies) *cobra.Command {
 				unknown:  checkBeforeRetry(groupCommand("limit list", group.id, id)),
 			})
 		}
-		record["previous_value"] = previous
+		record["group_path"], record["previous_value"] = group.pathValue(), previous
 		if cmd.Flags().Changed("json") {
 			return o.record(cmd, d, record, groupLimitSetFields)
 		}
@@ -209,7 +209,7 @@ func newGroupLimitClear(d Dependencies) *cobra.Command {
 				unknown:  checkBeforeRetry(groupCommand("limit list", group.id, id)),
 			})
 		}
-		record := map[string]any{"group_id": group.id, "limit_key": groupVCPULimit, "cleared": true}
+		record := map[string]any{"group_id": group.id, "group_path": group.pathValue(), "limit_key": groupVCPULimit, "cleared": true}
 		if cmd.Flags().Changed("json") {
 			return o.record(cmd, d, record, groupLimitClearFields)
 		}

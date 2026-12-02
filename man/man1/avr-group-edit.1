@@ -9,6 +9,8 @@ Rename a group or change its label.
 .PP
 GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
 .PP
+The result names the group that was resolved. Given by name or path, it shows the group's path after the edit, built from its parents as read before it, and --json '*' holds that in path beside group_id.
+.PP
 Only the options you pass change; --label '' clears the label.
 .PP
 .RS 4
@@ -23,7 +25,7 @@ Examples:
 .nf
 JSON FIELDS
     created_at, display_name, group_id, label, member_count, ownership,
-    parent_id, soft_deleted_at, state, suspension_reason, updated_at
+    parent_id, path, soft_deleted_at, state, suspension_reason, updated_at
 .fi
 .RE
 .SH ARGUMENTS

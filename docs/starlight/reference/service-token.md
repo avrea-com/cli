@@ -53,6 +53,10 @@ example as a CI secret, and set it as AVR_TOKEN where the token is used.
 The API may ask for a recent sign-in; the command then exits 4 and says
 to sign in again.
 
+The result names the group --group resolved. When it was given by
+name or path the result shows its path, and --json '*' holds it in
+group_path beside group_id.
+
 --group takes a group ID or a group's path as `avr group list` shows it,
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
@@ -75,7 +79,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 
 **JSON FIELDS**
 
-`blocked_by`, `created_at`, `created_by`, `expires_at`, `expiring_soon`, `grants`, `grants_version`, `group_id`, `id`, `last_used_at`, `name`, `organization_id`, `previous_valid_until`, `revoked_at`, `revoked_reason`, `rotated_at`, `rotation_version`, `status`, `vm_cap`, `vm_count`, `token`
+`blocked_by`, `created_at`, `created_by`, `expires_at`, `expiring_soon`, `grants`, `grants_version`, `group_id`, `group_path`, `id`, `last_used_at`, `name`, `organization_id`, `previous_valid_until`, `revoked_at`, `revoked_reason`, `rotated_at`, `rotation_version`, `status`, `token`, `vm_cap`, `vm_count`
 
 **Options**
 

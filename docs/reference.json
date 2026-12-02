@@ -19114,7 +19114,7 @@
             "full": "avr service-token create",
             "is_group": false,
             "short_help": "Create a service token and print its secret once.",
-            "help": "Create a service token and print its secret once.\n\nThe token belongs to the group --group names, not to you, and keeps\nworking when you leave the organization. It needs at least one grant\nor --max-owned-vms. Repository and firewall-rule grants are reads; a\nVM grant is read or write. Each grant must be within your own access\nnow. With --max-owned-vms the token creates VMs and administers the\nones it created; a token of the root group cannot create VMs. The\nsecret is shown once and cannot be retrieved later: store it, for\nexample as a CI secret, and set it as AVR_TOKEN where the token is used.\nThe API may ask for a recent sign-in; the command then exits 4 and says\nto sign in again.\n\n--group takes a group ID or a group's path as `avr group list` shows it,\nsuch as Organization/Platform/CI. Names compare without case. A value equal to\none group's whole path selects that group; otherwise the end of a path,\nsuch as Platform/CI or a group name like CI, must select exactly one\ngroup.\n\nWith --json, the selection must include the token field, because the\nsecret cannot be read again. If a --jq filter fails or drops the\nsecret, the command prints the unfiltered JSON instead and exits\nnonzero, so the secret is not lost.\n\n\b\nExamples:\n    avr service-token create --name ci --group Platform/CI --repo acme/api\n    avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d\n    avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5\n    avr service-token create --name ci --group \u003cgroup-id\u003e --repo acme/api --json token --jq .token\n\n\b\nJSON FIELDS\n    blocked_by, created_at, created_by, expires_at, expiring_soon, grants,\n    grants_version, group_id, id, last_used_at, name, organization_id,\n    previous_valid_until, revoked_at, revoked_reason, rotated_at,\n    rotation_version, status, vm_cap, vm_count, token\n",
+            "help": "Create a service token and print its secret once.\n\nThe token belongs to the group --group names, not to you, and keeps\nworking when you leave the organization. It needs at least one grant\nor --max-owned-vms. Repository and firewall-rule grants are reads; a\nVM grant is read or write. Each grant must be within your own access\nnow. With --max-owned-vms the token creates VMs and administers the\nones it created; a token of the root group cannot create VMs. The\nsecret is shown once and cannot be retrieved later: store it, for\nexample as a CI secret, and set it as AVR_TOKEN where the token is used.\nThe API may ask for a recent sign-in; the command then exits 4 and says\nto sign in again.\n\nThe result names the group --group resolved. When it was given by\nname or path the result shows its path, and --json '*' holds it in\ngroup_path beside group_id.\n\n--group takes a group ID or a group's path as `avr group list` shows it,\nsuch as Organization/Platform/CI. Names compare without case. A value equal to\none group's whole path selects that group; otherwise the end of a path,\nsuch as Platform/CI or a group name like CI, must select exactly one\ngroup.\n\nWith --json, the selection must include the token field, because the\nsecret cannot be read again. If a --jq filter fails or drops the\nsecret, the command prints the unfiltered JSON instead and exits\nnonzero, so the secret is not lost.\n\n\b\nExamples:\n    avr service-token create --name ci --group Platform/CI --repo acme/api\n    avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d\n    avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5\n    avr service-token create --name ci --group \u003cgroup-id\u003e --repo acme/api --json token --jq .token\n\n\b\nJSON FIELDS\n    blocked_by, created_at, created_by, expires_at, expiring_soon, grants,\n    grants_version, group_id, group_path, id, last_used_at, name,\n    organization_id, previous_valid_until, revoked_at, revoked_reason,\n    rotated_at, rotation_version, status, token, vm_cap, vm_count\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -19371,6 +19371,7 @@
               "grants",
               "grants_version",
               "group_id",
+              "group_path",
               "id",
               "last_used_at",
               "name",
@@ -19381,9 +19382,9 @@
               "rotated_at",
               "rotation_version",
               "status",
+              "token",
               "vm_cap",
-              "vm_count",
-              "token"
+              "vm_count"
             ],
             "subcommands": []
           },
@@ -20232,7 +20233,7 @@
             "full": "avr group create",
             "is_group": false,
             "short_help": "Create a group below a parent group.",
-            "help": "Create a group below a parent group.\n\nNAME is the new group's name, unique below its parent. --parent names\nthe parent like GROUP in other group commands; the root group,\nOrganization unless renamed, takes groups at the top of the tree.\n\nEach create sends an idempotency key, printed to standard error before\nthe request. If the response is lost, rerun the same command with\n--idempotency-key KEY: it returns the group that create made instead of\nmaking a second one. A key belongs to one parent, name and label.\n\n\b\nExamples:\n    avr group create Platform --parent Organization\n    avr group create CI --parent Organization/Platform --label runners\n\n\b\nJSON FIELDS\n    created_at, display_name, group_id, idempotency_key, label, member_count,\n    ownership, parent_id, soft_deleted_at, state, suspension_reason,\n    updated_at\n",
+            "help": "Create a group below a parent group.\n\nNAME is the new group's name, unique below its parent. --parent names\nthe parent like GROUP in other group commands; the root group,\nOrganization unless renamed, takes groups at the top of the tree.\n\nThe result names the parent that was resolved. When --parent gave a\nname or path it shows the parent's path, and --json '*' holds it in\nparent_path beside parent_id; group_id is the new group.\n\nEach create sends an idempotency key, printed to standard error before\nthe request. If the response is lost, rerun the same command with\n--idempotency-key KEY: it returns the group that create made instead of\nmaking a second one. A key belongs to one parent, name and label.\n\n\b\nExamples:\n    avr group create Platform --parent Organization\n    avr group create CI --parent Organization/Platform --label runners\n\n\b\nJSON FIELDS\n    created_at, display_name, group_id, idempotency_key, label, member_count,\n    ownership, parent_id, parent_path, soft_deleted_at, state,\n    suspension_reason, updated_at\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -20376,6 +20377,7 @@
               "member_count",
               "ownership",
               "parent_id",
+              "parent_path",
               "soft_deleted_at",
               "state",
               "suspension_reason",
@@ -20510,7 +20512,7 @@
             "full": "avr group edit",
             "is_group": false,
             "short_help": "Rename a group or change its label.",
-            "help": "Rename a group or change its label.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nOnly the options you pass change; --label '' clears the label.\n\n\b\nExamples:\n    avr group edit Platform/CI --name Builds\n    avr group edit Platform/CI --label ''\n\n\b\nJSON FIELDS\n    created_at, display_name, group_id, label, member_count, ownership,\n    parent_id, soft_deleted_at, state, suspension_reason, updated_at\n",
+            "help": "Rename a group or change its label.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path after the edit, built from its parents as read\nbefore it, and --json '*' holds that in path beside group_id.\n\nOnly the options you pass change; --label '' clears the label.\n\n\b\nExamples:\n    avr group edit Platform/CI --name Builds\n    avr group edit Platform/CI --label ''\n\n\b\nJSON FIELDS\n    created_at, display_name, group_id, label, member_count, ownership,\n    parent_id, path, soft_deleted_at, state, suspension_reason, updated_at\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -20635,6 +20637,7 @@
               "member_count",
               "ownership",
               "parent_id",
+              "path",
               "soft_deleted_at",
               "state",
               "suspension_reason",
@@ -21443,7 +21446,7 @@
                 "full": "avr group limit clear",
                 "is_group": false,
                 "short_help": "Remove a group's own vCPU limit.",
-                "help": "Remove a group's own vCPU limit.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nAsks first unless --yes is passed. Limits on parent groups still apply.\n\n\b\nExamples:\n    avr group limit clear Platform/CI --yes\n\n\b\nJSON FIELDS\n    cleared, group_id, limit_key\n",
+                "help": "Remove a group's own vCPU limit.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nAsks first unless --yes is passed. Limits on parent groups still apply.\n\n\b\nExamples:\n    avr group limit clear Platform/CI --yes\n\n\b\nJSON FIELDS\n    cleared, group_id, group_path, limit_key\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -21546,6 +21549,7 @@
                 "json_fields": [
                   "cleared",
                   "group_id",
+                  "group_path",
                   "limit_key"
                 ],
                 "subcommands": []
@@ -21665,7 +21669,7 @@
                 "full": "avr group limit set",
                 "is_group": false,
                 "short_help": "Set a group's own vCPU limit.",
-                "help": "Set a group's own vCPU limit.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nAsks first unless --yes is passed or the change raises or keeps the\ngroup's own limit: a first limit or a lower one can make new jobs wait.\nRunning jobs keep running.\n\n\b\nExamples:\n    avr group limit set Platform/CI --max-vcpu 64\n\n\b\nJSON FIELDS\n    group_id, inherited, kind, limit_key, limit_type, period, previous_value,\n    timezone, value\n",
+                "help": "Set a group's own vCPU limit.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nAsks first unless --yes is passed or the change raises or keeps the\ngroup's own limit: a first limit or a lower one can make new jobs wait.\nRunning jobs keep running.\n\n\b\nExamples:\n    avr group limit set Platform/CI --max-vcpu 64\n\n\b\nJSON FIELDS\n    group_id, group_path, inherited, kind, limit_key, limit_type, period,\n    previous_value, timezone, value\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -21785,6 +21789,7 @@
                 ],
                 "json_fields": [
                   "group_id",
+                  "group_path",
                   "inherited",
                   "kind",
                   "limit_key",
@@ -21934,7 +21939,7 @@
                 "full": "avr group member add",
                 "is_group": false,
                 "short_help": "Add members to a group.",
-                "help": "Add members to a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command adds them all in one change, up to 250, and reports\neach member's result; a member already in the state asked for counts\nas done, so a rerun is safe.\n\n\b\nExamples:\n    avr group member add Platform/CI @me\n    avr group member add Platform/CI usr-0123456789abcdef0123456789abcdef\n    avr group member add Platform/CI --file members.txt\n\n\b\nJSON FIELDS\n    action, detail, member, status, user_id\n",
+                "help": "Add members to a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command adds them all in one change, up to 250, and reports\neach member's result; a member already in the state asked for counts\nas done, so a rerun is safe.\n\n\b\nExamples:\n    avr group member add Platform/CI @me\n    avr group member add Platform/CI usr-0123456789abcdef0123456789abcdef\n    avr group member add Platform/CI --file members.txt\n\n\b\nJSON FIELDS\n    action, detail, group_id, group_path, member, status, user_id\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -22054,6 +22059,8 @@
                 "json_fields": [
                   "action",
                   "detail",
+                  "group_id",
+                  "group_path",
                   "member",
                   "status",
                   "user_id"
@@ -22192,7 +22199,7 @@
                 "full": "avr group member remove",
                 "is_group": false,
                 "short_help": "Remove members from a group.",
-                "help": "Remove members from a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command removes them all in one change, up to 250, and reports\neach member's result; a member already in the state asked for counts\nas done, so a rerun is safe.\nLists the members and asks first unless --yes is passed; reading\nmembers from standard input (--file -) needs --yes.\n\n\b\nExamples:\n    avr group member remove Platform/CI @me\n    avr group member remove Platform/CI usr-0123456789abcdef0123456789abcdef\n    avr group member remove Platform/CI --file members.txt\n\n\b\nJSON FIELDS\n    action, detail, member, status, user_id\n",
+                "help": "Remove members from a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command removes them all in one change, up to 250, and reports\neach member's result; a member already in the state asked for counts\nas done, so a rerun is safe.\nLists the members and asks first unless --yes is passed; reading\nmembers from standard input (--file -) needs --yes.\n\n\b\nExamples:\n    avr group member remove Platform/CI @me\n    avr group member remove Platform/CI usr-0123456789abcdef0123456789abcdef\n    avr group member remove Platform/CI --file members.txt\n\n\b\nJSON FIELDS\n    action, detail, group_id, group_path, member, status, user_id\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -22331,6 +22338,8 @@
                 "json_fields": [
                   "action",
                   "detail",
+                  "group_id",
+                  "group_path",
                   "member",
                   "status",
                   "user_id"

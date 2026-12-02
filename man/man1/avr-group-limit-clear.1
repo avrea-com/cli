@@ -9,6 +9,8 @@ Remove a group's own vCPU limit.
 .PP
 GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
 .PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
 Asks first unless --yes is passed. Limits on parent groups still apply.
 .PP
 .RS 4
@@ -21,7 +23,7 @@ Examples:
 .RS 4
 .nf
 JSON FIELDS
-    cleared, group_id, limit_key
+    cleared, group_id, group_path, limit_key
 .fi
 .RE
 .SH ARGUMENTS

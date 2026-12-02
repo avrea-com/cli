@@ -91,6 +91,10 @@ func serviceTokenDescription(path string) docgen.Description {
 				"The API may ask for a recent sign-in; the command then exits 4 and says\n" +
 				"to sign in again.\n" +
 				"\n" +
+				"The result names the group --group resolved. When it was given by\n" +
+				"name or path the result shows its path, and --json '*' holds it in\n" +
+				"group_path beside group_id.\n" +
+				"\n" +
 				groupOptionHelp +
 				"\n" +
 				serviceTokenSecretJSONHelp +
@@ -102,9 +106,7 @@ func serviceTokenDescription(path string) docgen.Description {
 				"    avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5\n" +
 				"    avr service-token create --name ci --group <group-id> --repo acme/api --json token --jq .token\n" +
 				"\n" +
-				"\b\n" +
-				"JSON FIELDS\n" +
-				serviceTokenJSONFields + ", token\n",
+				jsonFieldsHelp(serviceTokenCreateFields),
 			Short:          "Create a service token and print its secret once.",
 			CompletionHelp: "Create a service token and print its...",
 			Parameters: append(append(append([]docgen.Parameter{

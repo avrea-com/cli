@@ -9,6 +9,8 @@ Create a group below a parent group.
 .PP
 NAME is the new group's name, unique below its parent. --parent names the parent like GROUP in other group commands; the root group, Organization unless renamed, takes groups at the top of the tree.
 .PP
+The result names the parent that was resolved. When --parent gave a name or path it shows the parent's path, and --json '*' holds it in parent_path beside parent_id; group_id is the new group.
+.PP
 Each create sends an idempotency key, printed to standard error before the request. If the response is lost, rerun the same command with --idempotency-key KEY: it returns the group that create made instead of making a second one. A key belongs to one parent, name and label.
 .PP
 .RS 4
@@ -23,8 +25,8 @@ Examples:
 .nf
 JSON FIELDS
     created_at, display_name, group_id, idempotency_key, label, member_count,
-    ownership, parent_id, soft_deleted_at, state, suspension_reason,
-    updated_at
+    ownership, parent_id, parent_path, soft_deleted_at, state,
+    suspension_reason, updated_at
 .fi
 .RE
 .SH ARGUMENTS

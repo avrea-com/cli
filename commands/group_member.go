@@ -24,7 +24,7 @@ import (
 
 var groupMemberFields = []string{"user_id", "name", "email", "source", "stale_sources", "added_at"}
 
-var groupMemberResultFields = []string{"member", "user_id", "action", "status", "detail"}
+var groupMemberResultFields = []string{"group_id", "group_path", "member", "user_id", "action", "status", "detail"}
 
 // groupMemberPageLimit is the largest page GET .../members serves.
 const groupMemberPageLimit = 250
@@ -466,10 +466,13 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		if err != nil {
 			return groupFailure(cfg, err, refusal)
 		}
+		for _, row := range rows {
+			row["group_id"], row["group_path"] = group.id, group.pathValue()
+		}
 		if cmd.Flags().Changed("json") {
 			err = o.list(cmd, d, rows, groupMemberResultFields)
 		} else {
-			err = renderGroupMemberResults(d, rows)
+			err = renderGroupMemberResults(d, group, rows)
 		}
 		summary := bulkSummary("member", rows, 0, check)
 		if err != nil {
@@ -578,13 +581,22 @@ func bulkSummary(noun string, rows []map[string]any, extra int, check string) st
 	return strings.Join(lines, "\n")
 }
 
-func renderGroupMemberResults(d Dependencies, rows []map[string]any) error {
+func renderGroupMemberResults(d Dependencies, group groupRef, rows []map[string]any) error {
 	cells := make([][]string, 0, len(rows))
 	for _, row := range rows {
 		cells = append(cells, []string{fieldText(row, "member"), fieldText(row, "user_id"), groupMemberOutcome(row)})
 	}
+	// The group the change resolved is named with every result. A piped
+	// table keeps its columns, so there it goes to standard error.
+	named := "Group " + output.CellText(group.display())
 	if !d.IsTerminal() {
+		// The table is the result; a note that cannot be written does not
+		// keep it back.
+		_, _ = fmt.Fprintln(d.Err, named)
 		return output.Table(d.Out, []string{"member", "user_id", "result"}, cells, true)
+	}
+	if _, err := fmt.Fprintln(d.Out, named); err != nil {
+		return err
 	}
 	return output.Grid(d.Out, []string{"Member", "User ID", "Result"}, cells)
 }

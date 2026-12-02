@@ -9,6 +9,8 @@ Set a group's own vCPU limit.
 .PP
 GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
 .PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
 Asks first unless --yes is passed or the change raises or keeps the group's own limit: a first limit or a lower one can make new jobs wait. Running jobs keep running.
 .PP
 .RS 4
@@ -21,8 +23,8 @@ Examples:
 .RS 4
 .nf
 JSON FIELDS
-    group_id, inherited, kind, limit_key, limit_type, period, previous_value,
-    timezone, value
+    group_id, group_path, inherited, kind, limit_key, limit_type, period,
+    previous_value, timezone, value
 .fi
 .RE
 .SH ARGUMENTS
