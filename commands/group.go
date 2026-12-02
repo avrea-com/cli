@@ -27,7 +27,7 @@ const groupPageLimit = 250
 func NewGroup(deps Dependencies) *cobra.Command {
 	d := deps.defaults()
 	c := &cobra.Command{Use: "group", Aliases: []string{"groups"}, Short: "Build and manage the organization's group tree."}
-	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupLimit(d), newGroupUsage(d))
+	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupGrant(d), newGroupLimit(d), newGroupUsage(d))
 	return c
 }
 

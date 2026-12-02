@@ -31,6 +31,22 @@ func (c *Client) DataList(ctx context.Context, path string, query url.Values) (P
 	return decodePage(body)
 }
 
+// StrictDataList is DataList for a listing a command decides from. An answer
+// without its rows, or without a next cursor or an explicit final null one,
+// is refused: DataList would read either as a complete last page.
+func (c *Client) StrictDataList(ctx context.Context, path string, query url.Values) (Page, error) {
+	page, err := c.DataList(ctx, path, query)
+	switch {
+	case err != nil:
+		return page, err
+	case page.Fields["data"] == nil:
+		return page, errors.New("unexpected API response: the listing has no data")
+	case !HasPageCursor(page.Fields):
+		return page, errors.New("unexpected API response: the listing has no valid pagination cursor")
+	}
+	return page, nil
+}
+
 // PostList sends a read that carries its input in a POST body, such as an
 // email address kept out of URLs, and returns the listing it answers.
 func (c *Client) PostList(ctx context.Context, path string, body any) (Page, error) {

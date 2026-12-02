@@ -23,6 +23,18 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values) (map[st
 	return c.Do(ctx, http.MethodGet, path, nil)
 }
 
+// HasPageCursor checks that the response explicitly supplies a nonempty next
+// cursor or a final null cursor.
+func HasPageCursor(fields map[string]any) bool {
+	pagination, _ := fields["pagination"].(map[string]any)
+	next, exists := pagination["next_cursor"]
+	if next == nil {
+		return exists
+	}
+	cursor, ok := next.(string)
+	return ok && cursor != ""
+}
+
 func decodePage(body map[string]any) (Page, error) {
 	page := Page{Fields: body, Items: []map[string]any{}}
 	raw, ok := body["data"].([]any)

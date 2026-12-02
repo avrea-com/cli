@@ -20215,7 +20215,7 @@
         "full": "avr group",
         "is_group": true,
         "short_help": "Build and manage the organization's group tree.",
-        "help": "Build and manage the organization's group tree.\n\nGroups hold members, service tokens and vCPU limits. Organization\nmembers manage them while signed in (avr auth device-login or avr auth\nlogin); a personal access token or service token cannot. What you may\nchange depends on the groups you administer: `avr org governance` shows\nit.\n",
+        "help": "Build and manage the organization's group tree.\n\nGroups hold members, service tokens, vCPU limits and grants of access\nto resources. Organization members manage them while signed in (avr\nauth device-login or avr auth login); a personal access token or\nservice token cannot. What you may change depends on the groups you\nadminister: `avr org governance` shows it.\n",
         "epilog": null,
         "deprecated": false,
         "hidden": false,
@@ -20641,6 +20641,779 @@
               "updated_at"
             ],
             "subcommands": []
+          },
+          {
+            "name": "grant",
+            "path": [
+              "avr",
+              "group",
+              "grant"
+            ],
+            "full": "avr group grant",
+            "is_group": true,
+            "short_help": "List, add and remove a group's resource grants.",
+            "help": "List, add and remove a group's resource grants.\n\nA grant gives a group's members, and the members of its subgroups, a\nlevel of access to one object or to every object of a type: read, write\nor admin on VMs and on repositories hosted by Avrea, read on\ninstallations and organization firewall rules. Access to a repository\non a code host follows the code host, not a grant.\n\nYou can grant only access you hold yourself. A group's grants do not\nlist everyone with access: organization administrators and a VM's\ncreator reach objects without one, and the group's members also have\nthe grants of its parent groups. `avr org members access MEMBER`\nexplains what a member can reach and why.\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr group grant [OPTIONS] COMMAND [ARGS]...",
+            "params": [],
+            "subcommands": [
+              {
+                "name": "add",
+                "path": [
+                  "avr",
+                  "group",
+                  "grant",
+                  "add"
+                ],
+                "full": "avr group grant add",
+                "is_group": false,
+                "short_help": "Grant a group access to resources.",
+                "help": "Grant a group access to resources.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nName a VM or a repository hosted by Avrea with its level after a\ncolon: read, write or admin. A VM needs its level; a repository\nwithout one is granted at read. Installations and organization\nfirewall rules take read only. A type-wide option grants every object\nof the type, including later ones, at the level it is given;\n--all-firewall-rules grants read. The API refuses a level a type does\nnot take, and never grants above the access you hold yourself.\n\nThe command sends every grant in one change and reports each one's\nresult. A grant the group already holds on the same object is replaced\nat the new level, and one already at that level counts as done. When\ntwo people change the same grant, the last one wins, so a rerun also\nreplaces a level someone else set in between.\n\nWithout --yes the command reads the group's grants first, then lists\nthe changes and asks when one lowers a level, or gives admin or a\ntype-wide level the group does not already hold. A grant already at\nits level does not ask and is still sent.\n\n\b\nExamples:\n    avr group grant add Platform/CI --vm cvm-0123456789abcdef0123456789abcdef:write\n    avr group grant add Platform/CI --repo tools --repo deploy:write\n    avr group grant add Platform --all-vms read --all-firewall-rules --yes\n\n\b\nJSON FIELDS\n    access_level, action, detail, group_id, group_path, outcome,\n    previous_level, resource, resource_id, resource_type, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group grant add [OPTIONS] GROUP",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "repo",
+                    "kind": "option",
+                    "opts": [
+                      "-R",
+                      "--repo"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant access to one repository hosted by Avrea, by name or ID (rep-xxx), at read or the level after a colon. Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_repos",
+                    "kind": "option",
+                    "opts": [
+                      "--all-repos"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant access to every repository hosted by Avrea, including later ones, at this level.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null,
+                    "choices": [
+                      "read",
+                      "write",
+                      "admin"
+                    ]
+                  },
+                  {
+                    "name": "vm",
+                    "kind": "option",
+                    "opts": [
+                      "--vm"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant access to one VM, by ID (cvm-xxx), at the level after a colon. Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_vms",
+                    "kind": "option",
+                    "opts": [
+                      "--all-vms"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant access to every VM, including later ones, at this level.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null,
+                    "choices": [
+                      "read",
+                      "write",
+                      "admin"
+                    ]
+                  },
+                  {
+                    "name": "installation",
+                    "kind": "option",
+                    "opts": [
+                      "--installation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant read access to one installation, by name or ID (ins-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_installations",
+                    "kind": "option",
+                    "opts": [
+                      "--all-installations"
+                    ],
+                    "secondary_opts": [],
+                    "type": "choice",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant access to every installation, including later ones, at this level.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null,
+                    "choices": [
+                      "read"
+                    ]
+                  },
+                  {
+                    "name": "firewall_rule",
+                    "kind": "option",
+                    "opts": [
+                      "--firewall-rule"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Grant read access to one organization egress firewall rule, by ID (efr-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_firewall_rules",
+                    "kind": "option",
+                    "opts": [
+                      "--all-firewall-rules"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Grant read access to every organization egress firewall rule, including later ones.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Change grants without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "access_level",
+                  "action",
+                  "detail",
+                  "group_id",
+                  "group_path",
+                  "outcome",
+                  "previous_level",
+                  "resource",
+                  "resource_id",
+                  "resource_type",
+                  "status"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "list",
+                "path": [
+                  "avr",
+                  "group",
+                  "grant",
+                  "list"
+                ],
+                "full": "avr group grant list",
+                "is_group": false,
+                "short_help": "List the grants a group holds, or the grants on one object.",
+                "help": "List the grants a group holds, or the grants on one object.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nPass GROUP for the grants the group holds itself, or one object option\nfor the grants on that object together with the grants on every object\nof its type. Name a repository hosted by Avrea or an installation by\nname or ID, a VM or a firewall rule by ID.\n\nYou see the grants of the groups you manage. An organization\nadministrator sees them all, including the selections of personal\naccess tokens and service tokens, which the token commands change.\n\n\b\nExamples:\n    avr group grant list Platform/CI\n    avr group grant list --vm cvm-0123456789abcdef0123456789abcdef\n    avr group grant list Platform/CI --json resource_type,resource_id,access_level\n\n\b\nJSON FIELDS\n    access_level, api_key_id, created_at, grant_id, granted_by, group_id,\n    group_path, principal_type, resource_id, resource_type, updated_at\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group grant list [OPTIONS] [GROUP]",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "repo",
+                    "kind": "option",
+                    "opts": [
+                      "-R",
+                      "--repo"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "List the grants that apply to one repository hosted by Avrea, by name or ID (rep-xxx).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "vm",
+                    "kind": "option",
+                    "opts": [
+                      "--vm"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "List the grants that apply to one VM, by ID (cvm-xxx).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "installation",
+                    "kind": "option",
+                    "opts": [
+                      "--installation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "List the grants that apply to one installation, by name or ID (ins-xxx).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "firewall_rule",
+                    "kind": "option",
+                    "opts": [
+                      "--firewall-rule"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "List the grants that apply to one organization egress firewall rule, by ID (efr-xxx).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "limit",
+                    "kind": "option",
+                    "opts": [
+                      "-L",
+                      "--limit"
+                    ],
+                    "secondary_opts": [],
+                    "type": "integer range",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Max grants to return.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": 100
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "access_level",
+                  "api_key_id",
+                  "created_at",
+                  "grant_id",
+                  "granted_by",
+                  "group_id",
+                  "group_path",
+                  "principal_type",
+                  "resource_id",
+                  "resource_type",
+                  "updated_at"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "remove",
+                "path": [
+                  "avr",
+                  "group",
+                  "grant",
+                  "remove"
+                ],
+                "full": "avr group grant remove",
+                "is_group": false,
+                "short_help": "Remove a group's grants.",
+                "help": "Remove a group's grants.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nName each object as `avr group grant add` does, without a level. A\ntype-wide option removes the grant on every object of the type and\nleaves the grants on single objects. A grant on an object that is gone\nis removed by the object's ID, which `avr group grant list` shows.\n\nLists the grants and asks first unless --yes is passed. The command\nremoves them in one change and reports each one's result. Removing a\ngrant the group does not hold counts as done; its members may still\nhave the access through a type-wide grant or a parent group.\n\n\b\nExamples:\n    avr group grant remove Platform/CI --repo tools\n    avr group grant remove Platform --all-vms --yes\n\n\b\nJSON FIELDS\n    access_level, action, detail, group_id, group_path, outcome,\n    previous_level, resource, resource_id, resource_type, status\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group grant remove [OPTIONS] GROUP",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "repo",
+                    "kind": "option",
+                    "opts": [
+                      "-R",
+                      "--repo"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Remove the grant on one repository hosted by Avrea, by name or ID (rep-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_repos",
+                    "kind": "option",
+                    "opts": [
+                      "--all-repos"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove the grant on every repository hosted by Avrea; grants on single ones stay.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "vm",
+                    "kind": "option",
+                    "opts": [
+                      "--vm"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Remove the grant on one VM, by ID (cvm-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_vms",
+                    "kind": "option",
+                    "opts": [
+                      "--all-vms"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove the grant on every VM; grants on single ones stay.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "installation",
+                    "kind": "option",
+                    "opts": [
+                      "--installation"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Remove the grant on one installation, by name or ID (ins-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_installations",
+                    "kind": "option",
+                    "opts": [
+                      "--all-installations"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove the grant on every installation; grants on single ones stay.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "firewall_rule",
+                    "kind": "option",
+                    "opts": [
+                      "--firewall-rule"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": true,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Remove the grant on one organization egress firewall rule, by ID (efr-xxx). Repeatable.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "all_firewall_rules",
+                    "kind": "option",
+                    "opts": [
+                      "--all-firewall-rules"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove the grant on every organization egress firewall rule; grants on single ones stay.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "access_level",
+                  "action",
+                  "detail",
+                  "group_id",
+                  "group_path",
+                  "outcome",
+                  "previous_level",
+                  "resource",
+                  "resource_id",
+                  "resource_type",
+                  "status"
+                ],
+                "subcommands": []
+              }
+            ]
           },
           {
             "name": "limit",

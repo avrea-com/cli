@@ -7,7 +7,7 @@ avr-group \- Build and manage the organization's group tree.
 .SH DESCRIPTION
 Build and manage the organization's group tree.
 .PP
-Groups hold members, service tokens and vCPU limits. Organization members manage them while signed in (avr auth device-login or avr auth login); a personal access token or service token cannot. What you may change depends on the groups you administer: `avr org governance` shows it.
+Groups hold members, service tokens, vCPU limits and grants of access to resources. Organization members manage them while signed in (avr auth device-login or avr auth login); a personal access token or service token cannot. What you may change depends on the groups you administer: `avr org governance` shows it.
 .SH COMMANDS
 .TP
 create
@@ -18,6 +18,9 @@ Delete an empty group.
 .TP
 edit
 Rename a group or change its label.
+.TP
+grant
+List, add and remove a group's resource grants.
 .TP
 limit
 Show, set and clear a group's vCPU limit.
@@ -68,6 +71,7 @@ Show a group's details and path.
 .BR avr-group-create (1),
 .BR avr-group-delete (1),
 .BR avr-group-edit (1),
+.BR avr-group-grant (1),
 .BR avr-group-limit (1),
 .BR avr-group-list (1),
 .BR avr-group-member (1),

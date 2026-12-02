@@ -1,0 +1,36 @@
+.TH AVR\-GROUP\-GRANT 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-grant \- List, add and remove a group's resource grants.
+.SH SYNOPSIS
+.B avr group grant
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+List, add and remove a group's resource grants.
+.PP
+A grant gives a group's members, and the members of its subgroups, a level of access to one object or to every object of a type: read, write or admin on VMs and on repositories hosted by Avrea, read on installations and organization firewall rules. Access to a repository on a code host follows the code host, not a grant.
+.PP
+You can grant only access you hold yourself. A group's grants do not list everyone with access: organization administrators and a VM's creator reach objects without one, and the group's members also have the grants of its parent groups. `avr org members access MEMBER` explains what a member can reach and why.
+.SH COMMANDS
+.TP
+add
+Grant a group access to resources.
+.TP
+list
+List the grants a group holds, or the grants on one object.
+.TP
+remove
+Remove a group's grants.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group (1),
+.BR avr-group-create (1),
+.BR avr-group-delete (1),
+.BR avr-group-edit (1),
+.BR avr-group-limit (1),
+.BR avr-group-list (1),
+.BR avr-group-member (1),
+.BR avr-group-usage (1),
+.BR avr-group-view (1),
+.BR avr-group-grant-add (1),
+.BR avr-group-grant-list (1),
+.BR avr-group-grant-remove (1)

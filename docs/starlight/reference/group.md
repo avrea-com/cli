@@ -9,11 +9,11 @@ Build and manage the organization's group tree.
 avr group [OPTIONS] COMMAND [ARGS]...
 ```
 
-Groups hold members, service tokens and vCPU limits. Organization
-members manage them while signed in (avr auth device-login or avr auth
-login); a personal access token or service token cannot. What you may
-change depends on the groups you administer: `avr org governance` shows
-it.
+Groups hold members, service tokens, vCPU limits and grants of access
+to resources. Organization members manage them while signed in (avr
+auth device-login or avr auth login); a personal access token or
+service token cannot. What you may change depends on the groups you
+administer: `avr org governance` shows it.
 
 ## Subcommands
 
@@ -135,6 +135,188 @@ avr group edit Platform/CI --label ''
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - <code class="cli-flag">&#x2D;&#x2D;name</code> <code class="cli-value">&lt;TEXT&gt;</code> — The group's new name.
 - <code class="cli-flag">&#x2D;&#x2D;label</code> <code class="cli-value">&lt;TEXT&gt;</code> — The group's new label; an empty value clears it.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+### `avr group grant`
+
+List, add and remove a group's resource grants.
+
+```sh
+avr group grant [OPTIONS] COMMAND [ARGS]...
+```
+
+A grant gives a group's members, and the members of its subgroups, a
+level of access to one object or to every object of a type: read, write
+or admin on VMs and on repositories hosted by Avrea, read on
+installations and organization firewall rules. Access to a repository
+on a code host follows the code host, not a grant.
+
+You can grant only access you hold yourself. A group's grants do not
+list everyone with access: organization administrators and a VM's
+creator reach objects without one, and the group's members also have
+the grants of its parent groups. `avr org members access MEMBER`
+explains what a member can reach and why.
+
+#### `avr group grant add`
+
+Grant a group access to resources.
+
+```sh
+avr group grant add [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Name a VM or a repository hosted by Avrea with its level after a
+colon: read, write or admin. A VM needs its level; a repository
+without one is granted at read. Installations and organization
+firewall rules take read only. A type-wide option grants every object
+of the type, including later ones, at the level it is given;
+--all-firewall-rules grants read. The API refuses a level a type does
+not take, and never grants above the access you hold yourself.
+
+The command sends every grant in one change and reports each one's
+result. A grant the group already holds on the same object is replaced
+at the new level, and one already at that level counts as done. When
+two people change the same grant, the last one wins, so a rerun also
+replaces a level someone else set in between.
+
+Without --yes the command reads the group's grants first, then lists
+the changes and asks when one lowers a level, or gives admin or a
+type-wide level the group does not already hold. A grant already at
+its level does not ask and is still sent.
+
+**Examples**
+
+```sh
+avr group grant add Platform/CI --vm cvm-0123456789abcdef0123456789abcdef:write
+avr group grant add Platform/CI --repo tools --repo deploy:write
+avr group grant add Platform --all-vms read --all-firewall-rules --yes
+```
+
+**JSON FIELDS**
+
+`access_level`, `action`, `detail`, `group_id`, `group_path`, `outcome`, `previous_level`, `resource`, `resource_id`, `resource_type`, `status`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-R, &#x2D;&#x2D;repo</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant access to one repository hosted by Avrea, by name or ID (rep-xxx), at read or the level after a colon. Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-repos</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant access to every repository hosted by Avrea, including later ones, at this level. _(choices: `read`, `write`, `admin`)_
+- <code class="cli-flag">&#x2D;&#x2D;vm</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant access to one VM, by ID (cvm-xxx), at the level after a colon. Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-vms</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant access to every VM, including later ones, at this level. _(choices: `read`, `write`, `admin`)_
+- <code class="cli-flag">&#x2D;&#x2D;installation</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant read access to one installation, by name or ID (ins-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-installations</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant access to every installation, including later ones, at this level. _(choices: `read`)_
+- <code class="cli-flag">&#x2D;&#x2D;firewall-rule</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant read access to one organization egress firewall rule, by ID (efr-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-firewall-rules</code> — Grant read access to every organization egress firewall rule, including later ones.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Change grants without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group grant list`
+
+List the grants a group holds, or the grants on one object.
+
+```sh
+avr group grant list [OPTIONS] [GROUP]
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Pass GROUP for the grants the group holds itself, or one object option
+for the grants on that object together with the grants on every object
+of its type. Name a repository hosted by Avrea or an installation by
+name or ID, a VM or a firewall rule by ID.
+
+You see the grants of the groups you manage. An organization
+administrator sees them all, including the selections of personal
+access tokens and service tokens, which the token commands change.
+
+**Examples**
+
+```sh
+avr group grant list Platform/CI
+avr group grant list --vm cvm-0123456789abcdef0123456789abcdef
+avr group grant list Platform/CI --json resource_type,resource_id,access_level
+```
+
+**JSON FIELDS**
+
+`access_level`, `api_key_id`, `created_at`, `grant_id`, `granted_by`, `group_id`, `group_path`, `principal_type`, `resource_id`, `resource_type`, `updated_at`
+
+**Arguments**
+
+- <code class="cli-arg">[GROUP]</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-R, &#x2D;&#x2D;repo</code> <code class="cli-value">&lt;TEXT&gt;</code> — List the grants that apply to one repository hosted by Avrea, by name or ID (rep-xxx).
+- <code class="cli-flag">&#x2D;&#x2D;vm</code> <code class="cli-value">&lt;TEXT&gt;</code> — List the grants that apply to one VM, by ID (cvm-xxx).
+- <code class="cli-flag">&#x2D;&#x2D;installation</code> <code class="cli-value">&lt;TEXT&gt;</code> — List the grants that apply to one installation, by name or ID (ins-xxx).
+- <code class="cli-flag">&#x2D;&#x2D;firewall-rule</code> <code class="cli-value">&lt;TEXT&gt;</code> — List the grants that apply to one organization egress firewall rule, by ID (efr-xxx).
+- <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max grants to return. _(default: `100`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group grant remove`
+
+Remove a group's grants.
+
+```sh
+avr group grant remove [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Name each object as `avr group grant add` does, without a level. A
+type-wide option removes the grant on every object of the type and
+leaves the grants on single objects. A grant on an object that is gone
+is removed by the object's ID, which `avr group grant list` shows.
+
+Lists the grants and asks first unless --yes is passed. The command
+removes them in one change and reports each one's result. Removing a
+grant the group does not hold counts as done; its members may still
+have the access through a type-wide grant or a parent group.
+
+**Examples**
+
+```sh
+avr group grant remove Platform/CI --repo tools
+avr group grant remove Platform --all-vms --yes
+```
+
+**JSON FIELDS**
+
+`access_level`, `action`, `detail`, `group_id`, `group_path`, `outcome`, `previous_level`, `resource`, `resource_id`, `resource_type`, `status`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-R, &#x2D;&#x2D;repo</code> <code class="cli-value">&lt;TEXT&gt;</code> — Remove the grant on one repository hosted by Avrea, by name or ID (rep-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-repos</code> — Remove the grant on every repository hosted by Avrea; grants on single ones stay.
+- <code class="cli-flag">&#x2D;&#x2D;vm</code> <code class="cli-value">&lt;TEXT&gt;</code> — Remove the grant on one VM, by ID (cvm-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-vms</code> — Remove the grant on every VM; grants on single ones stay.
+- <code class="cli-flag">&#x2D;&#x2D;installation</code> <code class="cli-value">&lt;TEXT&gt;</code> — Remove the grant on one installation, by name or ID (ins-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-installations</code> — Remove the grant on every installation; grants on single ones stay.
+- <code class="cli-flag">&#x2D;&#x2D;firewall-rule</code> <code class="cli-value">&lt;TEXT&gt;</code> — Remove the grant on one organization egress firewall rule, by ID (efr-xxx). Repeatable. _(repeatable)_
+- <code class="cli-flag">&#x2D;&#x2D;all-firewall-rules</code> — Remove the grant on every organization egress firewall rule; grants on single ones stay.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Remove without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 

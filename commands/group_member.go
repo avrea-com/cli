@@ -471,7 +471,7 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		} else {
 			err = renderGroupMemberResults(d, rows)
 		}
-		summary := bulkSummary("member", rows, check)
+		summary := bulkSummary("member", rows, 0, check)
 		if err != nil {
 			// The summary can be the only report that a member did not
 			// change, so an output failure must not hide it.
@@ -548,12 +548,12 @@ func groupMemberResults(action string, members []memberRef, response map[string]
 // bulkSummary is the error that fails a bulk command unless every item, named
 // by noun, was changed or already in place, counting refusals apart from
 // unknown outcomes, which check tells how to verify; it is empty otherwise.
-func bulkSummary(noun string, rows []map[string]any, check string) string {
+func bulkSummary(noun string, rows []map[string]any, extra int, check string) string {
 	counts := map[any]int{}
 	for _, row := range rows {
 		counts[row["status"]]++
 	}
-	if counts["error"] == 0 && counts["unknown"] == 0 {
+	if counts["error"] == 0 && counts["unknown"] == 0 && extra == 0 {
 		return ""
 	}
 	var parts []string
@@ -565,11 +565,17 @@ func bulkSummary(noun string, rows []map[string]any, check string) string {
 			parts = append(parts, fmt.Sprintf("%d %s", counts[part.status], part.label))
 		}
 	}
-	message := "Error: Not every " + noun + " was changed: " + strings.Join(parts, ", ") + "."
-	if counts["unknown"] > 0 {
-		message += "\n  Hint: " + check
+	var lines []string
+	if counts["error"] > 0 || counts["unknown"] > 0 {
+		lines = append(lines, "Error: Not every "+noun+" was changed: "+strings.Join(parts, ", ")+".")
 	}
-	return message
+	if extra > 0 {
+		lines = append(lines, fmt.Sprintf("Error: The API answered for %d %s(s) this command did not request.", extra, noun))
+	}
+	if counts["unknown"] > 0 || extra > 0 {
+		lines = append(lines, "  Hint: "+check)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func renderGroupMemberResults(d Dependencies, rows []map[string]any) error {

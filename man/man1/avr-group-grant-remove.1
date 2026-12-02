@@ -1,0 +1,76 @@
+.TH AVR\-GROUP\-GRANT\-REMOVE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-grant-remove \- Remove a group's grants.
+.SH SYNOPSIS
+.B avr group grant remove
+[OPTIONS] GROUP
+.SH DESCRIPTION
+Remove a group's grants.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+Name each object as `avr group grant add` does, without a level. A type-wide option removes the grant on every object of the type and leaves the grants on single objects. A grant on an object that is gone is removed by the object's ID, which `avr group grant list` shows.
+.PP
+Lists the grants and asks first unless --yes is passed. The command removes them in one change and reports each one's result. Removing a grant the group does not hold counts as done; its members may still have the access through a type-wide grant or a parent group.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group grant remove Platform/CI --repo tools
+    avr group grant remove Platform --all-vms --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    access_level, action, detail, group_id, group_path, outcome,
+    previous_level, resource, resource_id, resource_type, status
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-R\fR, \fB\-\-repo\fR \fITEXT\fR
+Remove the grant on one repository hosted by Avrea, by name or ID (rep-xxx). Repeatable. (repeatable)
+.TP
+\fB\-\-all\-repos\fR
+Remove the grant on every repository hosted by Avrea; grants on single ones stay.
+.TP
+\fB\-\-vm\fR \fITEXT\fR
+Remove the grant on one VM, by ID (cvm-xxx). Repeatable. (repeatable)
+.TP
+\fB\-\-all\-vms\fR
+Remove the grant on every VM; grants on single ones stay.
+.TP
+\fB\-\-installation\fR \fITEXT\fR
+Remove the grant on one installation, by name or ID (ins-xxx). Repeatable. (repeatable)
+.TP
+\fB\-\-all\-installations\fR
+Remove the grant on every installation; grants on single ones stay.
+.TP
+\fB\-\-firewall\-rule\fR \fITEXT\fR
+Remove the grant on one organization egress firewall rule, by ID (efr-xxx). Repeatable. (repeatable)
+.TP
+\fB\-\-all\-firewall\-rules\fR
+Remove the grant on every organization egress firewall rule; grants on single ones stay.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Remove without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-grant (1),
+.BR avr-group-grant-add (1),
+.BR avr-group-grant-list (1)

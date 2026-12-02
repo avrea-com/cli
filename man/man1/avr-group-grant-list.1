@@ -1,0 +1,65 @@
+.TH AVR\-GROUP\-GRANT\-LIST 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-grant-list \- List the grants a group holds, or the grants on one object.
+.SH SYNOPSIS
+.B avr group grant list
+[OPTIONS] [GROUP]
+.SH DESCRIPTION
+List the grants a group holds, or the grants on one object.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+Pass GROUP for the grants the group holds itself, or one object option for the grants on that object together with the grants on every object of its type. Name a repository hosted by Avrea or an installation by name or ID, a VM or a firewall rule by ID.
+.PP
+You see the grants of the groups you manage. An organization administrator sees them all, including the selections of personal access tokens and service tokens, which the token commands change.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group grant list Platform/CI
+    avr group grant list --vm cvm-0123456789abcdef0123456789abcdef
+    avr group grant list Platform/CI --json resource_type,resource_id,access_level
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    access_level, api_key_id, created_at, grant_id, granted_by, group_id,
+    group_path, principal_type, resource_id, resource_type, updated_at
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+[\fIGROUP\fR]
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-R\fR, \fB\-\-repo\fR \fITEXT\fR
+List the grants that apply to one repository hosted by Avrea, by name or ID (rep-xxx).
+.TP
+\fB\-\-vm\fR \fITEXT\fR
+List the grants that apply to one VM, by ID (cvm-xxx).
+.TP
+\fB\-\-installation\fR \fITEXT\fR
+List the grants that apply to one installation, by name or ID (ins-xxx).
+.TP
+\fB\-\-firewall\-rule\fR \fITEXT\fR
+List the grants that apply to one organization egress firewall rule, by ID (efr-xxx).
+.TP
+\fB\-L\fR, \fB\-\-limit\fR \fIINTEGER RANGE\fR
+Max grants to return. (default: 100)
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-grant (1),
+.BR avr-group-grant-add (1),
+.BR avr-group-grant-remove (1)
