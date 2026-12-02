@@ -186,7 +186,7 @@ func newOrgMembersRemove(d Dependencies) *cobra.Command {
 			return err
 		}
 		who := output.CellText(member.display())
-		if err = confirmChange(cmd, d, yes, "removing a member needs confirmation", "", "Remove "+who+" from the organization? They lose their access to it, and only a new invitation brings them back."); err != nil {
+		if err = confirmChange(cmd, d, yes, "removing a member needs confirmation", "", "Remove "+who+" from the organization? They lose their access to it, and only an invitation brings them back."); err != nil {
 			return err
 		}
 		check := checkBeforeRetry(orgMembersCommand(id)) + " A removed member is no longer listed."

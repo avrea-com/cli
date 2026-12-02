@@ -487,9 +487,11 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				"Asks first unless --yes is passed. Removal takes the member's group\n" +
 				"memberships, capability grants and pending invitations with it and\n" +
-				"cancels their queued jobs; running jobs finish. Where that is not\n" +
-				"available, removal ends only the membership. Only a new invitation\n" +
-				"brings the member back. You cannot remove yourself or the last\n" +
+				"cancels their queued jobs; running jobs finish, and only a new\n" +
+				"invitation brings the member back. Where that is not available,\n" +
+				"removal ends only the membership, and an invitation that is still\n" +
+				"pending can bring the member back: check `avr org invitation list`\n" +
+				"and revoke theirs. You cannot remove yourself or the last\n" +
 				"administrator.\n" +
 				"\n" +
 				"\b\n" +
@@ -549,9 +551,11 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				"Pass --email or --github-username. The person gets --role, user\n" +
 				"unless given, when accepting makes them a member; someone who is a\n" +
-				"member already keeps their role. Inviting with any role other than user\n" +
-				"asks first unless --yes is passed. Avrea may ask you to sign in again\n" +
-				"first.\n" +
+				"member already keeps their role. Accepting one invitation accepts the\n" +
+				"person's other pending invitations to the organization too, and a new\n" +
+				"member gets the most privileged role among them. Inviting with any role\n" +
+				"other than user asks first unless --yes is passed. Avrea may ask you to\n" +
+				"sign in again first.\n" +
 				"\n" +
 				"`avr org invitation collaborators` lists GitHub accounts to invite with\n" +
 				"their numeric IDs. With --github-user-id the ID names the account: a\n" +
@@ -642,8 +646,12 @@ func orgDescription(path string) docgen.Description {
 			Parameters: serviceTokenJSONParameters(),
 		}
 	case "avr org invitation accept", "avr org invitation decline":
-		short, body, fields, extra := "Accept an invitation and join its organization.", "Accepting makes you a member with the invitation's role; if you are\n"+
-			"a member already, your role stays as it is.\n", invitationAcceptFields, []docgen.Parameter(nil)
+		short, body, fields, extra := "Accept an invitation and join its organization.", "Accepting makes you a member and accepts your other pending\n"+
+			"invitations to the organization with it, such as one to your email\n"+
+			"address and one to your GitHub account. You join with the most\n"+
+			"privileged role among them, which can be higher than the role of\n"+
+			"the invitation you name; if you are a member already, your role\n"+
+			"stays as it is.\n", invitationAcceptFields, []docgen.Parameter(nil)
 		if path == "avr org invitation decline" {
 			short, body, fields, extra = "Decline an invitation.", "Asks first unless --yes is passed. Only a new invitation replaces a\n"+
 				"declined one.\n", invitationDeclineFields, []docgen.Parameter{groupYesOption("Decline without asking.")}

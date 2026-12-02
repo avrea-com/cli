@@ -768,13 +768,16 @@ func TestOrgMemberChangeRequiresReportedState(t *testing.T) {
 	}
 }
 
-func TestOrgInvitationAcceptPreservesExistingRole(t *testing.T) {
+// The membership's role can differ from the invitation's: for an existing
+// member, and for a new one whose other pending invitation offered more. The
+// answer does not say which, so the message reports both roles and no cause.
+func TestOrgInvitationAcceptReportsMembershipRole(t *testing.T) {
 	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}
 	record := map[string]any{"organization_id": otherOrg, "name": "Acme", "slug": "acme", "role": "billing_admin", "invitation_role": "user"}
 	h := newInviteeHarness(t, receivedAPI(t, rows, func(r manageRequest) (manageReply, bool) {
 		return manageReply{200, nil, manageJSON(t, map[string]any{"data": record})}, r.method == "POST"
 	}))
-	if code := h.run(t, "org", "invitation", "accept", invitationA); code != 0 || !strings.Contains(h.out.String(), "your role stays billing_admin") {
+	if code := h.run(t, "org", "invitation", "accept", invitationA); code != 0 || !strings.Contains(h.out.String(), "Joined Acme (acme) as billing_admin. The invitation named the role user.\n") || strings.Contains(h.out.String(), "already a member") {
 		t.Fatal(code, h.out, h.stderr)
 	}
 }

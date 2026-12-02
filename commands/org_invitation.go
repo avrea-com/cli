@@ -622,8 +622,10 @@ func newInvitationAnswer(d Dependencies, action string) *cobra.Command {
 		}
 		role, invited := fieldText(record, "role"), fieldText(record, "invitation_role")
 		message := "Joined " + output.CellText(fieldText(record, "name")+" ("+fieldText(record, "slug")+")") + " as " + output.CellText(role) + "."
+		// The role can differ for an existing member and when another pending
+		// invitation was accepted with this one; the answer does not say which.
 		if role != invited {
-			message += " You were already a member, so your role stays " + output.CellText(role) + " and not " + output.CellText(invited) + "."
+			message += " The invitation named the role " + output.CellText(invited) + "."
 		}
 		_, err = fmt.Fprintln(d.Out, message+"\nRun `avr config set org "+output.CellText(shellQuotePython(fieldText(record, "slug")))+"` to make it your default organization.")
 		return err

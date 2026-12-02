@@ -460,8 +460,12 @@ INVITATION is one of your pending invitations: its ID (oin-...), or
 the slug or ID of the organization it invites you to. `avr org
 invitation received` lists them. Needs no organization.
 
-Accepting makes you a member with the invitation's role; if you are
-a member already, your role stays as it is.
+Accepting makes you a member and accepts your other pending
+invitations to the organization with it, such as one to your email
+address and one to your GitHub account. You join with the most
+privileged role among them, which can be higher than the role of
+the invitation you name; if you are a member already, your role
+stays as it is.
 
 **Examples**
 
@@ -527,9 +531,11 @@ avr org invitation create [OPTIONS]
 
 Pass --email or --github-username. The person gets --role, user
 unless given, when accepting makes them a member; someone who is a
-member already keeps their role. Inviting with any role other than user
-asks first unless --yes is passed. Avrea may ask you to sign in again
-first.
+member already keeps their role. Accepting one invitation accepts the
+person's other pending invitations to the organization too, and a new
+member gets the most privileged role among them. Inviting with any role
+other than user asks first unless --yes is passed. Avrea may ask you to
+sign in again first.
 
 `avr org invitation collaborators` lists GitHub accounts to invite with
 their numeric IDs. With --github-user-id the ID names the account: a
@@ -867,9 +873,11 @@ the wrong person.
 
 Asks first unless --yes is passed. Removal takes the member's group
 memberships, capability grants and pending invitations with it and
-cancels their queued jobs; running jobs finish. Where that is not
-available, removal ends only the membership. Only a new invitation
-brings the member back. You cannot remove yourself or the last
+cancels their queued jobs; running jobs finish, and only a new
+invitation brings the member back. Where that is not available,
+removal ends only the membership, and an invitation that is still
+pending can bring the member back: check `avr org invitation list`
+and revoke theirs. You cannot remove yourself or the last
 administrator.
 
 **Examples**
