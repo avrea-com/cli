@@ -155,7 +155,7 @@ func (j *buildJob) resolveRepository(ctx context.Context) error {
 			// The cache belongs to the repository being built, not to the one
 			// avr happens to run in.
 			remote := buildGitOrigin(ctx, j.d, directory)
-			if name, platform = parseGitRemote(remote); name == "" {
+			if name, platform = remotePlatform(ctx, j.d, remote); name == "" {
 				return ctx.Err()
 			}
 			detected = true

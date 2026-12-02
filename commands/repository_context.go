@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/avrea-com/cli/client"
@@ -26,40 +27,127 @@ var repositoryIDPattern = lazyRegexp("^rep-[0-9a-f]{32}$")
 
 var scpRemote = lazyRegexp("^[^/@:]+@([^/:]+):(.+)$")
 
-func parseGitRemote(raw string) (name, platform string) {
+// gitRemote is an origin remote: the repository it names, the host and
+// whether git reaches that host over SSH.
+type gitRemote struct {
+	name, host string
+	ssh        bool
+}
+
+func parseRemote(raw string) gitRemote {
 	raw = strings.TrimPrefix(raw, "git+")
-	var host string
+	var r gitRemote
 	if parts := scpRemote().FindStringSubmatch(raw); parts != nil {
-		host, name = parts[1], parts[2]
+		r = gitRemote{name: parts[2], host: parts[1], ssh: true}
 	} else {
 		u, err := url.Parse(raw)
 		if err != nil {
-			return "", ""
+			return gitRemote{}
 		}
 		switch u.Scheme {
 		case "ssh", "http", "https", "git":
 		default:
-			return "", ""
+			return gitRemote{}
 		}
-		host, name = u.Hostname(), strings.TrimLeft(u.Path, "/")
+		r = gitRemote{name: strings.TrimLeft(u.Path, "/"), host: u.Hostname(), ssh: u.Scheme == "ssh"}
 	}
-	name = strings.TrimSuffix(name, ".git")
-	parts := strings.Split(name, "/")
+	r.name = strings.TrimSuffix(r.name, ".git")
+	parts := strings.Split(r.name, "/")
 	if len(parts) < 2 {
-		return "", ""
+		return gitRemote{}
 	}
 	for _, part := range parts {
 		if part == "" || part == "." || part == ".." {
-			return "", ""
+			return gitRemote{}
 		}
 	}
+	return r
+}
+
+// parseGitRemote names the repository of a remote, and its platform when the
+// host alone names one. remotePlatform also reads an SSH alias's real host.
+func parseGitRemote(raw string) (name, platform string) {
+	r := parseRemote(raw)
+	return r.name, hostPlatform(r.host)
+}
+
+// hostPlatform is the platform a Git host belongs to, if it is a known one.
+func hostPlatform(host string) string {
 	switch strings.ToLower(host) {
-	case "github.com":
-		platform = "github"
-	case "gitlab.com":
-		platform = "gitlab"
+	// The SSH-over-HTTPS-port hosts are documented at
+	// https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port
+	// and https://docs.gitlab.com/user/gitlab_com/#alternative-ssh-port.
+	case "github.com", "ssh.github.com":
+		return "github"
+	case "gitlab.com", "altssh.gitlab.com":
+		return "gitlab"
 	}
-	return name, platform
+	return ""
+}
+
+// remotePlatform is parseGitRemote for a command that acts on the platform.
+// An SSH remote's host may be an alias from the SSH configuration, so when
+// the host names no platform, it asks ssh for the real host.
+func remotePlatform(ctx context.Context, d Dependencies, raw string) (name, platform string) {
+	r := parseRemote(raw)
+	if r.name == "" {
+		return "", ""
+	}
+	platform = hostPlatform(r.host)
+	if platform == "" && r.ssh {
+		platform = hostPlatform(sshHostname(ctx, d, r.host))
+	}
+	return r.name, platform
+}
+
+// sshConfigTimeout bounds ssh -G, which reads configuration without
+// connecting.
+const sshConfigTimeout = 2 * time.Second
+
+type remoteHostsKey struct{}
+
+// remoteHosts remembers, within one invocation, the real host ssh named for
+// each host, or "" when it named none.
+type remoteHosts struct {
+	mu    sync.Mutex
+	names map[string]string
+}
+
+func withRemoteHosts(ctx context.Context) context.Context {
+	return context.WithValue(ctx, remoteHostsKey{}, &remoteHosts{names: map[string]string{}})
+}
+
+// sshHostname is the host ssh connects to for host, from the hostname line of
+// ssh -G, or "" when ssh cannot say. A host starting with "-" is never passed
+// on, as ssh would read it as an option.
+func sshHostname(ctx context.Context, d Dependencies, host string) string {
+	if host == "" || strings.HasPrefix(host, "-") {
+		return ""
+	}
+	state, _ := ctx.Value(remoteHostsKey{}).(*remoteHosts)
+	if state != nil {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		if name, ok := state.names[host]; ok {
+			return name
+		}
+	}
+	lookup, cancel := context.WithTimeout(ctx, sshConfigTimeout)
+	result, err := d.RunTool(lookup, ToolCommand{Args: []string{"ssh", "-G", "--", host}})
+	cancel()
+	name := ""
+	if err == nil && result.Code == 0 {
+		for line := range strings.Lines(result.Stdout) {
+			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "hostname "); ok {
+				name = strings.TrimSpace(value)
+				break
+			}
+		}
+	}
+	if state != nil && ctx.Err() == nil {
+		state.names[host] = name
+	}
+	return name
 }
 
 type missingRepository struct{ message string }
@@ -180,7 +268,7 @@ func detectRepository(ctx context.Context, d Dependencies, cfg config.Config) (n
 		if err != nil {
 			return "", "", false, ctx.Err()
 		}
-		name, platform = parseGitRemote(remote)
+		name, platform = remotePlatform(ctx, d, remote)
 		fromRemote = true
 	}
 	if name != "" && d.IsErrorTerminal() && d.Getenv("AVR_REPO") != name {

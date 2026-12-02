@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -756,12 +757,14 @@ func TestLocalRunFallsBackToTheRepositoryIDWithoutNamedRoutes(t *testing.T) {
 // A remote the named routes do not cover, on GitLab or behind an SSH host
 // alias, is looked up once and addressed by its ID.
 func TestLocalRunLooksUpARepositoryWhoseRemoteIsNotOnGitHub(t *testing.T) {
+	// An SSH alias whose real host ssh cannot name is not known to be GitHub.
 	for _, remote := range []string{"https://gitlab.com/acme/web.git", "git@github.com-work:acme/web.git"} {
 		t.Run(remote, func(t *testing.T) {
 			t.Chdir(snapshotRepository(t))
 			server := newLocalRunServer(t)
 			d, _, stderr, pushes := localRunDeps(t, server)
 			d.GitRemote = func(context.Context) (string, error) { return remote, nil }
+			d.RunTool = withSSHConfig(d.RunTool, &sshConfigTool{err: errors.New("no ssh")})
 			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
 			if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(*pushes) != 2 || len(server.dispatches) != 1 {
 				t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
@@ -791,5 +794,29 @@ func TestLocalRunLooksUpTheRepositoryToFindAWorkflowByName(t *testing.T) {
 	code := Execute(t.Context(), []string{"workflow", "run", "Build", "--local-head", "--no-watch"}, d)
 	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(server.dispatches) != 1 || server.dispatches[0]["workflow"] != avreaWorkflowFixture {
 		t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
+	}
+}
+
+// withSSHConfig sends ssh calls to tool and any other to run.
+func withSSHConfig(run func(context.Context, ToolCommand) (ToolResult, error), tool *sshConfigTool) func(context.Context, ToolCommand) (ToolResult, error) {
+	return func(ctx context.Context, command ToolCommand) (ToolResult, error) {
+		if command.Args[0] == "ssh" {
+			return tool.run(ctx, command)
+		}
+		return run(ctx, command)
+	}
+}
+
+// An SSH alias of github.com is GitHub, so the run addresses it by name.
+func TestLocalRunAddressesARepositoryBehindAnSSHAliasByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "git@github.com-work:acme/web.git", nil }
+	tool := &sshConfigTool{hostnames: map[string]string{"github.com-work": "github.com"}}
+	d.RunTool = withSSHConfig(d.RunTool, tool)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 0 || len(server.named) != 2 || len(*pushes) != 2 || len(tool.calls) != 1 {
+		t.Fatalf("code %d resolves %d named %q ssh %q stderr %q", code, server.resolves, server.named, tool.calls, stderr)
 	}
 }

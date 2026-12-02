@@ -34,7 +34,7 @@ func requiredNamedRepository(ctx context.Context, d Dependencies, cfg config.Con
 			if err != nil && ctx.Err() != nil {
 				return "", "", ctx.Err()
 			}
-			label, platform = parseGitRemote(remote)
+			label, platform = remotePlatform(ctx, d, remote)
 		}
 		if label == "" {
 			return "", "", &ExitError{1, "Error: Could not determine repository. Run from a git directory, pass --repo <org/name>, or set AVR_REPO."}

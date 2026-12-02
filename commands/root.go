@@ -376,7 +376,7 @@ func ExecuteRoot(ctx context.Context, root *cobra.Command, args []string, stderr
 	if finish != nil {
 		defer finishProfile(finish, stderr, &code)
 	}
-	ctx = context.WithValue(ctx, organizationSlugsKey{}, &organizationSlugs{})
+	ctx = withRemoteHosts(context.WithValue(ctx, organizationSlugsKey{}, &organizationSlugs{}))
 	root.SetArgs(expandTestsShorthand(root, args))
 	previousPreRun := root.PersistentPreRunE
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error { //nolint:contextcheck // Cobra installs ctx on the executed command.

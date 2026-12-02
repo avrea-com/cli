@@ -254,7 +254,7 @@ func newLocalRepository(ctx context.Context, d Dependencies, cfg config.Config, 
 	}
 	checkout, platform := "", ""
 	if err == nil {
-		checkout, platform = parseGitRemote(remote)
+		checkout, platform = remotePlatform(ctx, d, remote)
 	}
 	if checkout == "" {
 		return nil, &ExitError{1, "Error: This checkout has no origin remote naming a repository, so it cannot be matched to " + output.CellText(named) + ". Run from a checkout of that repository."}
