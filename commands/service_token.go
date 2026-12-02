@@ -436,6 +436,13 @@ func serviceTokenGrantLabel(grant map[string]any) (string, string) {
 	kind, resource := fieldText(grant, "resource_type"), fieldText(grant, "resource_id")
 	switch kind {
 	case "repository":
+		if resource == "" {
+			resource = "every repository"
+		}
+	case "installation":
+		if resource == "" {
+			resource = "every installation"
+		}
 	case "egress_firewall_rule":
 		kind = "firewall rule"
 		if resource == "" {

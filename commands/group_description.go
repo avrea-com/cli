@@ -204,6 +204,117 @@ func groupDescription(path string) docgen.Description {
 			Short:      short,
 			Parameters: groupParameters(groupMemberOptions(path == "avr group member remove")...),
 		}
+	case "avr group grant":
+		return docgen.Description{
+			Help: "List, add and remove a group's resource grants.\n" +
+				"\n" +
+				"A grant gives a group's members, and the members of its subgroups, a\n" +
+				"level of access to one object or to every object of a type: read, write\n" +
+				"or admin on VMs and on repositories hosted by Avrea, read on\n" +
+				"installations and organization firewall rules. Access to a repository\n" +
+				"on a code host follows the code host, not a grant.\n" +
+				"\n" +
+				"You can grant only access you hold yourself. A group's grants do not\n" +
+				"list everyone with access: organization administrators and a VM's\n" +
+				"creator reach objects without one, and the group's members also have\n" +
+				"the grants of its parent groups. `avr org members access MEMBER`\n" +
+				"explains what a member can reach and why.\n",
+			Short:    "List, add and remove a group's resource grants.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Grant a group access to resources.", AutoShort: true},
+				{Name: "list", Description: "List the grants a group holds, or the grants on one object.", AutoShort: true},
+				{Name: "remove", Description: "Remove a group's grants.", AutoShort: true},
+			},
+		}
+	case "avr group grant list":
+		return docgen.Description{
+			Help: "List the grants a group holds, or the grants on one object.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Pass GROUP for the grants the group holds itself, or one object option\n" +
+				"for the grants on that object together with the grants on every object\n" +
+				"of its type. Name a repository hosted by Avrea or an installation by\n" +
+				"name or ID, a VM or a firewall rule by ID.\n" +
+				"\n" +
+				"You see the grants of the groups you manage. An organization\n" +
+				"administrator sees them all, including the selections of personal\n" +
+				"access tokens and service tokens, which the token commands change.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group grant list Platform/CI\n" +
+				"    avr group grant list --vm cvm-0123456789abcdef0123456789abcdef\n" +
+				"    avr group grant list Platform/CI --json resource_type,resource_id,access_level\n" +
+				"\n" +
+				jsonFieldsHelp(groupGrantFields),
+			Short: "List the grants a group holds, or the grants on one object.",
+			Parameters: groupParameters(append(groupGrantParameters("list"),
+				docgen.Parameter{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max grants to return."), ShowDefault: true, Default: 100}, Suffix: "  [default: 100; x>=1]", CompletionKind: "IntRange"},
+			)...),
+		}
+	case "avr group grant add":
+		return docgen.Description{
+			Help: "Grant a group access to resources.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Name a VM or a repository hosted by Avrea with its level after a\n" +
+				"colon: read, write or admin. A VM needs its level; a repository\n" +
+				"without one is granted at read. Installations and organization\n" +
+				"firewall rules take read only. A type-wide option grants every object\n" +
+				"of the type, including later ones, at the level it is given;\n" +
+				"--all-firewall-rules grants read. The API refuses a level a type does\n" +
+				"not take, and never grants above the access you hold yourself.\n" +
+				"\n" +
+				"The command sends every grant in one change and reports each one's\n" +
+				"result. A grant the group already holds on the same object is replaced\n" +
+				"at the new level, and one already at that level counts as done. When\n" +
+				"two people change the same grant, the last one wins, so a rerun also\n" +
+				"replaces a level someone else set in between.\n" +
+				"\n" +
+				"Without --yes the command reads the group's grants first, then lists\n" +
+				"the changes and asks when one lowers a level, or gives admin or a\n" +
+				"type-wide level the group does not already hold. A grant already at\n" +
+				"its level does not ask and is still sent.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group grant add Platform/CI --vm cvm-0123456789abcdef0123456789abcdef:write\n" +
+				"    avr group grant add Platform/CI --repo tools --repo deploy:write\n" +
+				"    avr group grant add Platform --all-vms read --all-firewall-rules --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupGrantResultFields),
+			Short:      "Grant a group access to resources.",
+			Parameters: groupParameters(append(groupGrantParameters("add"), groupYesOption("Change grants without asking."))...),
+		}
+	case "avr group grant remove":
+		return docgen.Description{
+			Help: "Remove a group's grants.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Name each object as `avr group grant add` does, without a level. A\n" +
+				"type-wide option removes the grant on every object of the type and\n" +
+				"leaves the grants on single objects. A grant on an object that is gone\n" +
+				"is removed by the object's ID, which `avr group grant list` shows.\n" +
+				"\n" +
+				"Lists the grants and asks first unless --yes is passed. The command\n" +
+				"removes them in one change and reports each one's result. Removing a\n" +
+				"grant the group does not hold counts as done; its members may still\n" +
+				"have the access through a type-wide grant or a parent group.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group grant remove Platform/CI --repo tools\n" +
+				"    avr group grant remove Platform --all-vms --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupGrantResultFields),
+			Short:      "Remove a group's grants.",
+			Parameters: groupParameters(append(groupGrantParameters("remove"), groupYesOption("Remove without asking."))...),
+		}
 	case "avr group limit":
 		return docgen.Description{
 			Help: "Show, set and clear a group's vCPU limit.\n" +
@@ -295,11 +406,11 @@ func groupDescription(path string) docgen.Description {
 		return docgen.Description{
 			Help: "Build and manage the organization's group tree.\n" +
 				"\n" +
-				"Groups hold members, service tokens and vCPU limits. Organization\n" +
-				"members manage them while signed in (avr auth device-login or avr auth\n" +
-				"login); a personal access token or service token cannot. What you may\n" +
-				"change depends on the groups you administer: `avr org governance` shows\n" +
-				"it.\n",
+				"Groups hold members, service tokens, vCPU limits and grants of access\n" +
+				"to resources. Organization members manage them while signed in (avr\n" +
+				"auth device-login or avr auth login); a personal access token or\n" +
+				"service token cannot. What you may change depends on the groups you\n" +
+				"administer: `avr org governance` shows it.\n",
 			Short:    "Build and manage the organization's group tree.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
@@ -307,6 +418,7 @@ func groupDescription(path string) docgen.Description {
 				{Name: "create", Description: "Create a group below a parent group.", AutoShort: true},
 				{Name: "delete", Description: "Delete an empty group.", AutoShort: true},
 				{Name: "edit", Description: "Rename a group or change its label.", AutoShort: true},
+				{Name: "grant", Description: "List, add and remove a group's resource grants.", AutoShort: true},
 				{Name: "limit", Description: "Show, set and clear a group's vCPU limit.", AutoShort: true},
 				{Name: "list", Description: "List the organization's groups by path.", AutoShort: true},
 				{Name: "member", Description: "List, add and remove a group's members.", AutoShort: true},
@@ -324,4 +436,54 @@ func groupMemberOptions(remove bool) []docgen.Parameter {
 		options = append(options, groupYesOption("Remove without asking."))
 	}
 	return options
+}
+
+// groupGrantParameters describes the grant options of `group grant` mode:
+// list, add or remove.
+func groupGrantParameters(mode string) []docgen.Parameter {
+	var parameters []docgen.Parameter
+	for _, t := range groupGrantTypes {
+		_, noun := groupGrantNouns(t.kind)
+		// The ID's shape as the other commands' options show it.
+		named := "by name or ID (" + t.prefix + "xxx)"
+		if t.kind == "customer_vm" || t.kind == "egress_firewall_rule" {
+			named = "by ID (" + t.prefix + "xxx)"
+		}
+		object, every := "", ""
+		switch mode {
+		case "list":
+			object = "List the grants that apply to one " + noun + ", " + named + "."
+		case "add":
+			object = "Grant access to one " + noun + ", " + named + ", at read or the level after a colon. Repeatable."
+			switch {
+			case t.levelRequired:
+				object = "Grant access to one " + noun + ", " + named + ", at the level after a colon. Repeatable."
+			case len(t.levels) == 1:
+				object = "Grant " + t.levels[0] + " access to one " + noun + ", " + named + ". Repeatable."
+			}
+			every = "Grant access to every " + noun + ", including later ones, at this level."
+			if t.levelless {
+				every = "Grant read access to every " + noun + ", including later ones."
+			}
+		case "remove":
+			object = "Remove the grant on one " + noun + ", " + named + ". Repeatable."
+			every = "Remove the grant on every " + noun + "; grants on single ones stay."
+		}
+		opts := []string{"--" + t.flag}
+		if t.flag == "repo" {
+			opts = []string{"-R", "--repo"}
+		}
+		name := strings.ReplaceAll(t.flag, "-", "_")
+		parameters = append(parameters, docgen.Parameter{Param: docgen.Param{Name: name, Kind: "option", Opts: opts, Type: "text", Multiple: mode != "list", Nargs: 1, Help: descriptionText(object)}, CompletionKind: "String"})
+		all := docgen.Parameter{Param: docgen.Param{Name: strings.ReplaceAll(t.all, "-", "_"), Kind: "option", Opts: []string{"--" + t.all}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText(every)}, CompletionKind: "Bool"}
+		switch {
+		case mode == "list":
+			continue
+		case mode == "add" && !t.levelless:
+			// The parser lowercases a level, so completion matches in any case.
+			all.Type, all.IsFlag, all.Choices, all.CompletionKind = "choice", false, t.levels, "Choice"
+		}
+		parameters = append(parameters, all)
+	}
+	return parameters
 }

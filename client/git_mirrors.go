@@ -36,15 +36,8 @@ func (c *Client) GitClusters(ctx context.Context, org string, query url.Values) 
 			return Page{}, errors.New("unexpected response while listing mirror locations")
 		}
 	}
-	pagination, ok := fields["pagination"].(map[string]any)
-	next, exists := pagination["next_cursor"]
-	if !ok || !exists {
+	if !HasPageCursor(fields) {
 		return Page{}, errors.New("unexpected pagination response while listing mirror locations")
-	}
-	if next != nil {
-		if cursor, ok := next.(string); !ok || cursor == "" {
-			return Page{}, errors.New("unexpected pagination response while listing mirror locations")
-		}
 	}
 	return decodePage(fields)
 }

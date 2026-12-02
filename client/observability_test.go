@@ -101,6 +101,7 @@ func TestObservabilityRefusesCredentialRedirects(t *testing.T) {
 }
 
 func TestObservabilityBoundsFrameSize(t *testing.T) {
+	releasePeer := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
@@ -110,17 +111,25 @@ func TestObservabilityBoundsFrameSize(t *testing.T) {
 		defer func() { _ = conn.CloseNow() }()
 		// The peer may close as soon as the frame's size is known.
 		_ = conn.Write(r.Context(), websocket.MessageText, []byte(strings.Repeat("x", (16<<20)+1)))
+		<-releasePeer // The peer closing must not stand in for a read-limit error.
 	}))
 	defer server.Close()
+	defer close(releasePeer)
 	c := New(config.Config{Host: server.URL}, server.Client(), "test")
 	stream, err := c.OpenObservability(t.Context(), "/stream", "metrics", 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stream.Close()
-	data, err := stream.Next(t.Context(), 5*time.Second)
-	if data != nil || err == nil {
-		t.Fatal("oversized frame was not rejected", len(data), err)
+	// Read the frame result directly so an idle tick cannot end the assertion.
+	var result streamResult
+	select {
+	case result = <-stream.results:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no frame result")
+	}
+	if result.data != nil || result.err == nil {
+		t.Fatal("oversized frame was not rejected", len(result.data), result.err)
 	}
 }
 

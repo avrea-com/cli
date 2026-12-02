@@ -249,6 +249,13 @@ func TestAPIContract(t *testing.T) {
 		{"org invitation collaborators --search octo --order repository_count.desc --limit 17", "GET " + org + "/github-collaborators"},
 		{"org invitation received", "GET /users/me/invitations"},
 		{"org invitation accept " + invitationA, "GET /users/me/invitations"},
+		{"group grant list " + manageGroupID + " --limit 17", "GET " + org + "/resource-grants"},
+		{"group grant list --vm " + grantVM, "GET " + org + "/resource-grants"},
+		{"group grant add " + manageGroupID + " --vm " + grantVM + ":write", "GET " + org + "/resource-grants"},
+		{"group grant add " + manageGroupID + " --vm " + grantVM + ":write --all-firewall-rules --yes", "POST " + org + "/resource-grants/bulk"},
+		{"group grant add " + manageGroupID + " --repo tools --yes", "GET " + org + "/repos"},
+		{"group grant add " + manageGroupID + " --installation acme --yes", "GET " + org + "/installations"},
+		{"group grant remove " + manageGroupID + " --all-vms --yes", "POST " + org + "/resource-grants/bulk"},
 		{"builder list --state running --limit 17", "GET " + org + "/builder-sessions"},
 	}
 	for _, tc := range cases {

@@ -70,6 +70,13 @@ func invalidRepositoryFormat(repo string) error {
 	return fmt.Errorf("invalid repository format: %q\nUse org/repo (e.g. acme/web) or a repo ID (rep-...)", output.CellText(repo))
 }
 
+// repositoryFullNamed reports whether a listed repository carries the full
+// name, without regard to case: the one comparison every lookup of a
+// repository by name in a listing shares.
+func repositoryFullNamed(row map[string]any, name string) bool {
+	return strings.EqualFold(fieldText(row, "full_name"), name)
+}
+
 func resolveRepository(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, platform string) (string, error) {
 	if strings.HasPrefix(repo, "rep-") && !strings.Contains(repo, "/") {
 		return repo, nil
@@ -95,7 +102,7 @@ func resolveRepository(ctx context.Context, d Dependencies, cfg config.Config, a
 				if platform != "" && fieldText(r, "platform") != platform {
 					continue
 				}
-				if strings.EqualFold(fieldText(r, "full_name"), repo) && fieldText(r, "repository_id") != "" {
+				if repositoryFullNamed(r, repo) && fieldText(r, "repository_id") != "" {
 					warnCase(fieldText(r, "full_name"))
 					return fieldText(r, "repository_id"), nil
 				}
