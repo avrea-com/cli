@@ -540,7 +540,14 @@ func pushRefusal(result ToolResult, token string) string {
 	if len(lines) == 0 {
 		return fmt.Sprintf("    git push exited with status %d.", result.Code)
 	}
-	return strings.Join(lines[max(0, len(lines)-20):], "\n")
+	refusal := strings.Join(lines[max(0, len(lines)-20):], "\n")
+	// A mirror refuses a push from a shallow clone with git's own wording
+	// when it lacks the history the clone stops at.
+	if strings.Contains(result.Stdout+result.Stderr, "shallow update not allowed") {
+		refusal += "\n    The mirror does not have the history this shallow clone stops at." +
+			"\n    Wait for the mirror to sync, or fetch more history (git fetch --unshallow), then try again."
+	}
+	return refusal
 }
 
 // submitDirtyDispatch dispatches the run. When Avrea could not confirm the
