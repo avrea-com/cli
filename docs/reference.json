@@ -16076,6 +16076,287 @@
         "params": [],
         "subcommands": [
           {
+            "name": "group",
+            "path": [
+              "avr",
+              "workflow",
+              "group"
+            ],
+            "full": "avr workflow group",
+            "is_group": true,
+            "short_help": "Set or clear the group a workflow's jobs are charged to.",
+            "help": "Set or clear the group a workflow's jobs are charged to.\n\nA workflow's jobs are charged to the group set for it: they count toward\nits vCPU limit and those of its parent groups. A workflow without one\ncharges each job by the group membership of the person who triggers it,\nor to the root group. Only GitHub Actions workflows take a group.\nOrganization administrators who can read the workflow's repository set\nand clear it.\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr workflow group [OPTIONS] COMMAND [ARGS]...",
+            "params": [],
+            "subcommands": [
+              {
+                "name": "clear",
+                "path": [
+                  "avr",
+                  "workflow",
+                  "group",
+                  "clear"
+                ],
+                "full": "avr workflow group clear",
+                "is_group": false,
+                "short_help": "Clear the group a workflow's jobs are charged to.",
+                "help": "Clear the group a workflow's jobs are charged to.\n\nWORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\nworkflow ID (the integer in the GH URL), a workflow filename\n(build.yml), or the workflow's display name. All forms except wfl-...\nneed a repository — pass --repo or run from inside the repo's git\ncheckout.\n\nJobs Avrea receives afterwards are charged by the group membership of\nthe person who triggers them: to their group when they belong to one,\notherwise to the root group. While any group in the organization has a\nvCPU limit, a job from someone in several groups is refused instead,\nuntil the workflow names a group. Jobs already running keep their group.\nClearing a workflow without a group changes nothing, so a rerun is\nsafe. In --json, group_id and group_path are null.\n\n\b\nExamples:\n    avr workflow group clear ci.yml --repo acme/web\n    avr workflow group clear wfl-0123456789abcdef0123456789abcdef\n\n\b\nJSON FIELDS\n    group_id, group_path, name, path, repository, repository_id, workflow_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr workflow group clear [OPTIONS] WORKFLOW",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "repo_flag",
+                    "kind": "option",
+                    "opts": [
+                      "--repo",
+                      "-R"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "workflow",
+                    "kind": "argument",
+                    "opts": [
+                      "workflow"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "group_id",
+                  "group_path",
+                  "name",
+                  "path",
+                  "repository",
+                  "repository_id",
+                  "workflow_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "set",
+                "path": [
+                  "avr",
+                  "workflow",
+                  "group",
+                  "set"
+                ],
+                "full": "avr workflow group set",
+                "is_group": false,
+                "short_help": "Charge a workflow's new jobs to a group.",
+                "help": "Charge a workflow's new jobs to a group.\n\nWORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\nworkflow ID (the integer in the GH URL), a workflow filename\n(build.yml), or the workflow's display name. All forms except wfl-...\nneed a repository — pass --repo or run from inside the repo's git\ncheckout.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nJobs Avrea receives afterwards are charged to the group and count\ntoward its vCPU limit and those of its parent groups; jobs already\nrunning keep their group. While the group or a parent group is\nsuspended, the workflow's new jobs do not start. A suspended or\ndeleted group is refused. Setting the group the workflow already\ncharges changes nothing, so a rerun is safe. `avr group delete`\nrefuses a group while a workflow in an installed repository charges\nit.\n\n\b\nExamples:\n    avr workflow group set ci.yml Platform/CI --repo acme/web\n    avr workflow group set wfl-0123456789abcdef0123456789abcdef Platform/CI\n\n\b\nJSON FIELDS\n    group_id, group_path, name, path, repository, repository_id, workflow_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr workflow group set [OPTIONS] WORKFLOW GROUP",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "repo_flag",
+                    "kind": "option",
+                    "opts": [
+                      "--repo",
+                      "-R"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "workflow",
+                    "kind": "argument",
+                    "opts": [
+                      "workflow"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "group_id",
+                  "group_path",
+                  "name",
+                  "path",
+                  "repository",
+                  "repository_id",
+                  "workflow_id"
+                ],
+                "subcommands": []
+              }
+            ]
+          },
+          {
             "name": "list",
             "path": [
               "avr",

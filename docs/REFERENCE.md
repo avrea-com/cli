@@ -1438,6 +1438,119 @@ List and view workflow definitions.
 avr workflow [OPTIONS] COMMAND [ARGS]...
 ```
 
+#### `avr workflow group`
+
+Set or clear the group a workflow's jobs are charged to.
+
+```sh
+avr workflow group [OPTIONS] COMMAND [ARGS]...
+```
+
+A workflow's jobs are charged to the group set for it: they count toward
+its vCPU limit and those of its parent groups. A workflow without one
+charges each job by the group membership of the person who triggers it,
+or to the root group. Only GitHub Actions workflows take a group.
+Organization administrators who can read the workflow's repository set
+and clear it.
+
+##### `avr workflow group clear`
+
+Clear the group a workflow's jobs are charged to.
+
+```sh
+avr workflow group clear [OPTIONS] WORKFLOW
+```
+
+WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
+workflow ID (the integer in the GH URL), a workflow filename
+(build.yml), or the workflow's display name. All forms except wfl-...
+need a repository — pass --repo or run from inside the repo's git
+checkout.
+
+Jobs Avrea receives afterwards are charged by the group membership of
+the person who triggers them: to their group when they belong to one,
+otherwise to the root group. While any group in the organization has a
+vCPU limit, a job from someone in several groups is refused instead,
+until the workflow names a group. Jobs already running keep their group.
+Clearing a workflow without a group changes nothing, so a rerun is
+safe. In --json, group_id and group_path are null.
+
+**Examples**
+
+```sh
+avr workflow group clear ci.yml --repo acme/web
+avr workflow group clear wfl-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `name`, `path`, `repository`, `repository_id`, `workflow_id`
+
+**Arguments**
+
+- `WORKFLOW`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--repo, -R <TEXT>` — Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr workflow group set`
+
+Charge a workflow's new jobs to a group.
+
+```sh
+avr workflow group set [OPTIONS] WORKFLOW GROUP
+```
+
+WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
+workflow ID (the integer in the GH URL), a workflow filename
+(build.yml), or the workflow's display name. All forms except wfl-...
+need a repository — pass --repo or run from inside the repo's git
+checkout.
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Jobs Avrea receives afterwards are charged to the group and count
+toward its vCPU limit and those of its parent groups; jobs already
+running keep their group. While the group or a parent group is
+suspended, the workflow's new jobs do not start. A suspended or
+deleted group is refused. Setting the group the workflow already
+charges changes nothing, so a rerun is safe. `avr group delete`
+refuses a group while a workflow in an installed repository charges
+it.
+
+**Examples**
+
+```sh
+avr workflow group set ci.yml Platform/CI --repo acme/web
+avr workflow group set wfl-0123456789abcdef0123456789abcdef Platform/CI
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `name`, `path`, `repository`, `repository_id`, `workflow_id`
+
+**Arguments**
+
+- `WORKFLOW`
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--repo, -R <TEXT>` — Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
 #### `avr workflow list`
 
 List workflows with aggregate run stats.
