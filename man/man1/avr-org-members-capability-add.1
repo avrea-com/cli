@@ -1,0 +1,59 @@
+.TH AVR\-ORG\-MEMBERS\-CAPABILITY\-ADD 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-members-capability-add \- Grant organization capabilities to members.
+.SH SYNOPSIS
+.B avr org members capability add
+[OPTIONS] [MEMBER]...
+.SH DESCRIPTION
+Grant organization capabilities to members.
+.PP
+A capability lets a member do one kind of organization administration without the administrator role: manage_billing (Manage billing), manage_ci_installations (Manage installations), manage_sso (Manage SSO) or manage_audit_exports (Manage audit exports).
+.PP
+Name each MEMBER by user ID (usr-...), @me or a verified email address, as arguments or one per line with --file, where a line starting with # is a comment unless it is an email address. Display names are not accepted: members choose them, so one can match the wrong person.
+.PP
+Every member given gets every --capability given, in one change of up to 250 member and capability pairs, and the result of each pair is reported. A capability already granted counts as done, so a rerun is safe. A grant stays until it is removed, whatever the member's role.
+.PP
+Only an organization administrator changes capabilities, and only the ones they hold themselves. Lists the members and asks first unless --yes is passed; reading members from standard input (--file -) needs --yes. Avrea may ask you to sign in again first. `avr org members access MEMBER --json governance` lists the capabilities granted to the member directly in governance.manual_root_capabilities.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org members capability add ada@example.com --capability manage_billing
+    avr org members capability add usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+    avr org members capability add --file members.txt --capability manage_ci_installations
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    action, capability, detail, member, status, user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+[\fIMEMBER...\fR]
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-capability\fR \fICHOICE\fR
+A capability; repeat for more. (choices: manage_billing, manage_ci_installations, manage_sso, manage_audit_exports; repeatable; required)
+.TP
+\fB\-\-file\fR \fITEXT\fR
+Read members from a file, one per line; - reads standard input.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Grant without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-members-capability (1),
+.BR avr-org-members-capability-remove (1)

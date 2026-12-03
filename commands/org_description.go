@@ -12,6 +12,12 @@ const orgMemberNaming = "MEMBER is a user ID (usr-...) or an email address the m
 	"Display names are not accepted: members choose them, so one can match\n" +
 	"the wrong person.\n"
 
+// orgCapabilityMeaning names the capabilities a member can be granted.
+const orgCapabilityMeaning = "A capability lets a member do one kind of organization administration\n" +
+	"without the administrator role: manage_billing (Manage billing),\n" +
+	"manage_ci_installations (Manage installations), manage_sso (Manage SSO)\n" +
+	"or manage_audit_exports (Manage audit exports).\n"
+
 // orgRoleOption describes --role; fallback is its default, if it has one.
 func orgRoleOption(help, fallback string) docgen.Parameter {
 	p := docgen.Parameter{Param: docgen.Param{Name: "role", Kind: "option", Opts: []string{"--role"}, Type: "choice", Nargs: 1, Help: descriptionText(help), Choices: organizationRoles}, CompletionKind: "Choice"}
@@ -420,8 +426,10 @@ func orgDescription(path string) docgen.Description {
 			Help: "List organization members.\n" +
 				"\n" +
 				"`avr org members access MEMBER` explains what one member can reach,\n" +
-				"`avr org members edit MEMBER --role ROLE` changes a member's role and\n" +
-				"`avr org members remove MEMBER` removes a member.\n" +
+				"`avr org members edit MEMBER --role ROLE` changes a member's role,\n" +
+				"`avr org members capability add` and `remove` change members'\n" +
+				"organization capabilities and `avr org members remove MEMBER` removes a\n" +
+				"member.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -455,6 +463,71 @@ func orgDescription(path string) docgen.Description {
 				jsonFieldsHelp(effectiveAccessFields),
 			Short:      "Explain a member's effective access and where it comes from.",
 			Parameters: append([]docgen.Parameter{serviceTokenOrgParameter()}, serviceTokenJSONParameters()...),
+		}
+	case "avr org members capability":
+		return docgen.Description{
+			Help: "Grant and remove members' organization capabilities.\n" +
+				"\n" +
+				orgCapabilityMeaning +
+				"\n" +
+				"`avr org members access MEMBER` shows a member's capabilities;\n" +
+				"with --json governance, governance.manual_root_capabilities lists\n" +
+				"those granted directly.\n",
+			Short:    "Grant and remove members' organization capabilities.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Grant organization capabilities to members.", AutoShort: true},
+				{Name: "remove", Description: "Remove organization capabilities from members.", AutoShort: true},
+			},
+		}
+	case "avr org members capability add", "avr org members capability remove":
+		short, approve, each, effect := "Grant organization capabilities to members.", "Grant without asking.",
+			"Every member given gets every --capability given",
+			"A capability already granted counts as done, so a rerun is safe. A\n"+
+				"grant stays until it is removed, whatever the member's role.\n"
+		if path == "avr org members capability remove" {
+			short, approve, each, effect = "Remove organization capabilities from members.", "Remove without asking.",
+				"Every --capability given is removed from every member given",
+				"Removal takes only a direct grant. A capability the member does not hold\n"+
+					"through a grant counts as done and is reported as not granted directly;\n"+
+					"one their role gives stays until the role changes.\n"
+		}
+		command := path[len("avr "):]
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				orgCapabilityMeaning +
+				"\n" +
+				"Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
+				"as arguments or one per line with --file, where a line starting with #\n" +
+				"is a comment unless it is an email address. Display names are not\n" +
+				"accepted: members choose them, so one can match the wrong person.\n" +
+				"\n" +
+				each + ", in one change of up to\n" +
+				"250 member and capability pairs, and the result of each pair is\n" +
+				"reported. " + effect +
+				"\n" +
+				"Only an organization administrator changes capabilities, and only the\n" +
+				"ones they hold themselves. Lists the members and asks first unless\n" +
+				"--yes is passed; reading members from standard input (--file -) needs\n" +
+				"--yes. Avrea may ask you to sign in again first. `avr org members\n" +
+				"access MEMBER --json governance` lists the capabilities granted to the\n" +
+				"member directly in governance.manual_root_capabilities.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr " + command + " ada@example.com --capability manage_billing\n" +
+				"    avr " + command + " usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes\n" +
+				"    avr " + command + " --file members.txt --capability manage_ci_installations\n" +
+				"\n" +
+				jsonFieldsHelp(capabilityResultFields),
+			Short: short,
+			Parameters: groupParameters(
+				groupRequired(docgen.Parameter{Param: docgen.Param{Name: "capability", Kind: "option", Opts: []string{"--capability"}, Type: "choice", Multiple: true, Nargs: 1, Help: descriptionText("A capability; repeat for more."), Choices: organizationCapabilities}, CompletionKind: "Choice"}),
+				groupMemberOptions("")[0],
+				groupYesOption(approve),
+			),
 		}
 	case "avr org members edit":
 		return docgen.Description{

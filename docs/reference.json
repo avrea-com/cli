@@ -4683,7 +4683,7 @@
             "full": "avr org members",
             "is_group": true,
             "short_help": "List organization members.",
-            "help": "List organization members.\n\n`avr org members access MEMBER` explains what one member can reach,\n`avr org members edit MEMBER --role ROLE` changes a member's role and\n`avr org members remove MEMBER` removes a member.\n\n\b\nExamples:\n    avr org members\n    avr org members --org org-abc123\n    avr org members --json name,role\n\n\b\nJSON FIELDS\n    joined_at, name, role, user_id\n",
+            "help": "List organization members.\n\n`avr org members access MEMBER` explains what one member can reach,\n`avr org members edit MEMBER --role ROLE` changes a member's role,\n`avr org members capability add` and `remove` change members'\norganization capabilities and `avr org members remove MEMBER` removes a\nmember.\n\n\b\nExamples:\n    avr org members\n    avr org members --org org-abc123\n    avr org members --json name,role\n\n\b\nJSON FIELDS\n    joined_at, name, role, user_id\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -4858,6 +4858,354 @@
                   "user_id"
                 ],
                 "subcommands": []
+              },
+              {
+                "name": "capability",
+                "path": [
+                  "avr",
+                  "org",
+                  "members",
+                  "capability"
+                ],
+                "full": "avr org members capability",
+                "is_group": true,
+                "short_help": "Grant and remove members' organization capabilities.",
+                "help": "Grant and remove members' organization capabilities.\n\nA capability lets a member do one kind of organization administration\nwithout the administrator role: manage_billing (Manage billing),\nmanage_ci_installations (Manage installations), manage_sso (Manage SSO)\nor manage_audit_exports (Manage audit exports).\n\n`avr org members access MEMBER` shows a member's capabilities;\nwith --json governance, governance.manual_root_capabilities lists\nthose granted directly.\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org members capability [OPTIONS] COMMAND [ARGS]...",
+                "params": [],
+                "subcommands": [
+                  {
+                    "name": "add",
+                    "path": [
+                      "avr",
+                      "org",
+                      "members",
+                      "capability",
+                      "add"
+                    ],
+                    "full": "avr org members capability add",
+                    "is_group": false,
+                    "short_help": "Grant organization capabilities to members.",
+                    "help": "Grant organization capabilities to members.\n\nA capability lets a member do one kind of organization administration\nwithout the administrator role: manage_billing (Manage billing),\nmanage_ci_installations (Manage installations), manage_sso (Manage SSO)\nor manage_audit_exports (Manage audit exports).\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address. Display names are not\naccepted: members choose them, so one can match the wrong person.\n\nEvery member given gets every --capability given, in one change of up to\n250 member and capability pairs, and the result of each pair is\nreported. A capability already granted counts as done, so a rerun is safe. A\ngrant stays until it is removed, whatever the member's role.\n\nOnly an organization administrator changes capabilities, and only the\nones they hold themselves. Lists the members and asks first unless\n--yes is passed; reading members from standard input (--file -) needs\n--yes. Avrea may ask you to sign in again first. `avr org members\naccess MEMBER --json governance` lists the capabilities granted to the\nmember directly in governance.manual_root_capabilities.\n\n\b\nExamples:\n    avr org members capability add ada@example.com --capability manage_billing\n    avr org members capability add usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes\n    avr org members capability add --file members.txt --capability manage_ci_installations\n\n\b\nJSON FIELDS\n    action, capability, detail, member, status, user_id\n",
+                    "epilog": null,
+                    "deprecated": false,
+                    "hidden": false,
+                    "usage": "avr org members capability add [OPTIONS] [MEMBER]...",
+                    "params": [
+                      {
+                        "name": "org_id",
+                        "kind": "option",
+                        "opts": [
+                          "--org",
+                          "-o"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "capability",
+                        "kind": "option",
+                        "opts": [
+                          "--capability"
+                        ],
+                        "secondary_opts": [],
+                        "type": "choice",
+                        "required": true,
+                        "multiple": true,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "A capability; repeat for more.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null,
+                        "choices": [
+                          "manage_billing",
+                          "manage_ci_installations",
+                          "manage_sso",
+                          "manage_audit_exports"
+                        ]
+                      },
+                      {
+                        "name": "file",
+                        "kind": "option",
+                        "opts": [
+                          "--file"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Read members from a file, one per line; - reads standard input.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "yes",
+                        "kind": "option",
+                        "opts": [
+                          "-y",
+                          "--yes"
+                        ],
+                        "secondary_opts": [],
+                        "type": "boolean",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": true,
+                        "envvar": null,
+                        "help": "Grant without asking.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "json_fields",
+                        "kind": "option",
+                        "opts": [
+                          "--json"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "jq_expr",
+                        "kind": "option",
+                        "opts": [
+                          "-q",
+                          "--jq"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Filter --json output through a jq expression.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "member",
+                        "kind": "argument",
+                        "opts": [
+                          "member"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": -1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": null,
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      }
+                    ],
+                    "json_fields": [
+                      "action",
+                      "capability",
+                      "detail",
+                      "member",
+                      "status",
+                      "user_id"
+                    ],
+                    "subcommands": []
+                  },
+                  {
+                    "name": "remove",
+                    "path": [
+                      "avr",
+                      "org",
+                      "members",
+                      "capability",
+                      "remove"
+                    ],
+                    "full": "avr org members capability remove",
+                    "is_group": false,
+                    "short_help": "Remove organization capabilities from members.",
+                    "help": "Remove organization capabilities from members.\n\nA capability lets a member do one kind of organization administration\nwithout the administrator role: manage_billing (Manage billing),\nmanage_ci_installations (Manage installations), manage_sso (Manage SSO)\nor manage_audit_exports (Manage audit exports).\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address. Display names are not\naccepted: members choose them, so one can match the wrong person.\n\nEvery --capability given is removed from every member given, in one change of up to\n250 member and capability pairs, and the result of each pair is\nreported. Removal takes only a direct grant. A capability the member does not hold\nthrough a grant counts as done and is reported as not granted directly;\none their role gives stays until the role changes.\n\nOnly an organization administrator changes capabilities, and only the\nones they hold themselves. Lists the members and asks first unless\n--yes is passed; reading members from standard input (--file -) needs\n--yes. Avrea may ask you to sign in again first. `avr org members\naccess MEMBER --json governance` lists the capabilities granted to the\nmember directly in governance.manual_root_capabilities.\n\n\b\nExamples:\n    avr org members capability remove ada@example.com --capability manage_billing\n    avr org members capability remove usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes\n    avr org members capability remove --file members.txt --capability manage_ci_installations\n\n\b\nJSON FIELDS\n    action, capability, detail, member, status, user_id\n",
+                    "epilog": null,
+                    "deprecated": false,
+                    "hidden": false,
+                    "usage": "avr org members capability remove [OPTIONS] [MEMBER]...",
+                    "params": [
+                      {
+                        "name": "org_id",
+                        "kind": "option",
+                        "opts": [
+                          "--org",
+                          "-o"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "capability",
+                        "kind": "option",
+                        "opts": [
+                          "--capability"
+                        ],
+                        "secondary_opts": [],
+                        "type": "choice",
+                        "required": true,
+                        "multiple": true,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "A capability; repeat for more.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null,
+                        "choices": [
+                          "manage_billing",
+                          "manage_ci_installations",
+                          "manage_sso",
+                          "manage_audit_exports"
+                        ]
+                      },
+                      {
+                        "name": "file",
+                        "kind": "option",
+                        "opts": [
+                          "--file"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Read members from a file, one per line; - reads standard input.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "yes",
+                        "kind": "option",
+                        "opts": [
+                          "-y",
+                          "--yes"
+                        ],
+                        "secondary_opts": [],
+                        "type": "boolean",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": true,
+                        "envvar": null,
+                        "help": "Remove without asking.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "json_fields",
+                        "kind": "option",
+                        "opts": [
+                          "--json"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "jq_expr",
+                        "kind": "option",
+                        "opts": [
+                          "-q",
+                          "--jq"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Filter --json output through a jq expression.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "member",
+                        "kind": "argument",
+                        "opts": [
+                          "member"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": -1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": null,
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      }
+                    ],
+                    "json_fields": [
+                      "action",
+                      "capability",
+                      "detail",
+                      "member",
+                      "status",
+                      "user_id"
+                    ],
+                    "subcommands": []
+                  }
+                ]
               },
               {
                 "name": "edit",

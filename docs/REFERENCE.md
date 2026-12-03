@@ -5934,8 +5934,10 @@ avr org members [OPTIONS] [COMMAND [ARGS]...]
 ```
 
 `avr org members access MEMBER` explains what one member can reach,
-`avr org members edit MEMBER --role ROLE` changes a member's role and
-`avr org members remove MEMBER` removes a member.
+`avr org members edit MEMBER --role ROLE` changes a member's role,
+`avr org members capability add` and `remove` change members'
+organization capabilities and `avr org members remove MEMBER` removes a
+member.
 
 **Examples**
 
@@ -5986,6 +5988,134 @@ avr org members access usr-0123456789abcdef0123456789abcdef --json groups
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr org members capability`
+
+Grant and remove members' organization capabilities.
+
+```sh
+avr org members capability [OPTIONS] COMMAND [ARGS]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+`avr org members access MEMBER` shows a member's capabilities;
+with --json governance, governance.manual_root_capabilities lists
+those granted directly.
+
+###### `avr org members capability add`
+
+Grant organization capabilities to members.
+
+```sh
+avr org members capability add [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every member given gets every --capability given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. A capability already granted counts as done, so a rerun is safe. A
+grant stays until it is removed, whatever the member's role.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability add ada@example.com --capability manage_billing
+avr org members capability add usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability add --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--capability <CHOICE>` — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Grant without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org members capability remove`
+
+Remove organization capabilities from members.
+
+```sh
+avr org members capability remove [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every --capability given is removed from every member given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. Removal takes only a direct grant. A capability the member does not hold
+through a grant counts as done and is reported as not granted directly;
+one their role gives stays until the role changes.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability remove ada@example.com --capability manage_billing
+avr org members capability remove usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability remove --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--capability <CHOICE>` — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Remove without asking.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
