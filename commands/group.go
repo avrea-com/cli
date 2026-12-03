@@ -27,7 +27,7 @@ const groupPageLimit = 250
 func NewGroup(deps Dependencies) *cobra.Command {
 	d := deps.defaults()
 	c := &cobra.Command{Use: "group", Aliases: []string{"groups"}, Short: "Build and manage the organization's group tree."}
-	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupAdmin(d), newGroupGrant(d), newGroupLimit(d), newGroupUsage(d))
+	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupAdmin(d), newGroupGrant(d), newGroupLimit(d), newGroupUsage(d), newGroupSuspend(d), newGroupResume(d), newGroupSuspension(d))
 	return c
 }
 
@@ -35,12 +35,16 @@ func groupListHint(org string) string {
 	return "Run " + groupCommand("list", "", org) + " to see the organization's groups."
 }
 
+// groupsUnavailable starts the refusal of a group listing the organization
+// does not offer.
+const groupsUnavailable = "Error: Groups are not available for this organization (HTTP 404)."
+
 func groupError(cfg config.Config, err error) error {
 	var he *client.HTTPError
 	if !errors.As(err, &he) || he.Status != 404 {
 		return apiError(cfg, err, "list groups")
 	}
-	message := "Error: Groups are not available for this organization (HTTP 404).\n  Hint: Check the organization and API host. If groups should be available, contact support@avrea.com."
+	message := groupsUnavailable + "\n  Hint: Check the organization and API host. If groups should be available, contact support@avrea.com."
 	if cfg.Host != config.DefaultHost {
 		message += "\n  API: " + cfg.Host + he.Path
 	}
@@ -74,6 +78,28 @@ func walkPages(noun string, limit int, fetch func(cursor string, wanted int) (cl
 		}
 		seen[cursor] = true
 	}
+}
+
+// pagedList reads up to limit rows of the cursor-paged list at path, or all
+// of them for a limit of 0, in pages of at most pageLimit, and whether more
+// remain. A page without its rows or cursor is refused, never read as the
+// end of the list. refusal explains a failed page.
+func pagedList(ctx context.Context, cfg config.Config, api *client.Client, path, noun string, limit, pageLimit int, refusal groupRefusal) ([]map[string]any, bool, error) {
+	return walkPages(noun, limit, func(cursor string, wanted int) (client.Page, error) {
+		size := pageLimit
+		if wanted > 0 {
+			size = min(wanted, pageLimit)
+		}
+		query := url.Values{"limit": {strconv.Itoa(size)}}
+		if cursor != "" {
+			query.Set("cursor", cursor)
+		}
+		page, err := api.StrictDataList(ctx, path, query)
+		if err != nil {
+			return page, groupFailure(cfg, err, refusal)
+		}
+		return page, nil
+	})
 }
 
 // listGroups reads every group of the organization.

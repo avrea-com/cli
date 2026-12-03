@@ -1,0 +1,61 @@
+.TH AVR\-GROUP\-RESUME 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-resume \- Lift a group's suspension.
+.SH SYNOPSIS
+.B avr group resume
+[OPTIONS] GROUP
+.SH DESCRIPTION
+Lift a group's suspension.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
+Reads the group first: a group that is not suspended is left alone and counts as done. Otherwise asks first unless --yes is passed. Resuming lifts the group's own suspension; a suspended group above it still applies. `avr group admin list` shows who can lift a suspension.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group resume Platform/CI
+    avr group resume grp-0123456789abcdef0123456789abcdef --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    group_id, group_path, previous_state, resumed
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Resume without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group (1),
+.BR avr-group-admin (1),
+.BR avr-group-create (1),
+.BR avr-group-delete (1),
+.BR avr-group-edit (1),
+.BR avr-group-grant (1),
+.BR avr-group-limit (1),
+.BR avr-group-list (1),
+.BR avr-group-member (1),
+.BR avr-group-suspend (1),
+.BR avr-group-suspension (1),
+.BR avr-group-usage (1),
+.BR avr-group-view (1)

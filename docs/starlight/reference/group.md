@@ -799,6 +799,245 @@ avr group member remove Platform/CI --file members.txt
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 
+### `avr group resume`
+
+Lift a group's suspension.
+
+```sh
+avr group resume [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Reads the group first: a group that is not suspended is left alone and
+counts as done. Otherwise asks first unless --yes is passed. Resuming
+lifts the group's own suspension; a suspended group above it still
+applies. `avr group admin list` shows who can lift a suspension.
+
+**Examples**
+
+```sh
+avr group resume Platform/CI
+avr group resume grp-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `previous_state`, `resumed`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Resume without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+### `avr group suspend`
+
+Suspend a group and the groups below it.
+
+```sh
+avr group suspend [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+While a group is suspended, new work in it and in the groups below it
+is blocked, and so are management changes there. Running jobs finish.
+The authority to suspend or resume a group comes from the groups above
+it, and the root group cannot be suspended.
+
+Asks first unless --yes is passed. Suspending a suspended group replaces
+its reason, or clears the reason when --reason is not given; the
+question and the result say which, and a group already suspended with
+the same reason counts as done.
+
+**Examples**
+
+```sh
+avr group suspend Platform/CI --reason 'cost review'
+avr group suspend grp-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `display_name`, `group_id`, `group_path`, `label`, `member_count`, `ownership`, `parent_id`, `previous_state`, `previous_suspension_reason`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;reason</code> <code class="cli-value">&lt;TEXT&gt;</code> — Why the group is suspended, shown to those who may lift it.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Suspend without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+### `avr group suspension`
+
+List, add and clear member suspensions in a group.
+
+```sh
+avr group suspension [OPTIONS] COMMAND [ARGS]...
+```
+
+A member suspended in a group cannot start new work or make management
+changes in it or in the groups below it until the suspension is
+cleared. Running jobs finish.
+
+Name the MEMBER by user ID (usr-...), @me or a verified email address;
+`avr group suspension list` shows the user IDs of suspended members.
+
+#### `avr group suspension add`
+
+Suspend a member in a group and the groups below it.
+
+```sh
+avr group suspension add [OPTIONS] GROUP MEMBER
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name the MEMBER by user ID (usr-...) or a verified email address. Asks
+first unless --yes is passed. You cannot suspend yourself. Only an
+organization administrator can suspend another one, and a group
+administrator cannot suspend someone whose authority over the group
+comes from a group above their own.
+
+Suspending a member already suspended in the group counts as done; the
+suspension then takes the reason given, or none when --reason is not
+given, and the result says the member was already suspended.
+
+**Examples**
+
+```sh
+avr group suspension add Platform/CI ada@example.com --reason 'leaked token'
+avr group suspension add Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created`, `created_at`, `group_id`, `group_path`, `member`, `organization_id`, `reason`, `scope_group_id`, `suspended_by`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+- <code class="cli-arg">MEMBER</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;reason</code> <code class="cli-value">&lt;TEXT&gt;</code> — Why the member is suspended, shown to those who may clear it.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Suspend without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group suspension clear`
+
+Clear a member's suspension in a group.
+
+```sh
+avr group suspension clear [OPTIONS] GROUP MEMBER
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name the MEMBER by user ID (usr-...) or a verified email address. Reads
+the group's suspensions first: a member who is not suspended in the
+group is left alone and counts as done. Otherwise asks first unless
+--yes is passed.
+
+**Examples**
+
+```sh
+avr group suspension clear Platform/CI usr-0123456789abcdef0123456789abcdef
+avr group suspension clear Platform/CI ada@example.com --yes
+```
+
+**JSON FIELDS**
+
+`cleared`, `group_id`, `group_path`, `member`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+- <code class="cli-arg">MEMBER</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Clear without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group suspension list`
+
+List the members suspended in a group.
+
+```sh
+avr group suspension list [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Lists the suspensions placed in this group, newest first. Suspensions
+placed in a group above it apply here too and are listed with that
+group.
+
+**Examples**
+
+```sh
+avr group suspension list Platform/CI
+avr group suspension list Platform/CI --json user_id,reason
+```
+
+**JSON FIELDS**
+
+`created_at`, `organization_id`, `reason`, `scope_group_id`, `suspended_by`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max suspensions to return. _(default: `100`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
 ### `avr group usage`
 
 Show the vCPU a group uses and the limits on its path.

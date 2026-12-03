@@ -14,6 +14,21 @@ func (c *Client) DataRecord(ctx context.Context, method, path string, body any) 
 	if err != nil {
 		return nil, err
 	}
+	return dataRecord(result)
+}
+
+// DataRecordStatus is DataRecord for a write whose success status says what
+// it did, such as 201 for an object it created and 200 for one already there.
+func (c *Client) DataRecordStatus(ctx context.Context, method, path string, body any) (map[string]any, int, error) {
+	result, status, err := c.doStatus(ctx, method, path, body)
+	if err != nil {
+		return nil, 0, err
+	}
+	record, err := dataRecord(result)
+	return record, status, err
+}
+
+func dataRecord(result map[string]any) (map[string]any, error) {
 	fields, ok := result["data"].(map[string]any)
 	if !ok {
 		return nil, errors.New("unexpected API response: expected a data object")

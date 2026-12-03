@@ -268,7 +268,7 @@ func closedPipeDisplay(c *cobra.Command) bool {
 		"avr builder list", "avr vm list", "avr vm show", "avr vm capabilities", "avr vm metrics", "avr vm firewall",
 		"avr token list", "avr token view", "avr service-token list", "avr service-token view", "avr settings list", "avr cache list",
 		"avr group list", "avr group view", "avr group member list", "avr group limit list", "avr group usage",
-		"avr group admin list",
+		"avr group admin list", "avr group suspension list",
 		"avr org members", "avr org members access", "avr org governance", "avr reference",
 		"avr artifact list", "avr sbom list", "avr sbom view", "avr sbom diff",
 		"avr sbom packages", "avr sbom vulnerabilities", "avr log search",

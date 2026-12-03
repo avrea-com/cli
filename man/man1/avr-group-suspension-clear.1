@@ -1,0 +1,54 @@
+.TH AVR\-GROUP\-SUSPENSION\-CLEAR 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-suspension-clear \- Clear a member's suspension in a group.
+.SH SYNOPSIS
+.B avr group suspension clear
+[OPTIONS] GROUP MEMBER
+.SH DESCRIPTION
+Clear a member's suspension in a group.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
+Name the MEMBER by user ID (usr-...) or a verified email address. Reads the group's suspensions first: a member who is not suspended in the group is left alone and counts as done. Otherwise asks first unless --yes is passed.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group suspension clear Platform/CI usr-0123456789abcdef0123456789abcdef
+    avr group suspension clear Platform/CI ada@example.com --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    cleared, group_id, group_path, member, suspension_id, user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.TP
+\fIMEMBER\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Clear without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-suspension (1),
+.BR avr-group-suspension-add (1),
+.BR avr-group-suspension-list (1)

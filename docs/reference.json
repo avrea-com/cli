@@ -22787,6 +22787,712 @@
             ]
           },
           {
+            "name": "resume",
+            "path": [
+              "avr",
+              "group",
+              "resume"
+            ],
+            "full": "avr group resume",
+            "is_group": false,
+            "short_help": "Lift a group's suspension.",
+            "help": "Lift a group's suspension.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nReads the group first: a group that is not suspended is left alone and\ncounts as done. Otherwise asks first unless --yes is passed. Resuming\nlifts the group's own suspension; a suspended group above it still\napplies. `avr group admin list` shows who can lift a suspension.\n\n\b\nExamples:\n    avr group resume Platform/CI\n    avr group resume grp-0123456789abcdef0123456789abcdef --yes\n\n\b\nJSON FIELDS\n    group_id, group_path, previous_state, resumed\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr group resume [OPTIONS] GROUP",
+            "params": [
+              {
+                "name": "org_id",
+                "kind": "option",
+                "opts": [
+                  "--org",
+                  "-o"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "yes",
+                "kind": "option",
+                "opts": [
+                  "-y",
+                  "--yes"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Resume without asking.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "json_fields",
+                "kind": "option",
+                "opts": [
+                  "--json"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "jq_expr",
+                "kind": "option",
+                "opts": [
+                  "-q",
+                  "--jq"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Filter --json output through a jq expression.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "group",
+                "kind": "argument",
+                "opts": [
+                  "group"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": true,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": null,
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              }
+            ],
+            "json_fields": [
+              "group_id",
+              "group_path",
+              "previous_state",
+              "resumed"
+            ],
+            "subcommands": []
+          },
+          {
+            "name": "suspend",
+            "path": [
+              "avr",
+              "group",
+              "suspend"
+            ],
+            "full": "avr group suspend",
+            "is_group": false,
+            "short_help": "Suspend a group and the groups below it.",
+            "help": "Suspend a group and the groups below it.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nWhile a group is suspended, new work in it and in the groups below it\nis blocked, and so are management changes there. Running jobs finish.\nThe authority to suspend or resume a group comes from the groups above\nit, and the root group cannot be suspended.\n\nAsks first unless --yes is passed. Suspending a suspended group replaces\nits reason, or clears the reason when --reason is not given; the\nquestion and the result say which, and a group already suspended with\nthe same reason counts as done.\n\n\b\nExamples:\n    avr group suspend Platform/CI --reason 'cost review'\n    avr group suspend grp-0123456789abcdef0123456789abcdef --yes\n\n\b\nJSON FIELDS\n    created_at, display_name, group_id, group_path, label, member_count,\n    ownership, parent_id, previous_state, previous_suspension_reason,\n    soft_deleted_at, state, suspension_reason, updated_at\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr group suspend [OPTIONS] GROUP",
+            "params": [
+              {
+                "name": "org_id",
+                "kind": "option",
+                "opts": [
+                  "--org",
+                  "-o"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "reason",
+                "kind": "option",
+                "opts": [
+                  "--reason"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Why the group is suspended, shown to those who may lift it.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "yes",
+                "kind": "option",
+                "opts": [
+                  "-y",
+                  "--yes"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Suspend without asking.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "json_fields",
+                "kind": "option",
+                "opts": [
+                  "--json"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "jq_expr",
+                "kind": "option",
+                "opts": [
+                  "-q",
+                  "--jq"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": "Filter --json output through a jq expression.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "group",
+                "kind": "argument",
+                "opts": [
+                  "group"
+                ],
+                "secondary_opts": [],
+                "type": "text",
+                "required": true,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": false,
+                "envvar": null,
+                "help": null,
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              }
+            ],
+            "json_fields": [
+              "created_at",
+              "display_name",
+              "group_id",
+              "group_path",
+              "label",
+              "member_count",
+              "ownership",
+              "parent_id",
+              "previous_state",
+              "previous_suspension_reason",
+              "soft_deleted_at",
+              "state",
+              "suspension_reason",
+              "updated_at"
+            ],
+            "subcommands": []
+          },
+          {
+            "name": "suspension",
+            "path": [
+              "avr",
+              "group",
+              "suspension"
+            ],
+            "full": "avr group suspension",
+            "is_group": true,
+            "short_help": "List, add and clear member suspensions in a group.",
+            "help": "List, add and clear member suspensions in a group.\n\nA member suspended in a group cannot start new work or make management\nchanges in it or in the groups below it until the suspension is\ncleared. Running jobs finish.\n\nName the MEMBER by user ID (usr-...), @me or a verified email address;\n`avr group suspension list` shows the user IDs of suspended members.\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr group suspension [OPTIONS] COMMAND [ARGS]...",
+            "params": [],
+            "subcommands": [
+              {
+                "name": "add",
+                "path": [
+                  "avr",
+                  "group",
+                  "suspension",
+                  "add"
+                ],
+                "full": "avr group suspension add",
+                "is_group": false,
+                "short_help": "Suspend a member in a group and the groups below it.",
+                "help": "Suspend a member in a group and the groups below it.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName the MEMBER by user ID (usr-...) or a verified email address. Asks\nfirst unless --yes is passed. You cannot suspend yourself. Only an\norganization administrator can suspend another one, and a group\nadministrator cannot suspend someone whose authority over the group\ncomes from a group above their own.\n\nSuspending a member already suspended in the group counts as done; the\nsuspension then takes the reason given, or none when --reason is not\ngiven, and the result says the member was already suspended.\n\n\b\nExamples:\n    avr group suspension add Platform/CI ada@example.com --reason 'leaked token'\n    avr group suspension add Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n\n\b\nJSON FIELDS\n    created, created_at, group_id, group_path, member, organization_id,\n    reason, scope_group_id, suspended_by, suspension_id, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group suspension add [OPTIONS] GROUP MEMBER",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "reason",
+                    "kind": "option",
+                    "opts": [
+                      "--reason"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Why the member is suspended, shown to those who may clear it.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Suspend without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "created",
+                  "created_at",
+                  "group_id",
+                  "group_path",
+                  "member",
+                  "organization_id",
+                  "reason",
+                  "scope_group_id",
+                  "suspended_by",
+                  "suspension_id",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "clear",
+                "path": [
+                  "avr",
+                  "group",
+                  "suspension",
+                  "clear"
+                ],
+                "full": "avr group suspension clear",
+                "is_group": false,
+                "short_help": "Clear a member's suspension in a group.",
+                "help": "Clear a member's suspension in a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName the MEMBER by user ID (usr-...) or a verified email address. Reads\nthe group's suspensions first: a member who is not suspended in the\ngroup is left alone and counts as done. Otherwise asks first unless\n--yes is passed.\n\n\b\nExamples:\n    avr group suspension clear Platform/CI usr-0123456789abcdef0123456789abcdef\n    avr group suspension clear Platform/CI ada@example.com --yes\n\n\b\nJSON FIELDS\n    cleared, group_id, group_path, member, suspension_id, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group suspension clear [OPTIONS] GROUP MEMBER",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Clear without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "cleared",
+                  "group_id",
+                  "group_path",
+                  "member",
+                  "suspension_id",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "list",
+                "path": [
+                  "avr",
+                  "group",
+                  "suspension",
+                  "list"
+                ],
+                "full": "avr group suspension list",
+                "is_group": false,
+                "short_help": "List the members suspended in a group.",
+                "help": "List the members suspended in a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nLists the suspensions placed in this group, newest first. Suspensions\nplaced in a group above it apply here too and are listed with that\ngroup.\n\n\b\nExamples:\n    avr group suspension list Platform/CI\n    avr group suspension list Platform/CI --json user_id,reason\n\n\b\nJSON FIELDS\n    created_at, organization_id, reason, scope_group_id, suspended_by,\n    suspension_id, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group suspension list [OPTIONS] GROUP",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "limit",
+                    "kind": "option",
+                    "opts": [
+                      "-L",
+                      "--limit"
+                    ],
+                    "secondary_opts": [],
+                    "type": "integer range",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Max suspensions to return.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": 100
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "created_at",
+                  "organization_id",
+                  "reason",
+                  "scope_group_id",
+                  "suspended_by",
+                  "suspension_id",
+                  "user_id"
+                ],
+                "subcommands": []
+              }
+            ]
+          },
+          {
             "name": "usage",
             "path": [
               "avr",
