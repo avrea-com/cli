@@ -106,8 +106,10 @@ func TestCommittedSecretsRemainFailuresWhenOutputCloses(t *testing.T) {
 	for _, args := range [][]string{
 		{"vm", "create", "--os", "linux", "--size", "2-vcpu"},
 		{"vm", "create", "--os", "linux", "--size", "2-vcpu", "--json"},
-		{"org", "install", "rotate", "--installation-id", "ins-fixture", "--access-token-stdin"},
 		{"org", "install", "add", "--platform", "gitlab", "--group-full-path", "acme", "--project-selection", "all", "--access-token-stdin"},
+		{"org", "install", "rotate-signing-token", "--installation-id", "ins-fixture"},
+		// An API that still issues a signing token with each access token.
+		{"org", "install", "rotate", "--installation-id", "ins-fixture", "--access-token-stdin"},
 	} {
 		for _, writer := range []io.Writer{tokenBrokenWriter{}, &tokenFlushFailure{}} {
 			d, _, stderr := testDeps(t)
@@ -121,7 +123,7 @@ func TestCommittedSecretsRemainFailuresWhenOutputCloses(t *testing.T) {
 				if r.Method != http.MethodPost {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 				}
-				body := `{"data":{"webhook_setup":{"secret":"lost-secret"}}}`
+				body := `{"installation_id":"ins-fixture","webhook_setup":{"signing_token":"lost-secret"}}`
 				if args[0] == "vm" {
 					body = `{"data":{"vm":{"customer_vm_id":"cvm-fixture","state":"PENDING"},"password":"lost-secret"}}`
 				}
@@ -131,6 +133,15 @@ func TestCommittedSecretsRemainFailuresWhenOutputCloses(t *testing.T) {
 			message := stderr.String()
 			if code != 1 || calls != 1 || !strings.Contains(message, "may be lost") || strings.Contains(message, "lost-secret") || strings.Contains(message, "fixture-pat") {
 				t.Fatal(args, code, calls, message)
+			}
+			if args[2] == "add" && !strings.Contains(message, "avr org install list") {
+				t.Fatal(args, message)
+			}
+			if args[0] == "org" && ((args[2] == "add") != strings.Contains(message, "Do not repeat") || (args[2] == "rotate-signing-token") != strings.Contains(message, "Run the command again")) {
+				t.Fatal(args, message)
+			}
+			if args[2] == "rotate" && !strings.Contains(message, "To get another, issue a new signing token with 'avr org install rotate-signing-token'.") {
+				t.Fatal(args, message)
 			}
 		}
 	}

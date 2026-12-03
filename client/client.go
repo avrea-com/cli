@@ -31,16 +31,22 @@ type Client struct {
 
 // TransportError preserves retry classification without exposing net/http's
 // original error, which can include sensitive request URLs.
-type TransportError struct{ Message, Reason string }
+type TransportError struct {
+	Message, Reason string
+	// Unsent is set when no connection was made, so the server cannot have
+	// acted on the request.
+	Unsent bool
+}
 
 func (e *TransportError) Error() string { return e.Message }
 
 func transportFailure(err error, message string, reading bool) error {
 	reason := "ConnectError"
 	var network net.Error
+	var operation *net.OpError
+	unsent := !reading && errors.As(err, &operation) && operation.Op == "dial"
 	if errors.As(err, &network) && network.Timeout() {
 		reason = "ReadTimeout"
-		var operation *net.OpError
 		if errors.As(err, &operation) && operation.Op == "dial" {
 			reason = "ConnectTimeout"
 		}
@@ -54,7 +60,7 @@ func transportFailure(err error, message string, reading bool) error {
 			reason = "ReadError"
 		}
 	}
-	return &TransportError{Message: message, Reason: reason}
+	return &TransportError{Message: message, Reason: reason, Unsent: unsent}
 }
 
 // Track transport reads separately from decompression. HTTP/2 stream resets and

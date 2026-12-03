@@ -180,7 +180,7 @@ func orgDescription(path string) docgen.Description {
 				"With --json, GitHub emits the installations detected within --wait-seconds\n" +
 				"as a list and keeps progress messages on stderr; GitLab emits the\n" +
 				"registered installation, and the field list or jq filter must keep\n" +
-				"webhook_setup, which carries the one-time webhook secret.\n" +
+				"webhook_setup, which carries the one-time webhook signing token.\n" +
 				"\n" +
 				"\b\n" +
 				"JSON FIELDS (GitHub)\n" +
@@ -195,7 +195,10 @@ func orgDescription(path string) docgen.Description {
 				"    gitlab_namespace_full_path, gitlab_namespace_id, gitlab_project_ids,\n" +
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
-				"    updated_at, webhook_secret_rotated_at, webhook_setup\n",
+				"    updated_at, webhook_earlier_signing_token_count,\n" +
+				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
+				"    webhook_last_signature_at, webhook_setup, webhook_signing_token_count,\n" +
+				"    webhook_signing_token_issued_at\n",
 			Short: "Add a GitHub or GitLab installation.",
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
@@ -249,14 +252,14 @@ func orgDescription(path string) docgen.Description {
 		}
 	case "avr org install rotate":
 		return docgen.Description{
-			Help: "Rotate a GitLab installation's access token and webhook secret.\n" +
+			Help: "Rotate a GitLab installation's access token.\n" +
 				"\n" +
 				"Create an expiring gitlab.com group access token with Reporter role,\n" +
 				"api, and read_repository. The new token is read from a hidden prompt\n" +
 				"or stdin and is never accepted as a command-line value.\n" +
 				"\n" +
-				"With --json, the field list or jq filter must keep webhook_setup, which\n" +
-				"carries the one-time webhook secret.\n" +
+				"The webhook and its signing tokens are not changed. To issue a new\n" +
+				"signing token, run 'avr org install rotate-signing-token'.\n" +
 				"\n" +
 				"\b\n" +
 				"JSON FIELDS\n" +
@@ -265,13 +268,55 @@ func orgDescription(path string) docgen.Description {
 				"    gitlab_namespace_full_path, gitlab_namespace_id, gitlab_project_ids,\n" +
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
-				"    updated_at, webhook_secret_rotated_at, webhook_setup\n",
-			Short:          "Rotate a GitLab installation's access token and webhook secret.",
+				"    updated_at, webhook_earlier_signing_token_count,\n" +
+				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
+				"    webhook_last_signature_at, webhook_signing_token_count,\n" +
+				"    webhook_signing_token_issued_at\n",
+			Short:          "Rotate a GitLab installation's access token.",
 			CompletionHelp: "Rotate a GitLab installation's access...",
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "installation_id", Kind: "option", Opts: []string{"--installation-id"}, Type: "text", Required: true, Nargs: 1, Help: descriptionText("GitLab installation ID (ins-xxx format).")}, Suffix: "  [required]", CompletionKind: "String"},
 				{Param: docgen.Param{Name: "access_token_stdin", Kind: "option", Opts: []string{"--access-token-stdin"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Read the GitLab group access token from stdin instead of prompting.")}, CompletionKind: "Bool"},
+				{Param: docgen.Param{Name: "json_fields", Kind: "option", Opts: []string{"--json"}, Type: "text", Nargs: 1, Help: descriptionText("Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.")}, CompletionKind: "String"},
+				{Param: docgen.Param{Name: "jq_expr", Kind: "option", Opts: []string{"-q", "--jq"}, Type: "text", Nargs: 1, Help: descriptionText("Filter --json output through a jq expression.")}, CompletionKind: "String"},
+			},
+		}
+	case "avr org install rotate-signing-token":
+		return docgen.Description{
+			Help: "Issue a new webhook signing token for a GitLab installation.\n" +
+				"\n" +
+				"Use it when the signing token is no longer at hand, or to replace one.\n" +
+				"The output carries the token and the steps to enter it in GitLab's\n" +
+				"webhook form. The access token and the runners are not changed.\n" +
+				"\n" +
+				"Earlier signing tokens keep working until a delivery arrives signed\n" +
+				"with a later one, so save the new token in GitLab and send a test\n" +
+				"delivery. An installation accepts a limited number of signing tokens\n" +
+				"at once. At the limit, pass --reset: every earlier signing token stops\n" +
+				"working at once and signed deliveries are refused until GitLab has the\n" +
+				"new one.\n" +
+				"\n" +
+				"With --json, the field list or jq filter must keep webhook_setup, which\n" +
+				"carries the one-time webhook signing token.\n" +
+				"\n" +
+				"\b\n" +
+				"JSON FIELDS\n" +
+				"    access_token_expires_on, access_token_invalid_at,\n" +
+				"    access_token_last_validated_at, created_at, credential_kind,\n" +
+				"    gitlab_namespace_full_path, gitlab_namespace_id, gitlab_project_ids,\n" +
+				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
+				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
+				"    updated_at, webhook_earlier_signing_token_count,\n" +
+				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
+				"    webhook_last_signature_at, webhook_setup, webhook_signing_token_count,\n" +
+				"    webhook_signing_token_issued_at\n",
+			Short:          "Issue a new webhook signing token for a GitLab installation.",
+			CompletionHelp: "Issue a new webhook signing token for a...",
+			Parameters: []docgen.Parameter{
+				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
+				{Param: docgen.Param{Name: "installation_id", Kind: "option", Opts: []string{"--installation-id"}, Type: "text", Required: true, Nargs: 1, Help: descriptionText("GitLab installation ID (ins-xxx format).")}, Suffix: "  [required]", CompletionKind: "String"},
+				{Param: docgen.Param{Name: "reset", Kind: "option", Opts: []string{"--reset"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("End every earlier signing token at once. Allowed only at the limit.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "json_fields", Kind: "option", Opts: []string{"--json"}, Type: "text", Nargs: 1, Help: descriptionText("Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "jq_expr", Kind: "option", Opts: []string{"-q", "--jq"}, Type: "text", Nargs: 1, Help: descriptionText("Filter --json output through a jq expression.")}, CompletionKind: "String"},
 			},
@@ -388,7 +433,10 @@ func orgDescription(path string) docgen.Description {
 				"    gitlab_namespace_full_path, gitlab_namespace_id, gitlab_project_ids,\n" +
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
-				"    updated_at, webhook_secret_rotated_at\n",
+				"    updated_at, webhook_earlier_signing_token_count,\n" +
+				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
+				"    webhook_last_signature_at, webhook_signing_token_count,\n" +
+				"    webhook_signing_token_issued_at\n",
 			Short:          "Replace a GitLab installation's project selection.",
 			CompletionHelp: "Replace a GitLab installation's project...",
 			Parameters: []docgen.Parameter{
@@ -410,7 +458,8 @@ func orgDescription(path string) docgen.Description {
 				{Name: "add", Description: "Add a GitHub or GitLab installation.", AutoShort: true},
 				{Name: "list", Description: "List accessible installations across all your organizations.", AutoShort: true},
 				{Name: "remove", Description: "Remove an installation using its provider-specific lifecycle.", AutoShort: true},
-				{Name: "rotate", Description: "Rotate a GitLab installation's access token and webhook secret.", AutoShort: true},
+				{Name: "rotate", Description: "Rotate a GitLab installation's access token.", AutoShort: true},
+				{Name: "rotate-signing-token", Description: "Issue a new webhook signing token for a GitLab installation.", AutoShort: true},
 				{Name: "runner", Description: "Manage GitLab runners, one per Linux machine type.", AutoShort: true},
 				{Name: "set-selection", Description: "Replace a GitLab installation's project selection.", AutoShort: true},
 			},
