@@ -5858,6 +5858,458 @@
                 "subcommands": []
               },
               {
+                "name": "mapping",
+                "path": [
+                  "avr",
+                  "org",
+                  "saml",
+                  "mapping"
+                ],
+                "full": "avr org saml mapping",
+                "is_group": true,
+                "short_help": "List, add and remove SAML group mappings.",
+                "help": "List, add and remove SAML group mappings.\n\nA mapping lets your identity provider decide who belongs to a group: a\nmember whose sign-in names the mapped IdP group joins the group at that\nsign-in, and keeps the membership for 14 days after the last sign-in that\nnamed it. Nobody joins before signing in again. Members of a group SAML\nowns are not added or removed in Avrea, and the group cannot be deleted\nwhile a mapping fills it.\n\n`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no\nmapping names yet.\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org saml mapping [OPTIONS] COMMAND [ARGS]...",
+                "params": [],
+                "subcommands": [
+                  {
+                    "name": "add",
+                    "path": [
+                      "avr",
+                      "org",
+                      "saml",
+                      "mapping",
+                      "add"
+                    ],
+                    "full": "avr org saml mapping add",
+                    "is_group": false,
+                    "short_help": "Map an IdP group to an Avrea group.",
+                    "help": "Map an IdP group to an Avrea group.\n\nIDP_GROUP is the group value exactly as your identity provider sends it\nat sign-in, case included. `avr org saml unmapped-groups` lists values\nseen at sign-in that have no mapping. An IdP group takes one mapping.\n\nA mapping lets your identity provider decide who belongs to a group: a\nmember whose sign-in names the mapped IdP group joins the group at that\nsign-in, and keeps the membership for 14 days after the last sign-in that\nnamed it. Nobody joins before signing in again. Members of a group SAML\nowns are not added or removed in Avrea, and the group cannot be deleted\nwhile a mapping fills it.\n\nThe group must be one SAML owns: pass --group GROUP for a group\nanother mapping already fills, or --new-group NAME --parent GROUP to\ncreate one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group, or the new group's parent, that was\nresolved: by path beside its ID when given by name or path, and in\ngroup_path and parent_path with --json '*'. Given by ID, it shows the\nID alone.\n\nAsks first unless --yes is passed. Avrea may ask you to sign in again\nfirst. If the answer is lost, the outcome is unknown: `avr org saml\nmapping list` shows whether the mapping exists. A rerun that finds the\nIdP group already mapped, or the new group's name taken, says so and\nchanges nothing.\n\n\b\nExamples:\n    avr org saml mapping add engineering --new-group Engineering --parent Organization\n    avr org saml mapping add eng-oncall --group Organization/Engineering --yes\n\n\b\nJSON FIELDS\n    created_at, created_by, group_id, group_path, idp_connection_id,\n    idp_group, mapping_id, organization_id, parent_id, parent_path,\n    updated_at\n",
+                    "epilog": null,
+                    "deprecated": false,
+                    "hidden": false,
+                    "usage": "avr org saml mapping add [OPTIONS] IDP_GROUP",
+                    "params": [
+                      {
+                        "name": "org_id",
+                        "kind": "option",
+                        "opts": [
+                          "--org",
+                          "-o"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "group",
+                        "kind": "option",
+                        "opts": [
+                          "--group"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "A group SAML owns: a group name, path or ID (grp-...).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "new_group",
+                        "kind": "option",
+                        "opts": [
+                          "--new-group"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Create a group SAML owns with this name.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "parent",
+                        "kind": "option",
+                        "opts": [
+                          "--parent"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "The new group's parent: a group name, path or ID (grp-...).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "label",
+                        "kind": "option",
+                        "opts": [
+                          "--label"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "A short label shown with the new group.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "yes",
+                        "kind": "option",
+                        "opts": [
+                          "-y",
+                          "--yes"
+                        ],
+                        "secondary_opts": [],
+                        "type": "boolean",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": true,
+                        "envvar": null,
+                        "help": "Map without asking.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "json_fields",
+                        "kind": "option",
+                        "opts": [
+                          "--json"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "jq_expr",
+                        "kind": "option",
+                        "opts": [
+                          "-q",
+                          "--jq"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Filter --json output through a jq expression.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "idp_group",
+                        "kind": "argument",
+                        "opts": [
+                          "idp_group"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": true,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": null,
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      }
+                    ],
+                    "json_fields": [
+                      "created_at",
+                      "created_by",
+                      "group_id",
+                      "group_path",
+                      "idp_connection_id",
+                      "idp_group",
+                      "mapping_id",
+                      "organization_id",
+                      "parent_id",
+                      "parent_path",
+                      "updated_at"
+                    ],
+                    "subcommands": []
+                  },
+                  {
+                    "name": "list",
+                    "path": [
+                      "avr",
+                      "org",
+                      "saml",
+                      "mapping",
+                      "list"
+                    ],
+                    "full": "avr org saml mapping list",
+                    "is_group": false,
+                    "short_help": "List the IdP groups mapped to Avrea groups.",
+                    "help": "List the IdP groups mapped to Avrea groups.\n\nEach mapping names its IdP group and the group it fills, by path and\nID. When the group list cannot be read, groups are shown by ID with a\nwarning.\n\n\b\nExamples:\n    avr org saml mapping list\n    avr org saml mapping list --json idp_group,group_path\n\n\b\nJSON FIELDS\n    created_at, created_by, group_id, group_path, idp_connection_id,\n    idp_group, mapping_id, organization_id, updated_at\n",
+                    "epilog": null,
+                    "deprecated": false,
+                    "hidden": false,
+                    "usage": "avr org saml mapping list [OPTIONS]",
+                    "params": [
+                      {
+                        "name": "org_id",
+                        "kind": "option",
+                        "opts": [
+                          "--org",
+                          "-o"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "limit",
+                        "kind": "option",
+                        "opts": [
+                          "-L",
+                          "--limit"
+                        ],
+                        "secondary_opts": [],
+                        "type": "integer range",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Max mappings to return.",
+                        "hidden": false,
+                        "show_default": true,
+                        "default": 100
+                      },
+                      {
+                        "name": "json_fields",
+                        "kind": "option",
+                        "opts": [
+                          "--json"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "jq_expr",
+                        "kind": "option",
+                        "opts": [
+                          "-q",
+                          "--jq"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Filter --json output through a jq expression.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      }
+                    ],
+                    "json_fields": [
+                      "created_at",
+                      "created_by",
+                      "group_id",
+                      "group_path",
+                      "idp_connection_id",
+                      "idp_group",
+                      "mapping_id",
+                      "organization_id",
+                      "updated_at"
+                    ],
+                    "subcommands": []
+                  },
+                  {
+                    "name": "remove",
+                    "path": [
+                      "avr",
+                      "org",
+                      "saml",
+                      "mapping",
+                      "remove"
+                    ],
+                    "full": "avr org saml mapping remove",
+                    "is_group": false,
+                    "short_help": "Remove a SAML group mapping.",
+                    "help": "Remove a SAML group mapping.\n\nMAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched\nexactly, case included; a value that is a mapping's ID names that\nmapping. The question names the IdP group and group. Members lose the membership the mapping gave at\nonce, unless another mapping of the group also names one of their IdP\ngroups. When it is the group's last mapping, the group becomes an\nordinary Avrea group without members from sign-in, which can be given\nmembers and deleted like any other.\n\nAsks first unless --yes is passed. If the answer is lost, the outcome\nis unknown: a removed mapping is no longer listed by `avr org saml\nmapping list`.\n\n\b\nExamples:\n    avr org saml mapping remove engineering\n    avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes\n\n\b\nJSON FIELDS\n    created_at, created_by, group_id, group_path, idp_connection_id,\n    idp_group, mapping_id, organization_id, removed, updated_at\n",
+                    "epilog": null,
+                    "deprecated": false,
+                    "hidden": false,
+                    "usage": "avr org saml mapping remove [OPTIONS] MAPPING",
+                    "params": [
+                      {
+                        "name": "org_id",
+                        "kind": "option",
+                        "opts": [
+                          "--org",
+                          "-o"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "yes",
+                        "kind": "option",
+                        "opts": [
+                          "-y",
+                          "--yes"
+                        ],
+                        "secondary_opts": [],
+                        "type": "boolean",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": true,
+                        "envvar": null,
+                        "help": "Remove without asking.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "json_fields",
+                        "kind": "option",
+                        "opts": [
+                          "--json"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "jq_expr",
+                        "kind": "option",
+                        "opts": [
+                          "-q",
+                          "--jq"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": false,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": "Filter --json output through a jq expression.",
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      },
+                      {
+                        "name": "mapping",
+                        "kind": "argument",
+                        "opts": [
+                          "mapping"
+                        ],
+                        "secondary_opts": [],
+                        "type": "text",
+                        "required": true,
+                        "multiple": false,
+                        "nargs": 1,
+                        "is_flag": false,
+                        "envvar": null,
+                        "help": null,
+                        "hidden": false,
+                        "show_default": false,
+                        "default": null
+                      }
+                    ],
+                    "json_fields": [
+                      "created_at",
+                      "created_by",
+                      "group_id",
+                      "group_path",
+                      "idp_connection_id",
+                      "idp_group",
+                      "mapping_id",
+                      "organization_id",
+                      "removed",
+                      "updated_at"
+                    ],
+                    "subcommands": []
+                  }
+                ]
+              },
+              {
                 "name": "remove",
                 "path": [
                   "avr",
@@ -5868,7 +6320,7 @@
                 "full": "avr org saml remove",
                 "is_group": false,
                 "short_help": "Remove the organization's SAML configuration (admin only).",
-                "help": "Remove the organization's SAML configuration (admin only).\n\nPass --yes to skip the confirmation prompt (required when prompts are\ndisabled for automation).\n",
+                "help": "Remove the organization's SAML configuration (admin only).\n\nPass --yes to skip the confirmation prompt (required when prompts are\ndisabled for automation).\n\nThe API refuses while SAML group mappings exist. `avr org saml mapping\nlist` lists them and `avr org saml mapping remove` removes them;\nremoving a group's last mapping hands the group to Avrea.\n",
                 "epilog": null,
                 "deprecated": false,
                 "hidden": false,
@@ -6102,6 +6554,106 @@
                     "show_default": false,
                     "default": null
                   }
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "unmapped-groups",
+                "path": [
+                  "avr",
+                  "org",
+                  "saml",
+                  "unmapped-groups"
+                ],
+                "full": "avr org saml unmapped-groups",
+                "is_group": false,
+                "short_help": "List IdP groups seen at sign-in that no mapping names.",
+                "help": "List IdP groups seen at sign-in that no mapping names.\n\nYour identity provider names a member's groups at each sign-in. A value\nno mapping names is listed here, newest first, for 90 days after a\nsign-in last named it, or until a mapping takes it; only the most\nrecently seen values are kept. `avr org saml mapping add IDP_GROUP`\nmaps one.\n\n\b\nExamples:\n    avr org saml unmapped-groups\n    avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'\n\n\b\nJSON FIELDS\n    first_seen_at, idp_group, last_seen_at\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr org saml unmapped-groups [OPTIONS]",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "limit",
+                    "kind": "option",
+                    "opts": [
+                      "-L",
+                      "--limit"
+                    ],
+                    "secondary_opts": [],
+                    "type": "integer range",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Max IdP groups to return.",
+                    "hidden": false,
+                    "show_default": true,
+                    "default": 100
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "first_seen_at",
+                  "idp_group",
+                  "last_seen_at"
                 ],
                 "subcommands": []
               }

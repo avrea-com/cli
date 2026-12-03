@@ -20,7 +20,7 @@ var samlFields = []string{"organization_saml_config_id", "organization_id", "idp
 func samlBase(org string) string { return "/orgs/" + url.PathEscape(org) + "/saml" }
 func newSAML(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "saml", Short: "Configure SAML single sign-on for an organization."}
-	c.AddCommand(newSAMLShow(d), newSAMLMetadata(d), newSAMLTest(d), newSAMLConfigure(d), newSAMLEnforcement(d), newSAMLRemove(d))
+	c.AddCommand(newSAMLShow(d), newSAMLMetadata(d), newSAMLTest(d), newSAMLConfigure(d), newSAMLEnforcement(d), newSAMLRemove(d), newSAMLMapping(d), newSAMLUnmappedGroups(d))
 	return c
 }
 func renderSAML(d Dependencies, row map[string]any) error {

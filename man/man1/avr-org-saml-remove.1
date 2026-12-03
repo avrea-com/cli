@@ -8,6 +8,8 @@ avr-org-saml-remove \- Remove the organization's SAML configuration (admin only)
 Remove the organization's SAML configuration (admin only).
 .PP
 Pass --yes to skip the confirmation prompt (required when prompts are disabled for automation).
+.PP
+The API refuses while SAML group mappings exist. `avr org saml mapping list` lists them and `avr org saml mapping remove` removes them; removing a group's last mapping hands the group to Avrea.
 .SH OPTIONS
 .TP
 \fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
@@ -20,6 +22,8 @@ Skip confirmation prompt.
 .BR avr-org-saml (1),
 .BR avr-org-saml-configure (1),
 .BR avr-org-saml-enforcement (1),
+.BR avr-org-saml-mapping (1),
 .BR avr-org-saml-show (1),
 .BR avr-org-saml-sp-metadata (1),
-.BR avr-org-saml-test (1)
+.BR avr-org-saml-test (1),
+.BR avr-org-saml-unmapped-groups (1)

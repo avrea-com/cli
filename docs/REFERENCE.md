@@ -6283,6 +6283,158 @@ avr org saml enforcement off --org acme
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
+##### `avr org saml mapping`
+
+List, add and remove SAML group mappings.
+
+```sh
+avr org saml mapping [OPTIONS] COMMAND [ARGS]...
+```
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no
+mapping names yet.
+
+###### `avr org saml mapping add`
+
+Map an IdP group to an Avrea group.
+
+```sh
+avr org saml mapping add [OPTIONS] IDP_GROUP
+```
+
+IDP_GROUP is the group value exactly as your identity provider sends it
+at sign-in, case included. `avr org saml unmapped-groups` lists values
+seen at sign-in that have no mapping. An IdP group takes one mapping.
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+The group must be one SAML owns: pass --group GROUP for a group
+another mapping already fills, or --new-group NAME --parent GROUP to
+create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group, or the new group's parent, that was
+resolved: by path beside its ID when given by name or path, and in
+group_path and parent_path with --json '*'. Given by ID, it shows the
+ID alone.
+
+Asks first unless --yes is passed. Avrea may ask you to sign in again
+first. If the answer is lost, the outcome is unknown: `avr org saml
+mapping list` shows whether the mapping exists. A rerun that finds the
+IdP group already mapped, or the new group's name taken, says so and
+changes nothing.
+
+**Examples**
+
+```sh
+avr org saml mapping add engineering --new-group Engineering --parent Organization
+avr org saml mapping add eng-oncall --group Organization/Engineering --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `parent_id`, `parent_path`, `updated_at`
+
+**Arguments**
+
+- `IDP_GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--group <TEXT>` — A group SAML owns: a group name, path or ID (grp-...).
+- `--new-group <TEXT>` — Create a group SAML owns with this name.
+- `--parent <TEXT>` — The new group's parent: a group name, path or ID (grp-...).
+- `--label <TEXT>` — A short label shown with the new group.
+- `-y, --yes` — Map without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org saml mapping list`
+
+List the IdP groups mapped to Avrea groups.
+
+```sh
+avr org saml mapping list [OPTIONS]
+```
+
+Each mapping names its IdP group and the group it fills, by path and
+ID. When the group list cannot be read, groups are shown by ID with a
+warning.
+
+**Examples**
+
+```sh
+avr org saml mapping list
+avr org saml mapping list --json idp_group,group_path
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `updated_at`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-L, --limit <INTEGER RANGE>` — Max mappings to return. _(default: `100`)_
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org saml mapping remove`
+
+Remove a SAML group mapping.
+
+```sh
+avr org saml mapping remove [OPTIONS] MAPPING
+```
+
+MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched
+exactly, case included; a value that is a mapping's ID names that
+mapping. The question names the IdP group and group. Members lose the membership the mapping gave at
+once, unless another mapping of the group also names one of their IdP
+groups. When it is the group's last mapping, the group becomes an
+ordinary Avrea group without members from sign-in, which can be given
+members and deleted like any other.
+
+Asks first unless --yes is passed. If the answer is lost, the outcome
+is unknown: a removed mapping is no longer listed by `avr org saml
+mapping list`.
+
+**Examples**
+
+```sh
+avr org saml mapping remove engineering
+avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `removed`, `updated_at`
+
+**Arguments**
+
+- `MAPPING`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-y, --yes` — Remove without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
 ##### `avr org saml remove`
 
 Remove the organization's SAML configuration (admin only).
@@ -6293,6 +6445,10 @@ avr org saml remove [OPTIONS]
 
 Pass --yes to skip the confirmation prompt (required when prompts are
 disabled for automation).
+
+The API refuses while SAML group mappings exist. `avr org saml mapping
+list` lists them and `avr org saml mapping remove` removes them;
+removing a group's last mapping hands the group to Avrea.
 
 **Options**
 
@@ -6360,6 +6516,38 @@ avr org saml test --org acme --no-browser
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - `--no-browser` — Print the test URL without opening a browser.
+
+##### `avr org saml unmapped-groups`
+
+List IdP groups seen at sign-in that no mapping names.
+
+```sh
+avr org saml unmapped-groups [OPTIONS]
+```
+
+Your identity provider names a member's groups at each sign-in. A value
+no mapping names is listed here, newest first, for 90 days after a
+sign-in last named it, or until a mapping takes it; only the most
+recently seen values are kept. `avr org saml mapping add IDP_GROUP`
+maps one.
+
+**Examples**
+
+```sh
+avr org saml unmapped-groups
+avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'
+```
+
+**JSON FIELDS**
+
+`first_seen_at`, `idp_group`, `last_seen_at`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-L, --limit <INTEGER RANGE>` — Max IdP groups to return. _(default: `100`)_
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
 ### `avr health`
 

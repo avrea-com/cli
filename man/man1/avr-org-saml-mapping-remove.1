@@ -1,0 +1,50 @@
+.TH AVR\-ORG\-SAML\-MAPPING\-REMOVE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-saml-mapping-remove \- Remove a SAML group mapping.
+.SH SYNOPSIS
+.B avr org saml mapping remove
+[OPTIONS] MAPPING
+.SH DESCRIPTION
+Remove a SAML group mapping.
+.PP
+MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched exactly, case included; a value that is a mapping's ID names that mapping. The question names the IdP group and group. Members lose the membership the mapping gave at once, unless another mapping of the group also names one of their IdP groups. When it is the group's last mapping, the group becomes an ordinary Avrea group without members from sign-in, which can be given members and deleted like any other.
+.PP
+Asks first unless --yes is passed. If the answer is lost, the outcome is unknown: a removed mapping is no longer listed by `avr org saml mapping list`.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org saml mapping remove engineering
+    avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created_at, created_by, group_id, group_path, idp_connection_id,
+    idp_group, mapping_id, organization_id, removed, updated_at
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIMAPPING\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Remove without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-saml-mapping (1),
+.BR avr-org-saml-mapping-add (1),
+.BR avr-org-saml-mapping-list (1)

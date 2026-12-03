@@ -1,0 +1,35 @@
+.TH AVR\-ORG\-SAML\-MAPPING 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-saml-mapping \- List, add and remove SAML group mappings.
+.SH SYNOPSIS
+.B avr org saml mapping
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+List, add and remove SAML group mappings.
+.PP
+A mapping lets your identity provider decide who belongs to a group: a member whose sign-in names the mapped IdP group joins the group at that sign-in, and keeps the membership for 14 days after the last sign-in that named it. Nobody joins before signing in again. Members of a group SAML owns are not added or removed in Avrea, and the group cannot be deleted while a mapping fills it.
+.PP
+`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no mapping names yet.
+.SH COMMANDS
+.TP
+add
+Map an IdP group to an Avrea group.
+.TP
+list
+List the IdP groups mapped to Avrea groups.
+.TP
+remove
+Remove a SAML group mapping.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-saml (1),
+.BR avr-org-saml-configure (1),
+.BR avr-org-saml-enforcement (1),
+.BR avr-org-saml-remove (1),
+.BR avr-org-saml-show (1),
+.BR avr-org-saml-sp-metadata (1),
+.BR avr-org-saml-test (1),
+.BR avr-org-saml-unmapped-groups (1),
+.BR avr-org-saml-mapping-add (1),
+.BR avr-org-saml-mapping-list (1),
+.BR avr-org-saml-mapping-remove (1)

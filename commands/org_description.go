@@ -18,6 +18,19 @@ const orgCapabilityMeaning = "A capability lets a member do one kind of organiza
 	"manage_ci_installations (Manage installations), manage_sso (Manage SSO)\n" +
 	"or manage_audit_exports (Manage audit exports).\n"
 
+// samlMappingMeaning says what a SAML group mapping does to a group.
+const samlMappingMeaning = "A mapping lets your identity provider decide who belongs to a group: a\n" +
+	"member whose sign-in names the mapped IdP group joins the group at that\n" +
+	"sign-in, and keeps the membership for 14 days after the last sign-in that\n" +
+	"named it. Nobody joins before signing in again. Members of a group SAML\n" +
+	"owns are not added or removed in Avrea, and the group cannot be deleted\n" +
+	"while a mapping fills it.\n"
+
+// samlLimitOption describes --limit of a SAML group listing of noun.
+func samlLimitOption(noun string) docgen.Parameter {
+	return docgen.Parameter{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max " + noun + " to return."), ShowDefault: true, Default: 100}, Suffix: "  [default: 100; x>=1]", CompletionKind: "IntRange"}
+}
+
 // orgRoleOption describes --role; fallback is its default, if it has one.
 func orgRoleOption(help, fallback string) docgen.Parameter {
 	p := docgen.Parameter{Param: docgen.Param{Name: "role", Kind: "option", Opts: []string{"--role"}, Type: "choice", Nargs: 1, Help: descriptionText(help), Choices: organizationRoles}, CompletionKind: "Choice"}
@@ -830,13 +843,135 @@ func orgDescription(path string) docgen.Description {
 			Help: "Remove the organization's SAML configuration (admin only).\n" +
 				"\n" +
 				"Pass --yes to skip the confirmation prompt (required when prompts are\n" +
-				"disabled for automation).\n",
+				"disabled for automation).\n" +
+				"\n" +
+				"The API refuses while SAML group mappings exist. `avr org saml mapping\n" +
+				"list` lists them and `avr org saml mapping remove` removes them;\n" +
+				"removing a group's last mapping hands the group to Avrea.\n",
 			Short:          "Remove the organization's SAML configuration (admin only).",
 			CompletionHelp: "Remove the organization's SAML...",
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "confirmed", Kind: "option", Opts: []string{"--yes", "-y"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Skip confirmation prompt.")}, CompletionKind: "Bool"},
 			},
+		}
+	case "avr org saml mapping":
+		return docgen.Description{
+			Help: "List, add and remove SAML group mappings.\n" +
+				"\n" +
+				samlMappingMeaning +
+				"\n" +
+				"`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no\n" +
+				"mapping names yet.\n",
+			Short:    "List, add and remove SAML group mappings.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Map an IdP group to an Avrea group.", AutoShort: true},
+				{Name: "list", Description: "List the IdP groups mapped to Avrea groups.", AutoShort: true},
+				{Name: "remove", Description: "Remove a SAML group mapping.", AutoShort: true},
+			},
+		}
+	case "avr org saml mapping list":
+		return docgen.Description{
+			Help: "List the IdP groups mapped to Avrea groups.\n" +
+				"\n" +
+				"Each mapping names its IdP group and the group it fills, by path and\n" +
+				"ID. When the group list cannot be read, groups are shown by ID with a\n" +
+				"warning.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping list\n" +
+				"    avr org saml mapping list --json idp_group,group_path\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingFields),
+			Short:      "List the IdP groups mapped to Avrea groups.",
+			Parameters: groupParameters(samlLimitOption("mappings")),
+		}
+	case "avr org saml mapping add":
+		return docgen.Description{
+			Help: "Map an IdP group to an Avrea group.\n" +
+				"\n" +
+				"IDP_GROUP is the group value exactly as your identity provider sends it\n" +
+				"at sign-in, case included. `avr org saml unmapped-groups` lists values\n" +
+				"seen at sign-in that have no mapping. An IdP group takes one mapping.\n" +
+				"\n" +
+				samlMappingMeaning +
+				"\n" +
+				"The group must be one SAML owns: pass --group GROUP for a group\n" +
+				"another mapping already fills, or --new-group NAME --parent GROUP to\n" +
+				"create one below the parent, with --label for its label. " + strings.ReplaceAll(groupNaming, "GROUP is", "A GROUP is") +
+				"\n" +
+				"The result names the group, or the new group's parent, that was\n" +
+				"resolved: by path beside its ID when given by name or path, and in\n" +
+				"group_path and parent_path with --json '*'. Given by ID, it shows the\n" +
+				"ID alone.\n" +
+				"\n" +
+				"Asks first unless --yes is passed. Avrea may ask you to sign in again\n" +
+				"first. If the answer is lost, the outcome is unknown: `avr org saml\n" +
+				"mapping list` shows whether the mapping exists. A rerun that finds the\n" +
+				"IdP group already mapped, or the new group's name taken, says so and\n" +
+				"changes nothing.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping add engineering --new-group Engineering --parent Organization\n" +
+				"    avr org saml mapping add eng-oncall --group Organization/Engineering --yes\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingAddFields),
+			Short: "Map an IdP group to an Avrea group.",
+			Parameters: groupParameters(
+				groupTextOption("group", "GROUP", "A group SAML owns: a group name, path or ID (grp-...)."),
+				groupTextOption("new-group", "NAME", "Create a group SAML owns with this name."),
+				groupTextOption("parent", "GROUP", "The new group's parent: a group name, path or ID (grp-...)."),
+				groupTextOption("label", "TEXT", "A short label shown with the new group."),
+				groupYesOption("Map without asking."),
+			),
+		}
+	case "avr org saml mapping remove":
+		return docgen.Description{
+			Help: "Remove a SAML group mapping.\n" +
+				"\n" +
+				"MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched\n" +
+				"exactly, case included; a value that is a mapping's ID names that\n" +
+				"mapping. The question names the IdP group and group. Members lose the membership the mapping gave at\n" +
+				"once, unless another mapping of the group also names one of their IdP\n" +
+				"groups. When it is the group's last mapping, the group becomes an\n" +
+				"ordinary Avrea group without members from sign-in, which can be given\n" +
+				"members and deleted like any other.\n" +
+				"\n" +
+				"Asks first unless --yes is passed. If the answer is lost, the outcome\n" +
+				"is unknown: a removed mapping is no longer listed by `avr org saml\n" +
+				"mapping list`.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping remove engineering\n" +
+				"    avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingRemoveFields),
+			Short:      "Remove a SAML group mapping.",
+			Parameters: groupParameters(groupYesOption("Remove without asking.")),
+		}
+	case "avr org saml unmapped-groups":
+		return docgen.Description{
+			Help: "List IdP groups seen at sign-in that no mapping names.\n" +
+				"\n" +
+				"Your identity provider names a member's groups at each sign-in. A value\n" +
+				"no mapping names is listed here, newest first, for 90 days after a\n" +
+				"sign-in last named it, or until a mapping takes it; only the most\n" +
+				"recently seen values are kept. `avr org saml mapping add IDP_GROUP`\n" +
+				"maps one.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml unmapped-groups\n" +
+				"    avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'\n" +
+				"\n" +
+				jsonFieldsHelp(samlUnmappedFields),
+			Short:      "List IdP groups seen at sign-in that no mapping names.",
+			Parameters: groupParameters(samlLimitOption("IdP groups")),
 		}
 	case "avr org saml show":
 		return docgen.Description{
@@ -900,10 +1035,12 @@ func orgDescription(path string) docgen.Description {
 			Commands: []docgen.HelpCommand{
 				{Name: "configure", Description: "Create or replace SAML configuration from IdP metadata (admin only).", AutoShort: true},
 				{Name: "enforcement", Description: "Enable or disable mandatory SAML sign-in (admin only).", AutoShort: true},
+				{Name: "mapping", Description: "List, add and remove SAML group mappings.", AutoShort: true},
 				{Name: "remove", Description: "Remove the organization's SAML configuration (admin only).", AutoShort: true},
 				{Name: "show", Description: "Show the current SAML configuration (admin only).", AutoShort: true},
 				{Name: "sp-metadata", Description: "Print Avrea's SAML service-provider metadata XML.", AutoShort: true},
 				{Name: "test", Description: "Test the SAML connection in a browser (admin only).", AutoShort: true},
+				{Name: "unmapped-groups", Description: "List IdP groups seen at sign-in that no mapping names.", AutoShort: true},
 			},
 		}
 	case "avr org":

@@ -1,0 +1,44 @@
+.TH AVR\-ORG\-SAML\-MAPPING\-LIST 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-saml-mapping-list \- List the IdP groups mapped to Avrea groups.
+.SH SYNOPSIS
+.B avr org saml mapping list
+[OPTIONS]
+.SH DESCRIPTION
+List the IdP groups mapped to Avrea groups.
+.PP
+Each mapping names its IdP group and the group it fills, by path and ID. When the group list cannot be read, groups are shown by ID with a warning.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org saml mapping list
+    avr org saml mapping list --json idp_group,group_path
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created_at, created_by, group_id, group_path, idp_connection_id,
+    idp_group, mapping_id, organization_id, updated_at
+.fi
+.RE
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-L\fR, \fB\-\-limit\fR \fIINTEGER RANGE\fR
+Max mappings to return. (default: 100)
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-saml-mapping (1),
+.BR avr-org-saml-mapping-add (1),
+.BR avr-org-saml-mapping-remove (1)
