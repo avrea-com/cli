@@ -25,31 +25,38 @@ func gitOrigin(ctx context.Context) (string, error) {
 
 var repositoryIDPattern = lazyRegexp("^rep-[0-9a-f]{32}$")
 
-var scpRemote = lazyRegexp("^[^/@:]+@([^/:]+):(.+)$")
+// scpRemote is git's host:path form of an SSH remote. The user is optional,
+// as the SSH configuration may name it.
+var scpRemote = lazyRegexp("^(?:([^/@:]+)@)?([^/@:]+):(.+)$")
 
 // gitRemote is an origin remote: the repository it names, the host and
-// whether git reaches that host over SSH.
+// whether git reaches that host over SSH. user and port are the ones an SSH
+// remote names, if any.
 type gitRemote struct {
-	name, host string
-	ssh        bool
+	name, host, user, port string
+	ssh                    bool
 }
 
 func parseRemote(raw string) gitRemote {
 	raw = strings.TrimPrefix(raw, "git+")
 	var r gitRemote
-	if parts := scpRemote().FindStringSubmatch(raw); parts != nil {
-		r = gitRemote{name: parts[2], host: parts[1], ssh: true}
-	} else {
+	if strings.Contains(raw, "://") {
 		u, err := url.Parse(raw)
 		if err != nil {
 			return gitRemote{}
 		}
 		switch u.Scheme {
-		case "ssh", "http", "https", "git":
+		case "ssh":
+			r = gitRemote{user: u.User.Username(), port: u.Port(), ssh: true}
+		case "http", "https", "git":
 		default:
 			return gitRemote{}
 		}
-		r = gitRemote{name: strings.TrimLeft(u.Path, "/"), host: u.Hostname(), ssh: u.Scheme == "ssh"}
+		r.name, r.host = strings.TrimLeft(u.Path, "/"), u.Hostname()
+	} else if parts := scpRemote().FindStringSubmatch(raw); parts != nil {
+		r = gitRemote{name: parts[3], host: parts[2], user: parts[1], ssh: true}
+	} else {
+		return gitRemote{}
 	}
 	r.name = strings.TrimSuffix(r.name, ".git")
 	parts := strings.Split(r.name, "/")
@@ -87,7 +94,8 @@ func hostPlatform(host string) string {
 
 // remotePlatform is parseGitRemote for a command that acts on the platform.
 // An SSH remote's host may be an alias from the SSH configuration, so when
-// the host names no platform, it asks ssh for the real host.
+// the host names no platform, it asks ssh for the real host, as the remote's
+// user and port reach it.
 func remotePlatform(ctx context.Context, d Dependencies, raw string) (name, platform string) {
 	r := parseRemote(raw)
 	if r.name == "" {
@@ -95,7 +103,7 @@ func remotePlatform(ctx context.Context, d Dependencies, raw string) (name, plat
 	}
 	platform = hostPlatform(r.host)
 	if platform == "" && r.ssh {
-		platform = hostPlatform(sshHostname(ctx, d, r.host))
+		platform = hostPlatform(sshHostname(ctx, d, r))
 	}
 	return r.name, platform
 }
@@ -107,33 +115,45 @@ const sshConfigTimeout = 2 * time.Second
 type remoteHostsKey struct{}
 
 // remoteHosts remembers, within one invocation, the real host ssh named for
-// each host, or "" when it named none.
+// each destination and port, or "" when it named none.
 type remoteHosts struct {
 	mu    sync.Mutex
-	names map[string]string
+	names map[[2]string]string
 }
 
 func withRemoteHosts(ctx context.Context) context.Context {
-	return context.WithValue(ctx, remoteHostsKey{}, &remoteHosts{names: map[string]string{}})
+	return context.WithValue(ctx, remoteHostsKey{}, &remoteHosts{names: map[[2]string]string{}})
 }
 
-// sshHostname is the host ssh connects to for host, from the hostname line of
-// ssh -G, or "" when ssh cannot say. A host starting with "-" is never passed
+// sshHostname is the host ssh connects to for an SSH remote, from the
+// hostname line of ssh -G, or "" when ssh cannot say. ssh is asked as git
+// asks it, with the remote's user and port, because the configuration can
+// choose the host by either. A user or host starting with "-" is never passed
 // on, as ssh would read it as an option.
-func sshHostname(ctx context.Context, d Dependencies, host string) string {
-	if host == "" || strings.HasPrefix(host, "-") {
+func sshHostname(ctx context.Context, d Dependencies, r gitRemote) string {
+	if r.host == "" || strings.HasPrefix(r.host, "-") || strings.HasPrefix(r.user, "-") {
 		return ""
 	}
+	destination := r.host
+	if r.user != "" {
+		destination = r.user + "@" + r.host
+	}
+	args := []string{"ssh", "-G"}
+	if r.port != "" {
+		args = append(args, "-p", r.port)
+	}
+	args = append(args, "--", destination)
+	key := [2]string{destination, r.port}
 	state, _ := ctx.Value(remoteHostsKey{}).(*remoteHosts)
 	if state != nil {
 		state.mu.Lock()
 		defer state.mu.Unlock()
-		if name, ok := state.names[host]; ok {
+		if name, ok := state.names[key]; ok {
 			return name
 		}
 	}
 	lookup, cancel := context.WithTimeout(ctx, sshConfigTimeout)
-	result, err := d.RunTool(lookup, ToolCommand{Args: []string{"ssh", "-G", "--", host}})
+	result, err := d.RunTool(lookup, ToolCommand{Args: args})
 	cancel()
 	name := ""
 	if err == nil && result.Code == 0 {
@@ -145,7 +165,7 @@ func sshHostname(ctx context.Context, d Dependencies, host string) string {
 		}
 	}
 	if state != nil && ctx.Err() == nil {
-		state.names[host] = name
+		state.names[key] = name
 	}
 	return name
 }

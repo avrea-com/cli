@@ -813,7 +813,7 @@ func TestLocalRunAddressesARepositoryBehindAnSSHAliasByName(t *testing.T) {
 	server := newLocalRunServer(t)
 	d, _, stderr, pushes := localRunDeps(t, server)
 	d.GitRemote = func(context.Context) (string, error) { return "git@github.com-work:acme/web.git", nil }
-	tool := &sshConfigTool{hostnames: map[string]string{"github.com-work": "github.com"}}
+	tool := &sshConfigTool{hostnames: map[string]string{"git@github.com-work": "github.com"}}
 	d.RunTool = withSSHConfig(d.RunTool, tool)
 	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
 	if code != 0 || server.resolves != 0 || len(server.named) != 2 || len(*pushes) != 2 || len(tool.calls) != 1 {
