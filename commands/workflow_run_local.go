@@ -111,11 +111,7 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err = reportSnapshot(d, stream, snapshot); err != nil {
 		return err
 	}
-	orgID, err := resolveOrg(ctx, d, cfg, api, r.org)
-	if err != nil {
-		return err
-	}
-	repo, err := newLocalRepository(ctx, d, cfg, api, orgID, r.repo)
+	repo, err := newLocalRepository(ctx, d, cfg, api, r.org, r.repo)
 	if err != nil {
 		return err
 	}
@@ -156,7 +152,7 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	}
 	receipt := "Read the dispatch receipt with:\n  " + admissionCommand(cfg, repo.ref, fieldText(response, "admission_id"))
 	next := avreaCIFollowUp{follow: receipt, resume: receipt, rejected: exitRunRefused}
-	return followAvreaCIDispatch(cmd, human, cfg, api, orgID, repo.ref, response, r.watch, r.exitStatus, r.interval, next, stream)
+	return followAvreaCIDispatch(cmd, human, cfg, api, repo.ref.Org, repo.ref, response, r.watch, r.exitStatus, r.interval, next, stream)
 }
 
 func shortSHA(sha string) string { return sha[:min(len(sha), 12)] }
@@ -220,19 +216,50 @@ func countNoun(n int, noun string) string {
 // named push-target request with 404: an API without the named routes does,
 // and so does one that does not have the repository, which resolving then
 // reports.
+//
+// The run is in the repository's organization, which the push targets name.
+// Resolving a name to an ID needs an organization before that: the one --org
+// names, or else the configured one.
 type localRepository struct {
 	d   Dependencies
 	cfg config.Config
 	api *client.Client
+	// orgOption is --org, if given.
+	orgOption string
 	// name and platform are what resolving the repository asks for.
 	name, platform string
-	ref            client.Repository
+	// ref.Org is set once the organization is known.
+	ref client.Repository
+}
+
+// org is the organization to resolve the repository in.
+func (r *localRepository) org(ctx context.Context) (string, error) {
+	if r.ref.Org == "" {
+		org, err := resolveOrg(ctx, r.d, r.cfg, r.api, r.orgOption)
+		if err != nil {
+			return "", err
+		}
+		r.ref.Org = org
+	}
+	return r.ref.Org, nil
+}
+
+// inOrganization records the organization the push targets name as the
+// repository's, with its slug for the run's console link. --org must name
+// that organization, by ID or slug, since nothing has been pushed yet.
+func (r *localRepository) inOrganization(ctx context.Context, org, slug string) error {
+	if r.orgOption != "" && r.orgOption != org && !strings.EqualFold(r.orgOption, slug) {
+		return &ExitError{1, "Error: This checkout's repository is in organization " + output.CellText(slug) + ", not " + output.CellText(r.orgOption) + ". Omit --org, or pass --org " + output.CellText(slug) + "."}
+	}
+	rememberOrganizationSlug(ctx, r.cfg, org, slug)
+	r.ref.Org = org
+	return nil
 }
 
 // newLocalRepository names the repository to run in, and requires the
 // checkout to be a clone of it: the snapshot is pushed there.
-func newLocalRepository(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string) (*localRepository, error) {
-	r := &localRepository{d: d, cfg: cfg, api: api, ref: client.Repository{Org: org}}
+func newLocalRepository(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, orgOption, repo string) (*localRepository, error) {
+	r := &localRepository{d: d, cfg: cfg, api: api, orgOption: orgOption}
 	named := repo
 	if named == "" {
 		named = cfg.Repo
@@ -263,6 +290,10 @@ func newLocalRepository(ctx context.Context, d Dependencies, cfg config.Config, 
 		return r, r.byName(ctx, checkout, platform)
 	}
 	// The names differ, but may still be one repository, as after a rename.
+	org, err := r.org(ctx)
+	if err != nil {
+		return nil, err
+	}
 	id, err := resolveRepository(ctx, d, cfg, api, org, named, "")
 	if err != nil {
 		return nil, err
@@ -294,11 +325,15 @@ func (r *localRepository) id(ctx context.Context) (string, error) {
 	if r.ref.ID != "" {
 		return r.ref.ID, nil
 	}
-	id, err := resolveRepository(ctx, r.d, r.cfg, r.api, r.ref.Org, r.name, r.platform)
+	org, err := r.org(ctx)
 	if err != nil {
 		return "", err
 	}
-	r.ref = client.Repository{Org: r.ref.Org, ID: id}
+	id, err := resolveRepository(ctx, r.d, r.cfg, r.api, org, r.name, r.platform)
+	if err != nil {
+		return "", err
+	}
+	r.ref = client.Repository{Org: org, ID: id}
 	return id, nil
 }
 
@@ -439,7 +474,8 @@ func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Confi
 }
 
 // dirtyPushTargets asks once where to push the snapshot. Every URL must be a
-// secure mirror URL, and the ref must name the snapshot commit. A 409 comes
+// secure mirror URL, the ref must name the snapshot commit, and the answer
+// must name the repository's organization, which --org may not contradict. A 409 comes
 // back as the HTTP error for the caller to wait on. A 404 for a repository
 // addressed by name resolves it and asks again by ID.
 func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client, repo *localRepository, commit string) (pushTargets, error) {
@@ -463,6 +499,10 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 	invalid := &ExitError{1, "Error: The API returned invalid push targets for the snapshot."}
 	result := pushTargets{ref: fieldText(record, "ref")}
 	if match := dirtyRefPattern().FindStringSubmatch(result.ref); match == nil || match[1] != commit {
+		return pushTargets{}, invalid
+	}
+	org, slug := fieldText(record, "organization_id"), fieldText(record, "organization_slug")
+	if !organizationIDPattern().MatchString(org) || slug == "" {
 		return pushTargets{}, invalid
 	}
 	rows, ok := record["targets"].([]any)
@@ -493,6 +533,9 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 		if !slices.ContainsFunc(result.targets, func(t pushTarget) bool { return t.url == raw }) {
 			result.targets = append(result.targets, pushTarget{raw, token})
 		}
+	}
+	if err := repo.inOrganization(ctx, org, slug); err != nil {
+		return pushTargets{}, err
 	}
 	return result, nil
 }

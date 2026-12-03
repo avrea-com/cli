@@ -73,7 +73,9 @@ func workflowDescription(path string) docgen.Description {
 				"its index or its refs. The snapshot is a new commit on top of HEAD,\n" +
 				"pushed to every Avrea mirror of the repository under a temporary\n" +
 				"ref; the same state gives the same commit. Run them inside a\n" +
-				"checkout of the repository. They need Git 2.31 or newer, Git\n" +
+				"checkout of the repository. The run is in that repository's\n" +
+				"organization, whichever one is configured, and --org may only name\n" +
+				"that one. They need Git 2.31 or newer, Git\n" +
 				"mirroring for the repository, runs at local state enabled for the\n" +
 				"organization, and a personal login or API key: scoped and service\n" +
 				"tokens are refused. A bare file name (ci.yml) means\n" +

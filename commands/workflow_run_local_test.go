@@ -53,6 +53,11 @@ type localRunServer struct {
 	dispatchRetryAfter string
 	// dispatched, when set, runs as each dispatch request arrives.
 	dispatched func()
+	// targetsOrganization, when set, replaces the organization fields of the
+	// push targets, which otherwise name inspectionOrg with slug acme.
+	targetsOrganization string
+	// paths are the paths of every request, as sent.
+	paths []string
 	// idRoutesOnly answers the routes that take a repository name with 404, as
 	// an API without them does.
 	idRoutesOnly bool
@@ -95,6 +100,7 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.paths = append(s.paths, r.URL.Path)
 		// A route that takes the repository's name answers as the one that
 		// takes its ID, for a name on GitHub, the platform a name defaults to.
 		if strings.HasPrefix(r.URL.Path, "/repos/") {
@@ -140,7 +146,11 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 				_, _ = io.WriteString(w, s.targetsBody)
 				return
 			}
-			_, _ = io.WriteString(w, `{"ref":"refs/avrea/dirty/`+stamp+`-`+s.commit+`","targets":[`+
+			organization := `"organization_id":"` + inspectionOrg + `","organization_slug":"acme",`
+			if s.targetsOrganization != "" {
+				organization = s.targetsOrganization
+			}
+			_, _ = io.WriteString(w, `{`+organization+`"ref":"refs/avrea/dirty/`+stamp+`-`+s.commit+`","targets":[`+
 				`{"url":"https://git-a.example.test/acme/web.git","token":"`+pushTokenA+`","expires_at":"`+s.expiresAt+`"},`+
 				`{"url":"https://git-b.example.test/acme/web.git","token":"`+pushTokenB+`","expires_at":"`+s.expiresAt+`"}]}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/dirty-workflow-dispatches"):
@@ -831,6 +841,74 @@ func TestLocalRunLooksUpTheRepositoryToFindAWorkflowByName(t *testing.T) {
 	code := Execute(t.Context(), []string{"workflow", "run", "Build", "--local-head", "--no-watch"}, d)
 	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(server.dispatches) != 1 || server.dispatches[0]["workflow"] != avreaWorkflowFixture {
 		t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
+	}
+}
+
+// localRunOtherOrg is an organization the checkout's repository is not in.
+const localRunOtherOrg = "org-019a0000000070008000000000000009"
+
+// The run is in the organization of the checkout's repository, which the push
+// targets name. --org may name it, by ID or slug, and the configured
+// organization does not matter: the command asks for no organization, and
+// watches the run and links to it in the repository's.
+func TestLocalRunIsInTheOrganizationOfTheRepository(t *testing.T) {
+	for _, test := range []struct {
+		name, configured string
+		args             []string
+	}{
+		{"configured", inspectionOrg, nil},
+		{"another configured", localRunOtherOrg, nil},
+		{"none configured", "", nil},
+		{"--org ID", localRunOtherOrg, []string{"--org", inspectionOrg}},
+		{"--org slug", localRunOtherOrg, []string{"--org", "Acme"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, stdout, stderr, pushes := localRunDeps(t, server)
+			d.LoadConfig = func() (config.Config, error) {
+				return config.Config{Host: server.URL, Token: "avr_fixture", Org: test.configured}, nil
+			}
+			code := Execute(t.Context(), append([]string{"workflow", "run", "ci.yml", "--local-head"}, test.args...), d)
+			if code != 0 || len(*pushes) != 2 || !strings.Contains(stdout.String(), "/org/acme/runs/"+avreaRunFixture) {
+				t.Fatalf("code %d pushes %d out %q stderr %q", code, len(*pushes), stdout, stderr)
+			}
+			if !slices.Contains(server.paths, "/orgs/"+inspectionOrg+"/workflow-runs/"+avreaRunFixture) || slices.Contains(server.paths, "/users/me/organizations") {
+				t.Fatalf("paths %q", server.paths)
+			}
+		})
+	}
+}
+
+// --org naming another organization than the repository's stops the run
+// before anything is pushed.
+func TestLocalRunRefusesAnotherOrganizationThanTheRepositorys(t *testing.T) {
+	for _, org := range []string{localRunOtherOrg, "acme-labs"} {
+		t.Run(org, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, _, stderr, pushes := localRunDeps(t, server)
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--org", org}, d)
+			if code != 1 || len(*pushes) != 0 || len(server.dispatches) != 0 ||
+				!strings.Contains(stderr.String(), "is in organization acme, not "+org) || !strings.Contains(stderr.String(), "--org acme") {
+				t.Fatalf("code %d pushes %d dispatches %d stderr %q", code, len(*pushes), len(server.dispatches), stderr)
+			}
+		})
+	}
+}
+
+func TestLocalRunRejectsPushTargetsThatNameNoOrganization(t *testing.T) {
+	for _, organization := range []string{"", `"organization_id":"acme","organization_slug":"acme",`, `"organization_id":"` + inspectionOrg + `","organization_slug":"",`} {
+		t.Run(organization, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			server.targetsOrganization = organization + `"unused":0,`
+			d, _, stderr, pushes := localRunDeps(t, server)
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+			if code != 1 || len(*pushes) != 0 || !strings.Contains(stderr.String(), "invalid push targets") {
+				t.Fatalf("code %d pushes %d stderr %q", code, len(*pushes), stderr)
+			}
+		})
 	}
 }
 
