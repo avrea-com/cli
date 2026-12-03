@@ -193,6 +193,23 @@ func (r *memberResolver) byName(ctx context.Context, name string) (memberRef, er
 	return memberRef{}, &ExitError{1, message.String()}
 }
 
+// resolveMembers resolves each MEMBER value for a write, once per person.
+func resolveMembers(ctx context.Context, resolver *memberResolver, values []string) ([]memberRef, error) {
+	var members []memberRef
+	seen := map[string]bool{}
+	for _, value := range values {
+		member, err := resolver.resolve(ctx, value, false)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[member.userID] {
+			seen[member.userID] = true
+			members = append(members, member)
+		}
+	}
+	return members, nil
+}
+
 // listOrganizationMembers reads every member, following cursors if the API
 // pages the listing.
 func listOrganizationMembers(ctx context.Context, cfg config.Config, api *client.Client, org string) ([]map[string]any, error) {
@@ -211,8 +228,9 @@ func listOrganizationMembers(ctx context.Context, cfg config.Config, api *client
 }
 
 // memberValues reads MEMBER arguments and, with --file, one member per line;
-// blank lines, comments and repeats are skipped.
-func memberValues(ctx context.Context, d Dependencies, args []string, file string) ([]string, error) {
+// blank lines, comments and repeats are skipped. More than limit members are
+// refused; a limit of 0 leaves the count to the API.
+func memberValues(ctx context.Context, d Dependencies, args []string, file string, limit int) ([]string, error) {
 	values := make([]string, len(args))
 	for i, arg := range args {
 		values[i] = strings.TrimSpace(arg)
@@ -228,7 +246,7 @@ func memberValues(ctx context.Context, d Dependencies, args []string, file strin
 			defer func() { _ = handle.Close() }()
 			reader = handle
 		}
-		// Reading stops at the first member past the batch limit, and an
+		// Reading stops at the first member past the limit, and an
 		// interrupt ends a read that standard input keeps open. The read owns
 		// its own slice, since it can outlive an interrupted command, and
 		// starts no read after the interrupt: the rest of the input belongs
@@ -242,7 +260,7 @@ func memberValues(ctx context.Context, d Dependencies, args []string, file strin
 				seen[value] = true
 			}
 			scanner := bufio.NewScanner(untilDone{ctx, reader})
-			for len(read) <= groupMemberBatchLimit && scanner.Scan() {
+			for (limit == 0 || len(read) <= limit) && scanner.Scan() {
 				if line := strings.TrimSpace(scanner.Text()); line != "" && !memberFileComment(line) && !seen[line] {
 					seen[line] = true
 					read = append(read, line)
@@ -254,8 +272,8 @@ func memberValues(ctx context.Context, d Dependencies, args []string, file strin
 			return nil, err
 		}
 	}
-	if len(values) > groupMemberBatchLimit {
-		return nil, &ExitError{2, fmt.Sprintf("Error: One change takes at most %d members; more were given.\n  Hint: Split the list and run the command once per part.", groupMemberBatchLimit)}
+	if limit > 0 && len(values) > limit {
+		return nil, &ExitError{2, fmt.Sprintf("Error: One change takes at most %d members; more were given.\n  Hint: Split the list and run the command once per part.", limit)}
 	}
 	return values, nil
 }
@@ -293,7 +311,7 @@ func wholeAddress(value string) bool {
 
 func newGroupMember(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "member", Aliases: []string{"members"}, Short: "List, add and remove a group's members."}
-	c.AddCommand(newGroupMemberList(d), newGroupMemberChange(d, "add"), newGroupMemberChange(d, "remove"))
+	c.AddCommand(newGroupMemberList(d), newGroupRosterChange(d, groupMemberRoster, "add"), newGroupRosterChange(d, groupMemberRoster, "remove"))
 	return c
 }
 
@@ -353,14 +371,7 @@ func newGroupMemberList(d Dependencies) *cobra.Command {
 
 func renderGroupMembers(d Dependencies, rows []map[string]any) error {
 	headers := []string{"user_id", "name", "email", "source", "stale_sources"}
-	cells := make([][]string, 0, len(rows))
-	for _, row := range rows {
-		line := make([]string, len(headers))
-		for i, key := range headers {
-			line[i] = fieldText(row, key)
-		}
-		cells = append(cells, line)
-	}
+	cells := fieldCells(rows, headers)
 	if !d.IsTerminal() {
 		return output.Table(d.Out, headers, cells, true)
 	}
@@ -371,23 +382,54 @@ func renderGroupMembers(d Dependencies, rows []map[string]any) error {
 	return output.Grid(d.Out, []string{"User ID", "Name", "Email", "Source", "Stale sources"}, cells)
 }
 
-// newGroupMemberChange builds `group member add` and `group member remove`.
-// Each sends one bulk request, which the API applies in one transaction with a
-// result per member and an item limit of its own; avr never splits a batch.
-func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
+// groupRoster is a list of people a group keeps, its members or its
+// administrators, which add and remove change with one bulk request.
+type groupRoster struct {
+	command string // the avr group subcommand that lists it
+	route   string // the API path below the group
+	noun    string // one person on it
+	plural  string
+	// asks holds the actions that ask before sending.
+	asks map[string]bool
+	// limit is the most members one change takes, refused before sending; 0
+	// leaves the count to the API.
+	limit    int
+	notFound string
+	// present and absent say what an add and a remove found already in place.
+	present, absent string
+	// inherited completes the outcome of a result the API marks as leaving
+	// authority from an ancestor group in place, when the roster has any.
+	inherited string
+	// checkLimit says what the roster's list cannot show of a change whose
+	// outcome is unknown, when there is such a case.
+	checkLimit string
+}
+
+var groupMemberRoster = groupRoster{
+	command: "member", route: "members", noun: "member", plural: "members",
+	asks: map[string]bool{"remove": true}, limit: groupMemberBatchLimit, notFound: groupHiddenHint,
+	present: "already a member", absent: "not a member",
+}
+
+// newGroupRosterChange builds `group member add` and `remove`, and their
+// counterparts for the other rosters. Each sends one bulk request, which the
+// API applies in one transaction with a result per member and an item limit
+// of its own; avr never splits a batch.
+func newGroupRosterChange(d Dependencies, roster groupRoster, action string) *cobra.Command {
 	var org, file string
 	var yes bool
 	var o jsonOptions
-	short := "Add members to a group."
+	verb, gerund, preposition := "Add", "Adding", "to"
 	if action == "remove" {
-		short = "Remove members from a group."
+		verb, gerund, preposition = "Remove", "Removing", "from"
 	}
-	c := &cobra.Command{Use: action + " GROUP [MEMBER]...", Short: short, Args: cobra.MinimumNArgs(1)}
+	asks := roster.asks[action]
+	c := &cobra.Command{Use: action + " GROUP [MEMBER]...", Short: verb + " " + roster.plural + " " + preposition + " a group.", Args: cobra.MinimumNArgs(1)}
 	f := c.Flags()
 	orgFlag(c, &org)
 	f.StringVar(&file, "file", "", "Read members from a file, one per line; - reads standard input.")
-	if action == "remove" {
-		f.BoolVarP(&yes, "yes", "y", false, "Remove without asking.")
+	if asks {
+		f.BoolVarP(&yes, "yes", "y", false, verb+" without asking.")
 	}
 	o.flags(c)
 	c.RunE = run(func(cmd *cobra.Command, args []string) error {
@@ -400,10 +442,10 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		if done, err := o.prepare(cmd, d, groupMemberResultFields); done || err != nil {
 			return err
 		}
-		if action == "remove" && file == "-" && !yes {
-			return &ExitError{2, "Error: Removing members read from standard input needs --yes: the confirmation prompt cannot read the same input."}
+		if asks && file == "-" && !yes {
+			return &ExitError{2, "Error: " + gerund + " " + roster.plural + " read from standard input needs --yes: the confirmation prompt cannot read the same input."}
 		}
-		values, err := memberValues(cmd.Context(), d, args[1:], file)
+		values, err := memberValues(cmd.Context(), d, args[1:], file, roster.limit)
 		if err != nil {
 			return err
 		}
@@ -415,7 +457,7 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 				return err
 			}
 		}
-		cfg, api, id, err := personContext(cmd.Context(), d, org, "Changing group members", "change group members")
+		cfg, api, id, err := personContext(cmd.Context(), d, org, "Changing group "+roster.plural, "change group "+roster.plural)
 		if err != nil {
 			return err
 		}
@@ -423,26 +465,17 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		resolver := &memberResolver{cfg: cfg, api: api, org: id, label: "MEMBER"}
-		var members []memberRef
-		seen := map[string]bool{}
-		for _, value := range values {
-			member, err := resolver.resolve(cmd.Context(), value, false)
-			if err != nil {
-				return err
-			}
-			if !seen[member.userID] {
-				seen[member.userID] = true
-				members = append(members, member)
-			}
+		members, err := resolveMembers(cmd.Context(), &memberResolver{cfg: cfg, api: api, org: id, label: "MEMBER"}, values)
+		if err != nil {
+			return err
 		}
-		if action == "remove" {
+		if asks {
 			var preface strings.Builder
-			fmt.Fprintf(&preface, "Remove %d member(s) from group %s:", len(members), output.CellText(group.display()))
+			fmt.Fprintf(&preface, "%s %d %s(s) %s group %s:", verb, len(members), roster.noun, preposition, output.CellText(group.display()))
 			for _, member := range members {
 				fmt.Fprintf(&preface, "\n  %s", output.CellText(member.display()))
 			}
-			if err = confirmChange(cmd, d, yes, "removing group members needs confirmation", preface.String(), "Remove them?"); err != nil {
+			if err = confirmChange(cmd, d, yes, strings.ToLower(gerund)+" group "+roster.plural+" needs confirmation", preface.String(), verb+" them?"); err != nil {
 				return err
 			}
 		}
@@ -452,17 +485,20 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		}
 		// The check names the group by ID: a rerun by path or email could
 		// reach another group, or no longer find a member it removed.
-		check := checkBeforeRetry(groupCommand("member list", group.id, id))
+		check := checkBeforeRetry(groupCommand(roster.command+" list", group.id, id))
+		if roster.checkLimit != "" {
+			check += " " + roster.checkLimit
+		}
 		refusal := groupRefusal{
-			action:   action + " group members",
-			notFound: groupHiddenHint,
+			action:   action + " group " + roster.plural,
+			notFound: roster.notFound,
 			unknown:  check,
 		}
-		response, err := api.Do(cmd.Context(), http.MethodPost, groupRoute(id, group.id, "members", "bulk"), map[string]any{action: ids})
+		response, err := api.Do(cmd.Context(), http.MethodPost, groupRoute(id, group.id, roster.route, "bulk"), map[string]any{action: ids})
 		if err != nil {
 			return groupFailure(cfg, err, refusal)
 		}
-		rows, err := groupMemberResults(action, members, response)
+		rows, extra, err := groupMemberResults(action, roster.noun, members, response)
 		if err != nil {
 			return groupFailure(cfg, err, refusal)
 		}
@@ -472,9 +508,9 @@ func newGroupMemberChange(d Dependencies, action string) *cobra.Command {
 		if cmd.Flags().Changed("json") {
 			err = o.list(cmd, d, rows, groupMemberResultFields)
 		} else {
-			err = renderGroupMemberResults(d, group, rows)
+			err = roster.render(d, group, rows)
 		}
-		summary := bulkSummary("member", rows, 0, check)
+		summary := bulkSummary(roster.noun, rows, extra, check)
 		if err != nil {
 			// The summary can be the only report that a member did not
 			// change, so an output failure must not hide it.
@@ -529,23 +565,29 @@ func bulkResult(results []map[string]any, action, noun string) (map[string]any, 
 
 // groupMemberResults pairs each requested member with the API's result for
 // them. A member whose result bulkResult cannot trust is reported as unknown,
-// never as success.
-func groupMemberResults(action string, members []memberRef, response map[string]any) ([]map[string]any, error) {
+// never as success. noun names the item in that report; extra counts results
+// for people the request did not name.
+func groupMemberResults(action, noun string, members []memberRef, response map[string]any) ([]map[string]any, int, error) {
 	byUser, err := bulkResultsBy(response, func(result map[string]any) string { return fieldText(result, "user_id") })
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	rows := make([]map[string]any, len(members))
 	for i, member := range members {
 		row := map[string]any{"member": member.input, "user_id": member.userID, "action": action, "status": "unknown", "detail": nil}
-		if result, problem := bulkResult(byUser[member.userID], action, "member"); result == nil {
+		if result, problem := bulkResult(byUser[member.userID], action, noun); result == nil {
 			row["detail"] = problem
 		} else {
 			row["status"], row["detail"] = result["status"], result["detail"]
 		}
+		delete(byUser, member.userID)
 		rows[i] = row
 	}
-	return rows, nil
+	extra := 0
+	for _, results := range byUser {
+		extra += len(results)
+	}
+	return rows, extra, nil
 }
 
 // bulkSummary is the error that fails a bulk command unless every item, named
@@ -581,10 +623,10 @@ func bulkSummary(noun string, rows []map[string]any, extra int, check string) st
 	return strings.Join(lines, "\n")
 }
 
-func renderGroupMemberResults(d Dependencies, group groupRef, rows []map[string]any) error {
+func (r groupRoster) render(d Dependencies, group groupRef, rows []map[string]any) error {
 	cells := make([][]string, 0, len(rows))
 	for _, row := range rows {
-		cells = append(cells, []string{fieldText(row, "member"), fieldText(row, "user_id"), groupMemberOutcome(row)})
+		cells = append(cells, []string{fieldText(row, "member"), fieldText(row, "user_id"), r.outcome(row)})
 	}
 	// The group the change resolved is named with every result. A piped
 	// table keeps its columns, so there it goes to standard error.
@@ -601,21 +643,27 @@ func renderGroupMemberResults(d Dependencies, group groupRef, rows []map[string]
 	return output.Grid(d.Out, []string{"Member", "User ID", "Result"}, cells)
 }
 
-// groupMemberOutcome says what one item did. A change already in place counts
-// as success, so a rerun is safe.
-func groupMemberOutcome(row map[string]any) string {
-	action, status := fieldText(row, "action"), fieldText(row, "status")
+// outcome says what one item did. A change already in place counts as
+// success, so a rerun is safe.
+func (r groupRoster) outcome(row map[string]any) string {
+	action, status, detail := fieldText(row, "action"), fieldText(row, "status"), fieldText(row, "detail")
+	var said string
 	switch {
 	case status == "ok" && action == "add":
-		return "added"
+		said = "added"
 	case status == "ok" && action == "remove":
-		return "removed"
+		said = "removed"
 	case status == "noop" && action == "add":
-		return "already a member"
+		said = r.present
 	case status == "noop" && action == "remove":
-		return "not a member"
+		said = r.absent
 	case status == "error":
-		return "refused: " + fieldText(row, "detail")
+		return "refused: " + detail
+	default:
+		return status + ": " + detail
 	}
-	return status + ": " + fieldText(row, "detail")
+	if r.inherited != "" && detail == "inherited_admin" {
+		said += "; " + r.inherited
+	}
+	return said
 }

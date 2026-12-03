@@ -35,6 +35,8 @@ func TestClosedPipePreservesCommandOutcome(t *testing.T) {
 		{[]string{"group", "view"}, false, 0},
 		{[]string{"org", "members", "access"}, false, 0},
 		{[]string{"group", "member", "add"}, false, 1},
+		{[]string{"group", "admin", "list"}, false, 0},
+		{[]string{"group", "admin", "add"}, false, 1},
 	} {
 		t.Run(strings.Join(tc.path, " ")+"/"+fmt.Sprint(tc.gate), func(t *testing.T) {
 			d, _, _ := testDeps(t)

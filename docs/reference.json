@@ -20224,6 +20224,443 @@
         "params": [],
         "subcommands": [
           {
+            "name": "admin",
+            "path": [
+              "avr",
+              "group",
+              "admin"
+            ],
+            "full": "avr group admin",
+            "is_group": true,
+            "short_help": "List, add and remove a group's administrators.",
+            "help": "List, add and remove a group's administrators.\n\nAn administrator of a group administers it and every group below it,\nso a group's administrators include those of the groups above it.\n\nA change names each MEMBER by user ID (usr-...), @me for yourself, or an\nemail address the member verified. Display names are not accepted:\nmembers choose them, so one can match the wrong person. `avr auth\nstatus` shows your user ID.\n",
+            "epilog": null,
+            "deprecated": false,
+            "hidden": false,
+            "usage": "avr group admin [OPTIONS] COMMAND [ARGS]...",
+            "params": [],
+            "subcommands": [
+              {
+                "name": "add",
+                "path": [
+                  "avr",
+                  "group",
+                  "admin",
+                  "add"
+                ],
+                "full": "avr group admin add",
+                "is_group": false,
+                "short_help": "Add administrators to a group.",
+                "help": "Add administrators to a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command sends them all in one change and reports each member's\nresult. The API limits how many members one change takes and refuses a\nlarger change whole; split the list then.\nEach becomes a member of the group too. A member who is already a\ndirect administrator counts as done, so a rerun is safe.\nLists the members and asks first unless --yes is passed; reading\nmembers from standard input (--file -) needs --yes.\n\n\b\nExamples:\n    avr group admin add Platform/CI ada@example.com\n    avr group admin add Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n    avr group admin add Platform/CI --file admins.txt\n\n\b\nJSON FIELDS\n    action, detail, group_id, group_path, member, status, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group admin add [OPTIONS] GROUP [MEMBER]...",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "file",
+                    "kind": "option",
+                    "opts": [
+                      "--file"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Read members from a file, one per line; - reads standard input.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Add without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": -1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "action",
+                  "detail",
+                  "group_id",
+                  "group_path",
+                  "member",
+                  "status",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "list",
+                "path": [
+                  "avr",
+                  "group",
+                  "admin",
+                  "list"
+                ],
+                "full": "avr group admin list",
+                "is_group": false,
+                "short_help": "List a group's administrators, direct and inherited.",
+                "help": "List a group's administrators, direct and inherited.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nEach row names the group whose administrator grant gives the authority,\nby path and ID: the group itself, or a group above it for an inherited\nadministrator. Each person is listed once, with the topmost group that\ngrants them the role, so a direct grant on this group does not show\nbeside one from a group above. Any member of the organization may read\nthe list, to find whom to ask for access.\n\nWhile the group or a group above it is suspended, the list shows the\nadministrators who can lift the suspension: those of the nearest active\ngroup above the suspended one.\n\n\b\nExamples:\n    avr group admin list Platform/CI\n    avr group admin list Platform/CI --json user_id,granting_group_path,inherited\n\n\b\nJSON FIELDS\n    avatar_url, granting_group_id, granting_group_path, inherited, name,\n    user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group admin list [OPTIONS] GROUP",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "avatar_url",
+                  "granting_group_id",
+                  "granting_group_path",
+                  "inherited",
+                  "name",
+                  "user_id"
+                ],
+                "subcommands": []
+              },
+              {
+                "name": "remove",
+                "path": [
+                  "avr",
+                  "group",
+                  "admin",
+                  "remove"
+                ],
+                "full": "avr group admin remove",
+                "is_group": false,
+                "short_help": "Remove administrators from a group.",
+                "help": "Remove administrators from a group.\n\nGROUP is a group ID (grp-...), the group's path from the root group,\nsuch as Organization/Platform/CI, or the end of a path when only one\ngroup has it, such as Platform/CI.\n\nThe result names the group that was resolved. Given by name or path, it\nshows the group's path beside its ID, and --json '*' holds the path in\ngroup_path beside group_id. Given by ID, it shows the ID alone.\n\nName each MEMBER by user ID (usr-...), @me or a verified email address,\nas arguments or one per line with --file, where a line starting with #\nis a comment unless it is an email address, such as #ops@example.com.\nThe command sends them all in one change and reports each member's\nresult. The API limits how many members one change takes and refuses a\nlarger change whole; split the list then.\nRemoving takes away the direct administrator role only: the person\nstays a member of the group, and authority inherited from a group above\nit remains, which the result notes and `avr group admin list` shows. A\nmember who is not a direct administrator counts as done, so a rerun is\nsafe.\nLists the members and asks first unless --yes is passed; reading\nmembers from standard input (--file -) needs --yes.\n\n\b\nExamples:\n    avr group admin remove Platform/CI ada@example.com\n    avr group admin remove Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n    avr group admin remove Platform/CI --file admins.txt\n\n\b\nJSON FIELDS\n    action, detail, group_id, group_path, member, status, user_id\n",
+                "epilog": null,
+                "deprecated": false,
+                "hidden": false,
+                "usage": "avr group admin remove [OPTIONS] GROUP [MEMBER]...",
+                "params": [
+                  {
+                    "name": "org_id",
+                    "kind": "option",
+                    "opts": [
+                      "--org",
+                      "-o"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Organization ID or slug. Uses default org if not specified (see: avr config set org).",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "file",
+                    "kind": "option",
+                    "opts": [
+                      "--file"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Read members from a file, one per line; - reads standard input.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "yes",
+                    "kind": "option",
+                    "opts": [
+                      "-y",
+                      "--yes"
+                    ],
+                    "secondary_opts": [],
+                    "type": "boolean",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": true,
+                    "envvar": null,
+                    "help": "Remove without asking.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "json_fields",
+                    "kind": "option",
+                    "opts": [
+                      "--json"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "jq_expr",
+                    "kind": "option",
+                    "opts": [
+                      "-q",
+                      "--jq"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": "Filter --json output through a jq expression.",
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "group",
+                    "kind": "argument",
+                    "opts": [
+                      "group"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": true,
+                    "multiple": false,
+                    "nargs": 1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  },
+                  {
+                    "name": "member",
+                    "kind": "argument",
+                    "opts": [
+                      "member"
+                    ],
+                    "secondary_opts": [],
+                    "type": "text",
+                    "required": false,
+                    "multiple": false,
+                    "nargs": -1,
+                    "is_flag": false,
+                    "envvar": null,
+                    "help": null,
+                    "hidden": false,
+                    "show_default": false,
+                    "default": null
+                  }
+                ],
+                "json_fields": [
+                  "action",
+                  "detail",
+                  "group_id",
+                  "group_path",
+                  "member",
+                  "status",
+                  "user_id"
+                ],
+                "subcommands": []
+              }
+            ]
+          },
+          {
             "name": "create",
             "path": [
               "avr",

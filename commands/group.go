@@ -27,7 +27,7 @@ const groupPageLimit = 250
 func NewGroup(deps Dependencies) *cobra.Command {
 	d := deps.defaults()
 	c := &cobra.Command{Use: "group", Aliases: []string{"groups"}, Short: "Build and manage the organization's group tree."}
-	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupGrant(d), newGroupLimit(d), newGroupUsage(d))
+	c.AddCommand(newGroupList(d), newGroupView(d), newGroupCreate(d), newGroupEdit(d), newGroupDelete(d), newGroupMember(d), newGroupAdmin(d), newGroupGrant(d), newGroupLimit(d), newGroupUsage(d))
 	return c
 }
 
@@ -90,6 +90,15 @@ func listGroups(ctx context.Context, cfg config.Config, api *client.Client, org 
 		return page, nil
 	})
 	return rows, err
+}
+
+// groupPathsByID is the path of each listed group by its ID.
+func groupPathsByID(rows []map[string]any) map[string]string {
+	paths := make(map[string]string, len(rows))
+	for i, names := range groupPaths(rows) {
+		paths[fieldText(rows[i], "group_id")] = strings.Join(names, "/")
+	}
+	return paths
 }
 
 // groupPaths returns each row's display names from the root down. The walk

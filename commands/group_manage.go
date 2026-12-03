@@ -56,6 +56,12 @@ func checkBeforeRetry(command string) string {
 	return "Check it with " + command + " before retrying."
 }
 
+// groupUnavailableHint explains a 404 from a route the organization may not
+// offer: subject may be missing or hidden, or what may be unavailable.
+func groupUnavailableHint(subject, what string) string {
+	return "The " + subject + " may not exist, or may be hidden from you. " + what + " may also be unavailable with this credential, organization or server."
+}
+
 const groupHiddenHint = "The group may not exist, or may be hidden from you. If groups are unavailable with this credential, organization or server, `avr group list` fails the same way."
 
 // groupFailure explains a failed group request. A write whose answer was lost
@@ -115,10 +121,18 @@ func groupFailure(cfg config.Config, err error, r groupRefusal) error {
 // groupCommand is an avr group command to suggest, run on group in org;
 // group may be empty for a command that takes none.
 func groupCommand(command, group, org string) string {
-	if group != "" {
-		command += " " + shellQuotePython(group)
+	if group == "" {
+		return avrCommand("group "+command, org)
 	}
-	return "`avr group " + command + " --org " + shellQuotePython(org) + "`"
+	return avrCommand("group "+command, org, group)
+}
+
+// avrCommand is an avr command to suggest, run with args in org.
+func avrCommand(command, org string, args ...string) string {
+	for _, arg := range args {
+		command += " " + shellQuotePython(arg)
+	}
+	return "`avr " + command + " --org " + shellQuotePython(org) + "`"
 }
 
 func newGroupView(d Dependencies) *cobra.Command {

@@ -10,6 +10,9 @@ Build and manage the organization's group tree.
 Groups hold members, service tokens, vCPU limits and grants of access to resources. Organization members manage them while signed in (avr auth device-login or avr auth login); a personal access token or service token cannot. What you may change depends on the groups you administer: `avr org governance` shows it.
 .SH COMMANDS
 .TP
+admin
+List, add and remove a group's administrators.
+.TP
 create
 Create a group below a parent group.
 .TP
@@ -68,6 +71,7 @@ Show a group's details and path.
 .BR avr-feedback (1),
 .BR avr-secret (1),
 .BR avr-variable (1),
+.BR avr-group-admin (1),
 .BR avr-group-create (1),
 .BR avr-group-delete (1),
 .BR avr-group-edit (1),

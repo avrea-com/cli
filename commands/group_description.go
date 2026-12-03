@@ -17,6 +17,22 @@ const groupNamed = "The result names the group that was resolved. Given by name 
 	"shows the group's path beside its ID, and --json '*' holds the path in\n" +
 	"group_path beside group_id. Given by ID, it shows the ID alone.\n"
 
+// groupChangeNaming says how a change to a group's members or administrators
+// names a person.
+const groupChangeNaming = "A change names each MEMBER by user ID (usr-...), @me for yourself, or an\n" +
+	"email address the member verified. Display names are not accepted:\n" +
+	"members choose them, so one can match the wrong person. `avr auth\n" +
+	"status` shows your user ID.\n"
+
+// groupMemberNaming says where a change reads its members from.
+const groupMemberNaming = "Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
+	"as arguments or one per line with --file, where a line starting with #\n" +
+	"is a comment unless it is an email address, such as #ops@example.com.\n"
+
+// groupMemberAsks says that a change lists the members and asks first.
+const groupMemberAsks = "Lists the members and asks first unless --yes is passed; reading\n" +
+	"members from standard input (--file -) needs --yes.\n"
+
 func groupParameters(extra ...docgen.Parameter) []docgen.Parameter {
 	return append(append([]docgen.Parameter{serviceTokenOrgParameter()}, extra...), serviceTokenJSONParameters()...)
 }
@@ -156,10 +172,7 @@ func groupDescription(path string) docgen.Description {
 		return docgen.Description{
 			Help: "List, add and remove a group's members.\n" +
 				"\n" +
-				"A change names each MEMBER by user ID (usr-...), @me for yourself, or an\n" +
-				"email address the member verified. Display names are not accepted:\n" +
-				"members choose them, so one can match the wrong person. `avr auth\n" +
-				"status` shows your user ID.\n",
+				groupChangeNaming,
 			Short:    "List, add and remove a group's members.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
@@ -189,10 +202,9 @@ func groupDescription(path string) docgen.Description {
 			),
 		}
 	case "avr group member add", "avr group member remove":
-		verb, short, extra := "adds", "Add members to a group.", ""
+		verb, short, extra, yes := "adds", "Add members to a group.", "", ""
 		if path == "avr group member remove" {
-			verb, short, extra = "removes", "Remove members from a group.", "Lists the members and asks first unless --yes is passed; reading\n"+
-				"members from standard input (--file -) needs --yes.\n"
+			verb, short, extra, yes = "removes", "Remove members from a group.", groupMemberAsks, "Remove without asking."
 		}
 		command := path[len("avr "):]
 		return docgen.Description{
@@ -202,9 +214,7 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNamed +
 				"\n" +
-				"Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
-				"as arguments or one per line with --file, where a line starting with #\n" +
-				"is a comment unless it is an email address, such as #ops@example.com.\n" +
+				groupMemberNaming +
 				"The command " + verb + " them all in one change, up to 250, and reports\n" +
 				"each member's result; a member already in the state asked for counts\n" +
 				"as done, so a rerun is safe.\n" +
@@ -218,7 +228,87 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				jsonFieldsHelp(groupMemberResultFields),
 			Short:      short,
-			Parameters: groupParameters(groupMemberOptions(path == "avr group member remove")...),
+			Parameters: groupParameters(groupMemberOptions(yes)...),
+		}
+	case "avr group admin":
+		return docgen.Description{
+			Help: "List, add and remove a group's administrators.\n" +
+				"\n" +
+				"An administrator of a group administers it and every group below it,\n" +
+				"so a group's administrators include those of the groups above it.\n" +
+				"\n" +
+				groupChangeNaming,
+			Short:    "List, add and remove a group's administrators.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Add administrators to a group.", AutoShort: true},
+				{Name: "list", Description: "List a group's administrators, direct and inherited.", AutoShort: true},
+				{Name: "remove", Description: "Remove administrators from a group.", AutoShort: true},
+			},
+		}
+	case "avr group admin list":
+		return docgen.Description{
+			Help: "List a group's administrators, direct and inherited.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Each row names the group whose administrator grant gives the authority,\n" +
+				"by path and ID: the group itself, or a group above it for an inherited\n" +
+				"administrator. Each person is listed once, with the topmost group that\n" +
+				"grants them the role, so a direct grant on this group does not show\n" +
+				"beside one from a group above. Any member of the organization may read\n" +
+				"the list, to find whom to ask for access.\n" +
+				"\n" +
+				"While the group or a group above it is suspended, the list shows the\n" +
+				"administrators who can lift the suspension: those of the nearest active\n" +
+				"group above the suspended one.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group admin list Platform/CI\n" +
+				"    avr group admin list Platform/CI --json user_id,granting_group_path,inherited\n" +
+				"\n" +
+				jsonFieldsHelp(groupAdminFields),
+			Short:      "List a group's administrators, direct and inherited.",
+			Parameters: groupParameters(),
+		}
+	case "avr group admin add", "avr group admin remove":
+		short, result := "Add administrators to a group.", "Each becomes a member of the group too. A member who is already a\n"+
+			"direct administrator counts as done, so a rerun is safe.\n"
+		yes := "Add without asking."
+		if path == "avr group admin remove" {
+			short, result = "Remove administrators from a group.", "Removing takes away the direct administrator role only: the person\n"+
+				"stays a member of the group, and authority inherited from a group above\n"+
+				"it remains, which the result notes and `avr group admin list` shows. A\n"+
+				"member who is not a direct administrator counts as done, so a rerun is\n"+
+				"safe.\n"
+			yes = "Remove without asking."
+		}
+		command := path[len("avr "):]
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				groupMemberNaming +
+				"The command sends them all in one change and reports each member's\n" +
+				"result. The API limits how many members one change takes and refuses a\n" +
+				"larger change whole; split the list then.\n" +
+				result +
+				groupMemberAsks +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr " + command + " Platform/CI ada@example.com\n" +
+				"    avr " + command + " Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n" +
+				"    avr " + command + " Platform/CI --file admins.txt\n" +
+				"\n" +
+				jsonFieldsHelp(groupMemberResultFields),
+			Short:      short,
+			Parameters: groupParameters(groupMemberOptions(yes)...),
 		}
 	case "avr group grant":
 		return docgen.Description{
@@ -435,6 +525,7 @@ func groupDescription(path string) docgen.Description {
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
 			Commands: []docgen.HelpCommand{
+				{Name: "admin", Description: "List, add and remove a group's administrators.", AutoShort: true},
 				{Name: "create", Description: "Create a group below a parent group.", AutoShort: true},
 				{Name: "delete", Description: "Delete an empty group.", AutoShort: true},
 				{Name: "edit", Description: "Rename a group or change its label.", AutoShort: true},
@@ -450,10 +541,12 @@ func groupDescription(path string) docgen.Description {
 	return docgen.Description{}
 }
 
-func groupMemberOptions(remove bool) []docgen.Parameter {
+// groupMemberOptions are the options of a change to a group's members or
+// administrators; yes, when given, is the help of --yes.
+func groupMemberOptions(yes string) []docgen.Parameter {
 	options := []docgen.Parameter{{Param: docgen.Param{Name: "file", Kind: "option", Opts: []string{"--file"}, Type: "text", Nargs: 1, Help: descriptionText("Read members from a file, one per line; - reads standard input.")}, Label: "--file FILE", CompletionKind: "Path", FileOkay: true}}
-	if remove {
-		options = append(options, groupYesOption("Remove without asking."))
+	if yes != "" {
+		options = append(options, groupYesOption(yes))
 	}
 	return options
 }

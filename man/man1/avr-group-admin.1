@@ -1,0 +1,37 @@
+.TH AVR\-GROUP\-ADMIN 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-admin \- List, add and remove a group's administrators.
+.SH SYNOPSIS
+.B avr group admin
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+List, add and remove a group's administrators.
+.PP
+An administrator of a group administers it and every group below it, so a group's administrators include those of the groups above it.
+.PP
+A change names each MEMBER by user ID (usr-...), @me for yourself, or an email address the member verified. Display names are not accepted: members choose them, so one can match the wrong person. `avr auth status` shows your user ID.
+.SH COMMANDS
+.TP
+add
+Add administrators to a group.
+.TP
+list
+List a group's administrators, direct and inherited.
+.TP
+remove
+Remove administrators from a group.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group (1),
+.BR avr-group-create (1),
+.BR avr-group-delete (1),
+.BR avr-group-edit (1),
+.BR avr-group-grant (1),
+.BR avr-group-limit (1),
+.BR avr-group-list (1),
+.BR avr-group-member (1),
+.BR avr-group-usage (1),
+.BR avr-group-view (1),
+.BR avr-group-admin-add (1),
+.BR avr-group-admin-list (1),
+.BR avr-group-admin-remove (1)

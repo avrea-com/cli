@@ -1,0 +1,49 @@
+.TH AVR\-GROUP\-ADMIN\-LIST 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-admin-list \- List a group's administrators, direct and inherited.
+.SH SYNOPSIS
+.B avr group admin list
+[OPTIONS] GROUP
+.SH DESCRIPTION
+List a group's administrators, direct and inherited.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+Each row names the group whose administrator grant gives the authority, by path and ID: the group itself, or a group above it for an inherited administrator. Each person is listed once, with the topmost group that grants them the role, so a direct grant on this group does not show beside one from a group above. Any member of the organization may read the list, to find whom to ask for access.
+.PP
+While the group or a group above it is suspended, the list shows the administrators who can lift the suspension: those of the nearest active group above the suspended one.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group admin list Platform/CI
+    avr group admin list Platform/CI --json user_id,granting_group_path,inherited
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    avatar_url, granting_group_id, granting_group_path, inherited, name,
+    user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-admin (1),
+.BR avr-group-admin-add (1),
+.BR avr-group-admin-remove (1)

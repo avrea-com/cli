@@ -17,6 +17,173 @@ administer: `avr org governance` shows it.
 
 ## Subcommands
 
+### `avr group admin`
+
+List, add and remove a group's administrators.
+
+```sh
+avr group admin [OPTIONS] COMMAND [ARGS]...
+```
+
+An administrator of a group administers it and every group below it,
+so a group's administrators include those of the groups above it.
+
+A change names each MEMBER by user ID (usr-...), @me for yourself, or an
+email address the member verified. Display names are not accepted:
+members choose them, so one can match the wrong person. `avr auth
+status` shows your user ID.
+
+#### `avr group admin add`
+
+Add administrators to a group.
+
+```sh
+avr group admin add [OPTIONS] GROUP [MEMBER]...
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address, such as #ops@example.com.
+The command sends them all in one change and reports each member's
+result. The API limits how many members one change takes and refuses a
+larger change whole; split the list then.
+Each becomes a member of the group too. A member who is already a
+direct administrator counts as done, so a rerun is safe.
+Lists the members and asks first unless --yes is passed; reading
+members from standard input (--file -) needs --yes.
+
+**Examples**
+
+```sh
+avr group admin add Platform/CI ada@example.com
+avr group admin add Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+avr group admin add Platform/CI --file admins.txt
+```
+
+**JSON FIELDS**
+
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+- <code class="cli-arg">[MEMBER...]</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;file</code> <code class="cli-value">&lt;TEXT&gt;</code> — Read members from a file, one per line; - reads standard input.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Add without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group admin list`
+
+List a group's administrators, direct and inherited.
+
+```sh
+avr group admin list [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Each row names the group whose administrator grant gives the authority,
+by path and ID: the group itself, or a group above it for an inherited
+administrator. Each person is listed once, with the topmost group that
+grants them the role, so a direct grant on this group does not show
+beside one from a group above. Any member of the organization may read
+the list, to find whom to ask for access.
+
+While the group or a group above it is suspended, the list shows the
+administrators who can lift the suspension: those of the nearest active
+group above the suspended one.
+
+**Examples**
+
+```sh
+avr group admin list Platform/CI
+avr group admin list Platform/CI --json user_id,granting_group_path,inherited
+```
+
+**JSON FIELDS**
+
+`avatar_url`, `granting_group_id`, `granting_group_path`, `inherited`, `name`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr group admin remove`
+
+Remove administrators from a group.
+
+```sh
+avr group admin remove [OPTIONS] GROUP [MEMBER]...
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address, such as #ops@example.com.
+The command sends them all in one change and reports each member's
+result. The API limits how many members one change takes and refuses a
+larger change whole; split the list then.
+Removing takes away the direct administrator role only: the person
+stays a member of the group, and authority inherited from a group above
+it remains, which the result notes and `avr group admin list` shows. A
+member who is not a direct administrator counts as done, so a rerun is
+safe.
+Lists the members and asks first unless --yes is passed; reading
+members from standard input (--file -) needs --yes.
+
+**Examples**
+
+```sh
+avr group admin remove Platform/CI ada@example.com
+avr group admin remove Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+avr group admin remove Platform/CI --file admins.txt
+```
+
+**JSON FIELDS**
+
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">GROUP</code>
+- <code class="cli-arg">[MEMBER...]</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;file</code> <code class="cli-value">&lt;TEXT&gt;</code> — Read members from a file, one per line; - reads standard input.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Remove without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
 ### `avr group create`
 
 Create a group below a parent group.
