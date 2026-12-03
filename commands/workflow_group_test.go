@@ -245,6 +245,68 @@ func TestAPIContractWorkflowGroup(t *testing.T) {
 	}
 }
 
+// groupInUse answers a deletion of the Platform group with blockers.
+func groupInUse(t *testing.T, blockers ...map[string]any) func(manageRequest) manageReply {
+	t.Helper()
+	refusal := manageReply{409, nil, manageJSON(t, map[string]any{"code": "group_in_use", "detail": "The group is in use", "blockers": blockers, "hidden_blocker_count": 0})}
+	api := workflowGroupAPI(t, nil)
+	return func(r manageRequest) manageReply {
+		if r.method == "DELETE" && r.path == platformRoute {
+			return refusal
+		}
+		return api(r)
+	}
+}
+
+// The command a deletion refusal names for a workflow clears that workflow's
+// group, run as printed.
+func TestGroupDeleteWorkflowHintClearsTheWorkflow(t *testing.T) {
+	h := newManageHarness(t, managePersonal, groupInUse(t, map[string]any{"type": "workflow", "workflow_id": workflowCI, "repository_id": manageRepoA}))
+	if code := h.run(t, "group", "delete", "Acme/Platform", "--yes"); code != 1 {
+		t.Fatal(code, h.stderr)
+	}
+	_, hint, found := strings.Cut(h.stderr.String(), "can clear that with `avr ")
+	command, _, closed := strings.Cut(hint, "`")
+	if !found || !closed {
+		t.Fatal(h.stderr)
+	}
+	h.stderr.Reset()
+	if code := h.run(t, strings.Fields(command)...); code != 0 {
+		t.Fatal(command, code, h.stderr)
+	}
+	puts := requestsTo(h, "PUT", workflowGroupRoute)
+	if len(puts) != 1 {
+		t.Fatal(command, h.operations())
+	}
+	if value, ok := puts[0].body["group_id"]; !ok || value != nil {
+		t.Fatal(command, puts[0].body)
+	}
+}
+
+// The hints name commands, never the console or a raw API call, and quote
+// what the API reported so a pasted command runs on that value alone.
+func TestGroupDeleteHintsQuoteWhatTheAPINamed(t *testing.T) {
+	h := newManageHarness(t, managePersonal, groupInUse(t,
+		map[string]any{"type": "suspension", "suspension_id": "sus-1", "user_id": "usr-1 $(id)"},
+		map[string]any{"type": "workflow", "workflow_id": "wfl-1;id", "repository_id": manageRepoA},
+	))
+	if code := h.run(t, "group", "delete", groupPlatform, "--yes"); code != 1 || groupLookups(h) != 0 {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	message := h.stderr.String()
+	for _, want := range []string{
+		"a suspension of member usr-1 $(id): clear it with `avr group suspension clear " + groupPlatform + " 'usr-1 $(id)' --org " + inspectionOrg + "`",
+		"workflow wfl-1;id of repository " + manageRepoA + " charges its jobs to this group: an organization administrator with access to the repository can clear that with `avr workflow group clear 'wfl-1;id' --org " + inspectionOrg + "`",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("missing %q in %s", want, message)
+		}
+	}
+	if strings.Contains(message, "console") || strings.Contains(message, "avr api") {
+		t.Fatal(message)
+	}
+}
+
 // A change does not guess between a workflow whose display name the
 // identifier is and another whose file it names: only a read takes the
 // display name. The path or the ID names one of them.

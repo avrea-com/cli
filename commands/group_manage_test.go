@@ -576,8 +576,8 @@ func TestGroupDeleteNamesWhatHoldsTheGroup(t *testing.T) {
 	}
 	for _, want := range []string{
 		"`avr group limit clear " + groupPlatform + " --org " + inspectionOrg + "`",
-		"suspension of member " + memberAda + ": lift it in the group's settings",
-		"workflow wf-1 of repository repo-1 charges its jobs to this group: an organization administrator with access to the repository can clear that with `avr api -X PUT /orgs/" + inspectionOrg + "/workflows/wf-1/attribution-context -F group_id=null`",
+		"a suspension of member " + memberAda + ": clear it with `avr group suspension clear " + groupPlatform + " " + memberAda + " --org " + inspectionOrg + "`",
+		"workflow wf-1 of repository repo-1 charges its jobs to this group: an organization administrator with access to the repository can clear that with `avr workflow group clear wf-1 --org " + inspectionOrg + "`",
 		"a blocker this version of avr does not know (quota)",
 		"2 more workflows not listed: the server checks at most 100 at a time and names those in repositories it confirmed you can read. Once the listed ones are cleared, deleting again names more; a workflow in a repository you cannot read needs someone who can read it",
 		"Nothing changed.",
@@ -606,7 +606,7 @@ func TestGroupDeleteOfAnIdPGroupNamesTheMappings(t *testing.T) {
 	if code := h.run(t, "group", "delete", "Acme/Platform", "--yes"); code != 1 {
 		t.Fatal(code, h.stderr)
 	}
-	if !strings.Contains(h.stderr.String(), "(HTTP 409): IdP-synced groups cannot be deleted manually\n  Hint: Nothing changed. Remove its SAML group mappings in the Avrea console (SSO / SAML settings), then delete it again.") {
+	if !strings.Contains(h.stderr.String(), "(HTTP 409): IdP-synced groups cannot be deleted manually\n  Hint: Nothing changed. SAML group mappings own it: find those for group "+groupPlatform+" with `avr org saml mapping list --org "+inspectionOrg+"`, remove each with `avr org saml mapping remove <mapping> --org "+inspectionOrg+"`, then delete it again.") {
 		t.Fatal(h.stderr)
 	}
 }

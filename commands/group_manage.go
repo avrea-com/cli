@@ -448,7 +448,7 @@ func newGroupDelete(d Dependencies) *cobra.Command {
 			}
 			var he *client.HTTPError
 			if errors.As(err, &he) && he.Detail == groupIdPOwned {
-				refusal.conflict = "Remove its SAML group mappings in the Avrea console (SSO / SAML settings), then delete it again."
+				refusal.conflict = "SAML group mappings own it: find those for group " + group.id + " with " + avrCommand("org saml mapping list", id) + ", remove each with " + avrCommand("org saml mapping remove <mapping>", id) + ", then delete it again."
 			}
 			return groupFailure(cfg, err, refusal)
 		}
@@ -498,11 +498,11 @@ func groupDeletionBlockers(cfg config.Config, err error, group groupRef, org str
 		case "limit":
 			lines = append(lines, "a "+output.CellText(fieldText(blocker, "limit_key"))+" limit: clear it with "+groupCommand("limit clear", group.id, org))
 		case "suspension":
-			lines = append(lines, "a suspension of member "+output.CellText(fieldText(blocker, "user_id"))+": lift it in the group's settings in the Avrea console")
+			user := fieldText(blocker, "user_id")
+			lines = append(lines, "a suspension of member "+output.CellText(user)+": clear it with "+output.CellText(avrCommand("group suspension clear", org, group.id, user)))
 		case "workflow":
 			workflow := fieldText(blocker, "workflow_id")
-			clear := "`avr api -X PUT " + shellQuotePython("/orgs/"+org+"/workflows/"+workflow+"/attribution-context") + " -F group_id=null`"
-			lines = append(lines, "workflow "+output.CellText(workflow)+" of repository "+output.CellText(fieldText(blocker, "repository_id"))+" charges its jobs to this group: an organization administrator with access to the repository can clear that with "+output.CellText(clear))
+			lines = append(lines, "workflow "+output.CellText(workflow)+" of repository "+output.CellText(fieldText(blocker, "repository_id"))+" charges its jobs to this group: an organization administrator with access to the repository can clear that with "+output.CellText(avrCommand("workflow group clear", org, workflow)))
 		default:
 			lines = append(lines, "a blocker this version of avr does not know ("+output.CellText(pythonValue(blocker["type"]))+"): see the Avrea console")
 		}

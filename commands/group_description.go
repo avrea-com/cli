@@ -151,8 +151,14 @@ func groupDescription(path string) docgen.Description {
 				"Asks first unless --yes is passed. A group that still has subgroups,\n" +
 				"members, a service token that is not revoked or expired, VMs its\n" +
 				"service tokens created, a vCPU limit, suspended members or workflows\n" +
-				"whose jobs are charged to it is not deleted; the error names what to\n" +
-				"clear, at most 100 workflows at a time.\n" +
+				"whose jobs are charged to it is not deleted. The error names each vCPU\n" +
+				"limit, suspended member and workflow in a repository you can read, at\n" +
+				"most 100 workflows at a time and counting the rest, with the command\n" +
+				"that clears it: `avr group limit clear`, `avr group suspension clear`\n" +
+				"or `avr workflow group clear`. A group its SAML group\n" +
+				"mappings own can be deleted once `avr org saml mapping remove` has\n" +
+				"removed them; `avr org saml mapping list` shows them. The command\n" +
+				"clears none of these itself.\n" +
 				"\n" +
 				"Deleting a group also removes the resource access it grants, and stops\n" +
 				"charging it for workflows of repositories that are no longer installed.\n" +

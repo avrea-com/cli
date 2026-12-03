@@ -3146,8 +3146,14 @@ group has it, such as Platform/CI.
 Asks first unless --yes is passed. A group that still has subgroups,
 members, a service token that is not revoked or expired, VMs its
 service tokens created, a vCPU limit, suspended members or workflows
-whose jobs are charged to it is not deleted; the error names what to
-clear, at most 100 workflows at a time.
+whose jobs are charged to it is not deleted. The error names each vCPU
+limit, suspended member and workflow in a repository you can read, at
+most 100 workflows at a time and counting the rest, with the command
+that clears it: `avr group limit clear`, `avr group suspension clear`
+or `avr workflow group clear`. A group its SAML group
+mappings own can be deleted once `avr org saml mapping remove` has
+removed them; `avr org saml mapping list` shows them. The command
+clears none of these itself.
 
 Deleting a group also removes the resource access it grants, and stops
 charging it for workflows of repositories that are no longer installed.
