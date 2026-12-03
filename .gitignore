@@ -28,3 +28,4 @@ coverage.xml
 .DS_Store
 *.swp
 *.swo
+*.egg-info/

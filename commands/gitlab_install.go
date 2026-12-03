@@ -21,8 +21,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var gitLabInstallationFields = []string{"installation_id", "organization_id", "gitlab_namespace_id", "gitlab_namespace_full_path", "target_type", "state", "credential_kind", "access_token_expires_on", "access_token_last_validated_at", "access_token_invalid_at", "webhook_secret_rotated_at", "configured_runner_count", "degraded_runner_count", "project_selection_mode", "selected_project_count", "gitlab_project_ids", "created_at", "updated_at"}
+var gitLabInstallationFields = []string{"installation_id", "organization_id", "gitlab_namespace_id", "gitlab_namespace_full_path", "target_type", "state", "credential_kind", "access_token_expires_on", "access_token_last_validated_at", "access_token_invalid_at", "webhook_signing_token_count", "webhook_earlier_signing_token_count", "webhook_signing_token_issued_at", "webhook_last_signature_at", "webhook_last_invalid_signature_at", "configured_runner_count", "degraded_runner_count", "project_selection_mode", "selected_project_count", "gitlab_project_ids", "created_at", "updated_at"}
 var gitLabWriteFields = append(slices.Clone(gitLabInstallationFields), "webhook_setup")
+
+// Printed when a response carries no steps of its own.
+const gitLabSigningSteps = `In the GitLab group webhook form, select "Generate signing token", replace the generated value with this signing token, and save. Send a test delivery after saving.`
+
+const gitLabNewSigningToken = "issue a new signing token with 'avr org install rotate-signing-token'"
+
+// After a registration or a credential rotation whose output failed.
+const gitLabDoNotRepeat = "Do not repeat the request; " + gitLabNewSigningToken + "."
 
 const gitLabNotEnabled = "GitLab is not enabled for this organization, the installation belongs to another organization, or the ID is not a GitLab installation. Check it with 'avr org install list'."
 
@@ -161,13 +169,13 @@ func gitLabWriteProjection(cmd *cobra.Command, o jsonOptions) ([]string, error) 
 		return nil, e
 	}
 	if !slices.Contains(fields, "webhook_setup") {
-		return nil, &ExitError{2, "Error: --json must include webhook_setup: it carries the webhook secret, which is shown only once."}
+		return nil, &ExitError{2, "Error: --json must include webhook_setup: it carries the webhook signing token, which is shown only once."}
 	}
 	return fields, nil
 }
 func gitLabCommitted(cmd *cobra.Command, d Dependencies, row map[string]any, fields []string, expression, committed string) error {
 	setup, _ := row["webhook_setup"].(map[string]any)
-	secret := fieldText(setup, "secret")
+	secret := fieldText(setup, "signing_token")
 	var buffer bytes.Buffer
 	err := output.JSON(cmd.Context(), &buffer, row, fields, expression, d.IsTerminal())
 	retained := err != nil || secret == "" || strings.Contains(buffer.String(), secret)
@@ -195,9 +203,9 @@ func gitLabCommitted(cmd *cobra.Command, d Dependencies, row map[string]any, fie
 		recovery = flushTokenOutput(d.Out)
 	}
 	if recovery == nil {
-		message += " stdout contains its unfiltered JSON; save the webhook secret rather than retrying."
+		message += " stdout contains its unfiltered JSON; save the webhook signing token rather than retrying."
 	} else {
-		message += " Nothing could be written to stdout; the webhook secret is lost."
+		message += " Nothing could be written to stdout; the webhook signing token is lost; " + gitLabNewSigningToken + "."
 	}
 	return &ExitError{1, "Error: " + message}
 }
@@ -209,29 +217,47 @@ func gitLabKeyValues(d Dependencies, title string, pairs [][2]string) error {
 	}
 	return output.KeyValues(d.Out, pairs)
 }
-func gitLabWriteResult(cmd *cobra.Command, d Dependencies, row map[string]any, fields []string, o jsonOptions, title, committed string) (err error) {
-	if fields != nil {
-		return gitLabCommitted(cmd, d, row, fields, o.expression, committed)
+
+// The signing token's steps and warning are named signing_* beside an
+// installation's other credentials and unprefixed when it is issued alone.
+func gitLabSetupText(setup map[string]any, key string) string {
+	if text := fieldText(setup, "signing_"+key); text != "" {
+		return text
 	}
-	defer func() {
-		if err == nil {
+	return fieldText(setup, key)
+}
+
+// recovery tells how to get another signing token when this one's output failed.
+func gitLabWriteResult(cmd *cobra.Command, d Dependencies, row map[string]any, fields []string, o jsonOptions, title, committed, recovery string) error {
+	setup, _ := row["webhook_setup"].(map[string]any)
+	token := fieldText(setup, "signing_token")
+	var err error
+	if fields != nil {
+		err = gitLabCommitted(cmd, d, row, fields, o.expression, committed)
+	} else {
+		if err = gitLabWriteText(d, row, setup, token, title); err == nil {
 			err = flushTokenOutput(d.Out)
 		}
 		if err != nil {
-			err = &ExitError{1, "Error: " + committed + ", but output failed; the one-time webhook secret may be lost. Do not repeat registration; rotate the webhook secret to recover."}
+			err = &ExitError{1, "Error: " + committed + ", but output failed; the one-time webhook signing token may be lost. " + recovery}
 		}
-	}()
+	}
+	if err == nil && token == "" {
+		err = &ExitError{1, "Error: " + committed + ", but Avrea returned no webhook signing token. To get one, " + gitLabNewSigningToken + "."}
+	}
+	return err
+}
+func gitLabWriteText(d Dependencies, row, setup map[string]any, token, title string) error {
 	pairs := [][2]string{}
 	for _, p := range [][2]string{{"Installation ID", "installation_id"}, {"GitLab group", "gitlab_namespace_full_path"}, {"Token expires", "access_token_expires_on"}, {"Project selection", "project_selection_mode"}, {"Selected project count", "selected_project_count"}} {
 		pairs = append(pairs, [2]string{p[0], pythonValue(row[p[1]])})
 	}
-	if e := gitLabKeyValues(d, title, pairs); e != nil {
+	if e := gitLabKeyValues(d, title, pairs); e != nil || token == "" {
 		return e
 	}
 	if _, e := fmt.Fprintln(d.Out, "\nConfigure the GitLab group webhook with these exact settings:"); e != nil {
 		return e
 	}
-	setup, _ := row["webhook_setup"].(map[string]any)
 	triggers := []string{}
 	if items, ok := setup["enabled_triggers"].([]any); ok {
 		for _, item := range items {
@@ -244,10 +270,21 @@ func gitLabWriteResult(cmd *cobra.Command, d Dependencies, row map[string]any, f
 		}
 		return "disabled"
 	}
-	if e := gitLabKeyValues(d, "", [][2]string{{"URL", pythonValue(setup["url"])}, {"Secret header", pythonValue(setup["secret_header"])}, {"Secret (shown once)", pythonValue(setup["secret"])}, {"Enabled triggers", strings.Join(triggers, ", ")}, {"SSL verification", enabled(setup["ssl_verification"])}, {"Unlisted triggers", enabled(setup["unlisted_triggers_enabled"])}}); e != nil {
+	if e := gitLabKeyValues(d, "", [][2]string{{"URL", pythonValue(setup["url"])}, {"Signing token (shown once)", token}, {"Enabled triggers", strings.Join(triggers, ", ")}, {"SSL verification", enabled(setup["ssl_verification"])}, {"Unlisted triggers", enabled(setup["unlisted_triggers_enabled"])}}); e != nil {
 		return e
 	}
-	_, e := fmt.Fprintf(d.Err, "Save the webhook secret now: Avrea cannot show it again.\n%s\n", output.CellText(pythonValue(setup["warning"])))
+	steps := gitLabSetupText(setup, "instructions")
+	if steps == "" {
+		steps = gitLabSigningSteps
+	}
+	if _, e := fmt.Fprintf(d.Out, "\n%s\n", output.CellText(steps)); e != nil {
+		return e
+	}
+	notice := "Save the signing token now: Avrea cannot show it again.\n"
+	if warning := gitLabSetupText(setup, "warning"); warning != "" {
+		notice += output.CellText(warning) + "\n"
+	}
+	_, e := io.WriteString(d.Err, notice)
 	return e
 }
 func addGitLabInstallation(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, org, group, selection string, ids []int, stdin bool, o jsonOptions) error {
@@ -289,7 +326,7 @@ func addGitLabInstallation(cmd *cobra.Command, d Dependencies, cfg config.Config
 	if e != nil {
 		return gitLabAPIError(cfg, e, "register GitLab installation", "GitLab is not enabled for this organization.")
 	}
-	return gitLabWriteResult(cmd, d, row, fields, o, "GitLab installation configured", "The GitLab installation was registered")
+	return gitLabWriteResult(cmd, d, row, fields, o, "GitLab installation configured", "The GitLab installation was registered", gitLabDoNotRepeat)
 }
 func newGitLabSelection(d Dependencies) *cobra.Command {
 	var org, id, selection string
@@ -355,7 +392,7 @@ func newGitLabRotate(d Dependencies) *cobra.Command {
 	var org, id string
 	var stdin bool
 	var o jsonOptions
-	c := &cobra.Command{Use: "rotate", Short: "Rotate a GitLab installation's access token and webhook secret.", Args: cobra.NoArgs}
+	c := &cobra.Command{Use: "rotate", Short: "Rotate a GitLab installation's access token and issue a webhook signing token.", Args: cobra.NoArgs}
 	orgFlag(c, &org)
 	c.Flags().StringVar(&id, "installation-id", "", "GitLab installation ID.")
 	c.Flags().BoolVar(&stdin, "access-token-stdin", false, "Read the group access token from stdin.")
@@ -383,7 +420,47 @@ func newGitLabRotate(d Dependencies) *cobra.Command {
 		if e != nil {
 			return gitLabAPIError(cfg, e, "rotate GitLab installation credentials", gitLabNotEnabled)
 		}
-		return gitLabWriteResult(cmd, d, row, fields, o, "GitLab credentials rotated", "The GitLab credentials were rotated")
+		return gitLabWriteResult(cmd, d, row, fields, o, "GitLab credentials rotated", "The GitLab credentials were rotated", gitLabDoNotRepeat)
+	})
+	return c
+}
+func newGitLabSigningToken(d Dependencies) *cobra.Command {
+	var org, id string
+	var reset bool
+	var o jsonOptions
+	c := &cobra.Command{Use: "rotate-signing-token", Short: "Issue a new webhook signing token for a GitLab installation.", Args: cobra.NoArgs}
+	orgFlag(c, &org)
+	c.Flags().StringVar(&id, "installation-id", "", "GitLab installation ID.")
+	c.Flags().BoolVar(&reset, "reset", false, "End every earlier signing token at once.")
+	o.flags(c)
+	c.RunE = run(func(cmd *cobra.Command, _ []string) error {
+		if !cmd.Flags().Changed("installation-id") {
+			return &ExitError{2, "Error: Missing option '--installation-id'."}
+		}
+		if done, e := o.prepare(cmd, d, gitLabWriteFields); done || e != nil {
+			return e
+		}
+		cfg, api, orgID, e := organizationContext(cmd.Context(), d, org)
+		if e != nil {
+			return e
+		}
+		fields, e := gitLabWriteProjection(cmd, o)
+		if e != nil {
+			return e
+		}
+		path, action, title, committed := "/webhook-signing-token-rotations", "issue a GitLab webhook signing token", "GitLab webhook signing token issued", "A new webhook signing token was issued"
+		if reset {
+			path, action, title, committed = "/webhook-signing-token-resets", "reset GitLab webhook signing tokens", "GitLab webhook signing tokens reset", "The webhook signing tokens were reset"
+		}
+		recovery := "Run the command again to issue another."
+		if reset {
+			recovery = "Run the command again without --reset to issue another."
+		}
+		row, e := gitLabWrite(cmd.Context(), api, http.MethodPost, gitLabPath(orgID, id)+path, nil)
+		if e != nil {
+			return gitLabAPIError(cfg, e, action, gitLabNotEnabled)
+		}
+		return gitLabWriteResult(cmd, d, row, fields, o, title, committed, recovery)
 	})
 	return c
 }
