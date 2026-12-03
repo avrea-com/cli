@@ -2813,8 +2813,9 @@ the parent like GROUP in other group commands; the root group,
 Organization unless renamed, takes groups at the top of the tree.
 
 The result names the parent that was resolved. When --parent gave a
-name or path it shows the parent's path, and --json '*' holds it in
-parent_path beside parent_id; group_id is the new group.
+name or path it shows the parent's path and the new group's path, and
+--json '*' holds them in parent_path, beside parent_id, and in path;
+group_id is the new group.
 
 Each create sends an idempotency key, printed to standard error before
 the request. If the response is lost, rerun the same command with
@@ -2830,7 +2831,7 @@ avr group create CI --parent Organization/Platform --label runners
 
 **JSON FIELDS**
 
-`created_at`, `display_name`, `group_id`, `idempotency_key`, `label`, `member_count`, `ownership`, `parent_id`, `parent_path`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
+`created_at`, `display_name`, `group_id`, `idempotency_key`, `label`, `member_count`, `ownership`, `parent_id`, `parent_path`, `path`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
 
 **Arguments**
 

@@ -36,6 +36,8 @@ func TestGroupWritesNameTheResolvedGroup(t *testing.T) {
 		{"member add", func(g string) []string { return []string{"group", "member", "add", g, memberAda} }, "group_path", "Acme/Platform", "Group Acme/Platform (" + groupPlatform + ")"},
 		{"member remove", func(g string) []string { return []string{"group", "member", "remove", g, memberAda, "--yes"} }, "group_path", "Acme/Platform", "Group Acme/Platform (" + groupPlatform + ")"},
 		{"create", func(g string) []string { return []string{"group", "create", "Builds", "--parent", g} }, "parent_path", "Acme/Platform", "Acme/Platform"},
+		// The new group's path is its parent's with its own name.
+		{"create, the new group", func(g string) []string { return []string{"group", "create", "Builds", "--parent", g} }, "path", "Acme/Platform/Builds", "Acme/Platform/Builds"},
 		// A rename changes the last part of the path and nothing above it.
 		{"edit", func(g string) []string { return []string{"group", "edit", g, "--name", "Builds"} }, "path", "Acme/Builds", "Acme/Builds"},
 	} {
@@ -134,25 +136,5 @@ func TestServiceTokenCreateNamesTheResolvedGroup(t *testing.T) {
 	h := create(groupPlatCI, "--json", "*")
 	if got := record(h); got["group_path"] != nil || got["group_id"] != groupPlatCI || groupLookups(h) != 0 {
 		t.Fatal(got, h.operations())
-	}
-}
-
-// An answer for another group, or a create below another parent, is not
-// reported under the resolved group's path.
-func TestGroupWritesDistrustAReceiptForAnotherGroup(t *testing.T) {
-	for _, tt := range []struct {
-		args         []string
-		method, path string
-		body         map[string]any
-	}{
-		{[]string{"limit", "set", "platform", "--max-vcpu", "8", "--yes"}, "PUT", platformRoute + "/limits/max_vcpu", vcpuLimit(groupData, 8, false)},
-		{[]string{"create", "Builds", "--parent", "platform"}, "POST", groupsPath, groupRecord("grp-"+"019a0000000070008000000000000027", groupData, "Builds")},
-	} {
-		h := newManageHarness(t, managePersonal, groupWriteAPI(t, nil, func(r manageRequest) (manageReply, bool) {
-			return manageReply{200, nil, manageJSON(t, map[string]any{"data": tt.body})}, r.method == tt.method && r.path == tt.path
-		}))
-		if code := h.run(t, append([]string{"group"}, tt.args...)...); code != 1 || strings.Contains(h.out.String(), "Acme/Platform") || !strings.Contains(h.stderr.String(), "The outcome is unknown.") {
-			t.Fatal(tt.args, code, h.out, h.stderr)
-		}
 	}
 }

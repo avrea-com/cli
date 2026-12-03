@@ -721,10 +721,6 @@ func newServiceTokenCreate(d Dependencies) *cobra.Command {
 			return &ExitError{1, "Error: The API reported success without a secret, so a service token may exist that nothing can use." + discardHint("service-token", record, id)}
 		}
 		// The path belongs to the group the token names as its own.
-		// An answer without the owner still has the one that was requested.
-		if record["group_id"] == nil {
-			record["group_id"] = owner.id
-		}
 		record["group_path"] = nil
 		if fieldText(record, "group_id") == owner.id {
 			record["group_path"] = owner.pathValue()

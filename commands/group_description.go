@@ -80,8 +80,9 @@ func groupDescription(path string) docgen.Description {
 				"Organization unless renamed, takes groups at the top of the tree.\n" +
 				"\n" +
 				"The result names the parent that was resolved. When --parent gave a\n" +
-				"name or path it shows the parent's path, and --json '*' holds it in\n" +
-				"parent_path beside parent_id; group_id is the new group.\n" +
+				"name or path it shows the parent's path and the new group's path, and\n" +
+				"--json '*' holds them in parent_path, beside parent_id, and in path;\n" +
+				"group_id is the new group.\n" +
 				"\n" +
 				"Each create sends an idempotency key, printed to standard error before\n" +
 				"the request. If the response is lost, rerun the same command with\n" +

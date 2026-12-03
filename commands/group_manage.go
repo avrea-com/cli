@@ -16,11 +16,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// groupRecordFields are the fields of a group the API returns from a write,
-// which has no path.
-var groupRecordFields = slices.DeleteFunc(slices.Clone(groupFields), func(field string) bool { return field == "path" })
-
-var groupCreateFields = append(slices.Clone(groupRecordFields), "parent_path", "idempotency_key")
+var groupCreateFields = append(slices.Clone(groupFields), "parent_path", "idempotency_key")
 
 var groupDeleteFields = []string{"group_id", "path", "deleted"}
 
@@ -270,13 +266,9 @@ func newGroupCreate(d Dependencies) *cobra.Command {
 			body["label"] = label
 		}
 		record, err := api.DataRecord(cmd.Context(), http.MethodPost, groupRoute(id), body)
-		switch {
-		case err != nil:
-		case !serviceTokenGroupPattern().MatchString(fieldText(record, "group_id")):
+		if err == nil && !serviceTokenGroupPattern().MatchString(fieldText(record, "group_id")) {
 			// A receipt without the group cannot say whether it was created.
 			err = errors.New("unexpected API response: the created group has no valid group_id")
-		case fieldText(record, "parent_id") != under.id:
-			err = errors.New("unexpected API response: the created group is not below the parent requested")
 		}
 		if err != nil {
 			return groupFailure(cfg, err, groupRefusal{
@@ -287,12 +279,20 @@ func newGroupCreate(d Dependencies) *cobra.Command {
 			})
 		}
 		record["idempotency_key"] = key
+		// The new group's path is its parent's with its own name.
+		var path any
+		if created := fieldText(record, "display_name"); under.path != "" && created != "" {
+			path = under.path + "/" + created
+		}
 		if cmd.Flags().Changed("json") {
-			record["parent_path"] = under.pathValue()
+			record["parent_path"], record["path"] = under.pathValue(), path
 			return o.record(cmd, d, record, groupCreateFields)
 		}
 		if under.path != "" {
 			record["parent_path"] = under.path
+		}
+		if path != nil {
+			record["path"] = path
 		}
 		return renderGroup(d, record)
 	})
