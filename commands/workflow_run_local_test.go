@@ -51,6 +51,8 @@ type localRunServer struct {
 	repeatRefusal bool
 	// dispatchRetryAfter is the Retry-After header of every dispatch refusal.
 	dispatchRetryAfter string
+	// dispatched, when set, runs as each dispatch request arrives.
+	dispatched func()
 	// idRoutesOnly answers the routes that take a repository name with 404, as
 	// an API without them does.
 	idRoutesOnly bool
@@ -145,6 +147,9 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 			var request map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&request)
 			s.dispatches = append(s.dispatches, request)
+			if s.dispatched != nil {
+				s.dispatched()
+			}
 			if len(s.dispatchRefusals) > 0 {
 				status := s.dispatchRefusals[0]
 				if len(s.dispatchRefusals) > 1 || !s.repeatRefusal {
@@ -547,9 +552,41 @@ func TestLocalRunStopsRetryingADispatchAvreaCannotConfirm(t *testing.T) {
 	if code == 0 || code == exitRunRefused || len(*pushes) != 2 || len(server.dispatches) != 8 || !strings.Contains(stderr.String(), refusalDetails["dispatch 503"]) {
 		t.Fatalf("code %d pushes %d dispatches %d stderr %q", code, len(*pushes), len(server.dispatches), stderr)
 	}
-	// Backoff of 0.5, 1, 2, 4 and then 8 seconds between the eight attempts.
-	if waited := d.Now().Sub(start); waited != 31500*time.Millisecond {
+	// Backoff of 0.5, 1, 2, 4, 8 and 8 seconds, then the 6.5 seconds left of
+	// the 30 after the first refusal.
+	if waited := d.Now().Sub(start); waited != 30*time.Second {
 		t.Fatalf("waited %s", waited)
+	}
+}
+
+// A short Retry-After does not shorten the time a dispatch is retried for:
+// each wait is at least the backoff.
+func TestLocalRunDispatchRetriesAsLongWithAShortRetryAfter(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, true, "1"
+	d, _, stderr, _ := localRunDeps(t, server)
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// Waits of 1, 1, 2, 4, 8, 8 and the 6 seconds left.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 8 || waited != 30*time.Second {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
+	}
+}
+
+// The time a dispatch is retried for counts the time Avrea takes to answer,
+// so slow refusals end the retries after fewer attempts.
+func TestLocalRunDispatchRetriesCountTheTimeAvreaTakesToAnswer(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal = []int{http.StatusServiceUnavailable}, true
+	d, _, stderr, _ := localRunDeps(t, server)
+	server.dispatched = func() { _ = d.Wait(t.Context(), 45*time.Second) }
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// The first refusal, half a second, and a second refusal past the 30 seconds.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 2 || waited != 90500*time.Millisecond {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
 	}
 }
 

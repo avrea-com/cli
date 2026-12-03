@@ -391,13 +391,13 @@ type pushTargets struct {
 const (
 	mirrorReadyWait  = time.Minute
 	snapshotRepushes = 2
-	// Eight attempts with waits of 0.5, 1, 2, 4, 8, 8 and 8 seconds: about
-	// 30 seconds in all, with the first retries soon after a brief refusal.
-	dispatchAttempts     = 8
+	// An unconfirmed dispatch is retried for 30 seconds after the first such
+	// answer, with waits of 0.5, 1, 2, 4 and then 8 seconds, so the first
+	// retries come soon after a brief refusal. The last retry starts as the
+	// 30 seconds end.
+	dispatchRetryWindow  = 30 * time.Second
 	dispatchRetryWait    = 500 * time.Millisecond
 	dispatchRetryMaxWait = 8 * time.Second
-	// The longest Retry-After a dispatch retry honors.
-	dispatchRetryAfterCap = 10 * time.Second
 	// A credential this close to its expiry is replaced before pushing again.
 	pushTokenMargin = time.Minute
 )
@@ -624,11 +624,13 @@ func pushRefusal(result ToolResult, token string) string {
 // snapshot or permission right now (503, any other 5xx, 429 or a lost
 // response), it repeats the same request with bounded backoff and no new
 // push: the dispatch may have been admitted, and a repeat with the same
-// invocation key returns its receipt. A 503 or 429 with Retry-After seconds
-// waits that long instead, up to dispatchRetryAfterCap. Any other error comes
-// back unwrapped.
+// invocation key returns its receipt. It retries for dispatchRetryWindow
+// after the first such answer, however long Avrea takes to give each one. A
+// 503 or 429 with Retry-After seconds waits at least that long, up to
+// dispatchRetryAfterCap. Any other error comes back unwrapped.
 func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, repo client.Repository, request map[string]any) (map[string]any, error) {
-	for attempt, delay := 1, dispatchRetryWait; ; attempt, delay = attempt+1, min(delay*2, dispatchRetryMaxWait) {
+	var deadline time.Time
+	for delay := dispatchRetryWait; ; delay = min(delay*2, dispatchRetryMaxWait) {
 		response, err := api.DispatchDirtyWorkflow(ctx, repo, request)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -642,7 +644,14 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 		var he *client.HTTPError
 		var te *client.TransportError
 		transient := errors.As(err, &te) || errors.As(err, &he) && (he.Status == 429 || he.Status >= 500)
-		if !transient || attempt == dispatchAttempts {
+		if !transient {
+			return nil, err
+		}
+		now := d.Now()
+		if deadline.IsZero() {
+			deadline = now.Add(dispatchRetryWindow)
+		}
+		if !now.Before(deadline) {
 			return nil, err
 		}
 		wait := delay
@@ -654,10 +663,9 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 			if reason == "" {
 				reason = fmt.Sprintf("HTTP %d", he.Status)
 			}
-			if (he.Status == 503 || he.Status == 429) && sbomRetrySeconds().MatchString(strings.TrimSpace(he.RetryAfter)) {
-				wait = min(vmRetryDelay(he.RetryAfter), dispatchRetryAfterCap)
-			}
+			wait = max(wait, dispatchRetryAfter(he))
 		}
+		wait = min(wait, deadline.Sub(now))
 		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet (%s). Retrying in %s...", reason, wait), "2"))
 		if err = d.Wait(ctx, wait); err != nil {
 			return nil, err

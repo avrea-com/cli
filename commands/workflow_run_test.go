@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -420,12 +421,54 @@ func TestWorkflowRunReadsTheReceiptOftenAtFirst(t *testing.T) {
 	}
 }
 
-// The organization's slug, which only the run's console link needs, is
-// looked up while the receipt is read, not after it names the run. This
-// receipt names the run only once the slug has been asked for, and rejects
-// the dispatch if that does not happen while it waits.
-func TestWorkflowRunLooksUpTheConsoleLinkWhileWaitingForTheRun(t *testing.T) {
-	asked := make(chan struct{})
+// A receipt that cannot be read is read again after a second, or after the
+// Retry-After the API sends, up to ten seconds; only a pending receipt is
+// read every 250 ms.
+func TestWorkflowRunBacksOffAfterAReceiptItCannotRead(t *testing.T) {
+	for _, test := range []struct {
+		name, retryAfter string
+		reads            int
+		wait             time.Duration
+	}{
+		{"no header", "", 90, time.Second},
+		{"header", "3", 30, 3 * time.Second},
+		{"long header", "60", 9, 10 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var reads atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				reads.Add(1)
+				if test.retryAfter != "" {
+					w.Header().Set("Retry-After", test.retryAfter)
+				}
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}))
+			t.Cleanup(server.Close)
+			d, _, _ := avreaDispatchDeps(t, server)
+			api := d.defaults().apiClient(config.Config{Host: server.URL, Token: "avr_fixture"})
+			var waits []time.Duration
+			wait := d.Wait
+			d.Wait = func(ctx context.Context, delay time.Duration) error {
+				waits = append(waits, delay)
+				return wait(ctx, delay)
+			}
+			run, read, err := awaitAvreaCIRun(t.Context(), d, config.Config{}, api, client.Repository{Org: inspectionOrg, ID: "rep-fixture"}, avreaAdmissionFixture, 1)
+			if run != "" || read || err != nil || int(reads.Load()) != test.reads {
+				t.Fatalf("run %q read %t err %v reads %d", run, read, err, reads.Load())
+			}
+			for i, delay := range waits {
+				if delay != test.wait {
+					t.Fatalf("wait %d is %s, want %s", i, delay, test.wait)
+				}
+			}
+		})
+	}
+}
+
+// A dispatch rejected while the slug is still being looked up ends the
+// lookup before the command returns.
+func TestWorkflowRunEndsTheConsoleLinkLookupWhenTheDispatchIsRejected(t *testing.T) {
+	asked, left := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/rep-fixture/dispatch-workflow"):
@@ -434,8 +477,55 @@ func TestWorkflowRunLooksUpTheConsoleLinkWhileWaitingForTheRun(t *testing.T) {
 			_, _ = io.WriteString(w, `{"data":[{"workflow_id":"`+avreaWorkflowFixture+`","ci_provider":"avrea_ci","name":"Build","path":".avrea/workflows/build.yml"}]}`)
 		case r.URL.Path == "/users/me/organizations":
 			close(asked)
-			_, _ = io.WriteString(w, `{"data":[{"organization_id":"`+inspectionOrg+`","slug":"acme"}]}`)
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+				t.Error("the slug lookup outlived the command")
+			}
+			close(left)
 		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
+			<-asked
+			_, _ = io.WriteString(w, avreaAdmission("rejected", "workflow_invalid"))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	d, _, stderr := avreaDispatchDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", avreaWorkflowFixture, "--repo", "rep-fixture", "--ref", "main"}, d)
+	if code != 1 || !strings.Contains(stderr.String(), "workflow_invalid") {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	// The server learns that the request ended a moment after the client ends it.
+	<-left
+}
+
+// The organization's slug, which only the run's console link needs, is
+// looked up while the receipt is read, not before or after. Each of the two
+// requests is answered only once the other has arrived: the receipt rejects
+// the dispatch, and the lookup fails, if the other does not arrive while it
+// waits.
+func TestWorkflowRunLooksUpTheConsoleLinkWhileWaitingForTheRun(t *testing.T) {
+	asked, reading := make(chan struct{}), make(chan struct{})
+	var readOnce sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/rep-fixture/dispatch-workflow"):
+			_, _ = io.WriteString(w, avreaDispatchAccepted)
+		case strings.HasSuffix(r.URL.Path, "/workflows"):
+			_, _ = io.WriteString(w, `{"data":[{"workflow_id":"`+avreaWorkflowFixture+`","ci_provider":"avrea_ci","name":"Build","path":".avrea/workflows/build.yml"}]}`)
+		case r.URL.Path == "/users/me/organizations":
+			close(asked)
+			select {
+			case <-reading:
+				_, _ = io.WriteString(w, `{"data":[{"organization_id":"`+inspectionOrg+`","slug":"acme"}]}`)
+			case <-time.After(10 * time.Second):
+				t.Error("the receipt was not read while the slug was looked up")
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
+			readOnce.Do(func() { close(reading) })
 			select {
 			case <-asked:
 				_, _ = io.WriteString(w, avreaAdmission("admitted", "", avreaRunFixture))

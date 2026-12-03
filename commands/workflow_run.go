@@ -301,8 +301,18 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 	}
 	_, _ = fmt.Fprintln(d.Err, d.errorPaint("Waiting for run to appear in Avrea...", "2"))
 	// Look up the slug for the run's console link while the receipt is read.
-	slug := make(chan string, 1)
-	go func() { slug <- orgSlug(cmd.Context(), cfg, api, orgID) }()
+	// The lookup ends before this returns: the command's context is cleared
+	// once the command has run.
+	lookup, cancel := context.WithCancel(cmd.Context())
+	slug, looked := make(chan string, 1), make(chan struct{})
+	go func() {
+		defer close(looked)
+		slug <- orgSlug(lookup, cfg, api, orgID)
+	}()
+	defer func() {
+		cancel()
+		<-looked
+	}()
 	if run == "" {
 		var read bool
 		var err error

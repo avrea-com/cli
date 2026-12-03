@@ -108,17 +108,30 @@ const (
 	admissionFastPoll   = 250 * time.Millisecond
 	admissionFastPeriod = 10 * time.Second
 	admissionSlowPoll   = time.Second
+	// The longest Retry-After a dispatch or a read of its receipt honors.
+	dispatchRetryAfterCap = 10 * time.Second
 )
+
+// dispatchRetryAfter is the wait a 503 or 429 asks for in Retry-After
+// seconds, up to dispatchRetryAfterCap, or zero when it asks for none.
+func dispatchRetryAfter(err *client.HTTPError) time.Duration {
+	if err.Status != 503 && err.Status != 429 || !sbomRetrySeconds().MatchString(strings.TrimSpace(err.RetryAfter)) {
+		return 0
+	}
+	return min(vmRetryDelay(err.RetryAfter), dispatchRetryAfterCap)
+}
 
 // awaitAvreaCIRun reads the dispatch receipt until it names the run. It
 // returns no run ID when the receipt names none after 90 seconds, and reports
-// whether the receipt could be read at all. A rejected dispatch exits with
-// the rejected code.
+// whether the receipt could be read at all. A read that fails is repeated
+// after admissionSlowPoll, or after the Retry-After it carries if that is
+// longer. A rejected dispatch exits with the rejected code.
 func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, repo client.Repository, admission string, rejected int) (string, bool, error) {
 	read := false
 	start := d.Now()
 	for deadline := start.Add(90 * time.Second); d.Now().Before(deadline); {
 		receipt, err := api.WorkflowAdmission(ctx, repo, admission)
+		poll := admissionSlowPoll
 		if err == nil {
 			read = true
 			if runs, _ := receipt["run_ids"].([]any); len(runs) > 0 {
@@ -144,12 +157,12 @@ func awaitAvreaCIRun(ctx context.Context, d Dependencies, cfg config.Config, api
 				if httpErr.Status < 500 && httpErr.Status != 429 {
 					return "", read, apiError(cfg, err, "read dispatch receipt")
 				}
+				poll = max(poll, dispatchRetryAfter(httpErr))
 			case !errors.As(err, &transport):
 				return "", read, err
 			}
 		}
-		poll := admissionSlowPoll
-		if d.Now().Sub(start) < admissionFastPeriod {
+		if err == nil && d.Now().Sub(start) < admissionFastPeriod {
 			poll = admissionFastPoll
 		}
 		if err := d.Wait(ctx, poll); err != nil {

@@ -162,10 +162,11 @@ func jobsQueued(fields map[string]any) bool {
 
 // watchRun follows a run until it completes. It checks every
 // queuedWatchInterval while a job is queued, so a job shows as started soon
-// after it starts, and then every interval.
+// after it starts, and then every interval. After a check that fails it
+// waits interval, as it does not know of a queued job.
 func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, runID string, interval time.Duration, exitStatus, streaming bool, slug string) error {
 	lastState := map[string]string{}
-	queued := true
+	var queued bool
 	failures := 0
 	encoder := json.NewEncoder(d.Out)
 	encoder.SetEscapeHTML(false)
@@ -207,6 +208,7 @@ func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *clien
 				return apiError(cfg, err, "get workflow run")
 			}
 			failures++
+			queued = false
 			if e := emit(map[string]any{"event": "transient_error", "reason": reason, "consecutive_failures": failures}); e != nil {
 				return e
 			}

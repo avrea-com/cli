@@ -155,6 +155,39 @@ func TestWatchChecksEverySecondWhileAJobIsQueued(t *testing.T) {
 	}
 }
 
+// A failed check says nothing about the jobs, so the next one comes after
+// --interval, and an outage shorter than five intervals does not end a
+// streamed watch.
+func TestWatchKeepsTheIntervalAfterAFailedCheck(t *testing.T) {
+	d, _, stderr := testDeps(t)
+	polls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		polls++
+		status, jobs := "in_progress", []map[string]any{{"job_id": inspectionJob, "state": "queued"}}
+		switch {
+		case polls == 2 || polls == 3:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case polls > 4:
+			status, jobs[0]["state"] = "completed", "completed"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"run_id": inspectionRun, "status": status, "conclusion": "success", "jobs": jobs}})
+	}))
+	defer server.Close()
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: server.URL, Token: "avr_fixture", Org: inspectionOrg}, nil
+	}
+	var waits []time.Duration
+	d.Wait = func(ctx context.Context, delay time.Duration) error { waits = append(waits, delay); return ctx.Err() }
+	if code := Execute(t.Context(), []string{"run", "watch", inspectionRun, "--ndjson", "--interval", "9"}, d); code != 0 {
+		t.Fatal(code, stderr)
+	}
+	want := []time.Duration{time.Second, 9 * time.Second, 9 * time.Second, time.Second}
+	if fmt.Sprint(waits) != fmt.Sprint(want) {
+		t.Fatalf("waits %v, want %v", waits, want)
+	}
+}
+
 func TestWatchCancellationRestoresTerminal(t *testing.T) {
 	for _, terminal := range []bool{false, true} {
 		t.Run(fmt.Sprint(terminal), func(t *testing.T) {
