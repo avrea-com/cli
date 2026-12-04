@@ -19,7 +19,10 @@ remove
 Remove an installation using its provider-specific lifecycle.
 .TP
 rotate
-Rotate a GitLab installation's access token and webhook secret.
+Rotate a GitLab installation's access token and issue a webhook signing token.
+.TP
+rotate-signing-token
+Issue a new webhook signing token for a GitLab installation.
 .TP
 runner
 Manage GitLab runners, one per Linux machine type.
@@ -40,5 +43,6 @@ Replace a GitLab installation's project selection.
 .BR avr-org-install-list (1),
 .BR avr-org-install-remove (1),
 .BR avr-org-install-rotate (1),
+.BR avr-org-install-rotate-signing-token (1),
 .BR avr-org-install-runner (1),
 .BR avr-org-install-set-selection (1)

@@ -30,17 +30,89 @@ func TestGitLabWriteDeadlineAndRecovery(t *testing.T) {
 	if api.HTTP.Timeout != time.Second || transport.Timeout != time.Second {
 		t.Fatal("write changed caller timeout")
 	}
-	for _, expression := range []string{".installation_id", "error(.webhook_setup.secret)"} {
+	for _, expression := range []string{".installation_id", "error(.webhook_setup.signing_token)"} {
 		d, out, stderr := testDeps(t)
 		cmd := &cobra.Command{}
 		cmd.SetContext(t.Context())
-		row := map[string]any{"installation_id": "ins-fixture", "webhook_setup": map[string]any{"secret": "one-time-secret"}}
+		row := map[string]any{"installation_id": "ins-fixture", "webhook_setup": map[string]any{"signing_token": "one-time-secret"}}
 		e := gitLabCommitted(cmd, d, row, []string{"installation_id", "webhook_setup"}, expression, "The GitLab installation was registered")
 		if e == nil || !strings.Contains(out.String(), "one-time-secret") || strings.Contains(e.Error()+stderr.String(), "one-time-secret") {
 			t.Fatalf("lost or leaked credential: %v %s %s", e, out, stderr)
 		}
 		if !strings.Contains(e.Error(), "rather than retrying") {
 			t.Fatal(e)
+		}
+	}
+}
+
+func gitLabSetupDeps(t *testing.T, wantPath, setup string) (Dependencies, *bytes.Buffer, *bytes.Buffer) {
+	d, out, stderr := testDeps(t)
+	d.In = strings.NewReader("fixture-pat\n")
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: "https://api.example.test", Token: "fixture", Org: inspectionOrg}, nil
+	}
+	d.HTTP = &http.Client{Transport: watchTransportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.Path != wantPath {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		}
+		body := `{"installation_id":"ins-fixture","webhook_setup":` + setup + `}`
+		return &http.Response{StatusCode: 201, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})}
+	return d, out, stderr
+}
+
+func TestGitLabSetupPrintsSigningTokenAndSteps(t *testing.T) {
+	installation := "/orgs/" + inspectionOrg + "/gitlab-installations/ins-fixture"
+	for _, tc := range []struct {
+		args  []string
+		path  string
+		setup string
+	}{
+		{
+			[]string{"org", "install", "rotate", "--installation-id", "ins-fixture", "--access-token-stdin"},
+			installation + "/credential-rotations",
+			`{"url":"https://hooks.example.test/x","secret":"old-secret","secret_header":"X-Gitlab-Token","warning":"old-warning","signing_token":"whsec_fixture","signing_instructions":"paste-steps","signing_warning":"keep-it"}`,
+		},
+		{
+			[]string{"org", "install", "rotate-signing-token", "--installation-id", "ins-fixture"},
+			installation + "/webhook-signing-token-rotations",
+			`{"url":"https://hooks.example.test/x","signing_token":"whsec_fixture","instructions":"paste-steps","warning":"keep-it"}`,
+		},
+		{
+			[]string{"org", "install", "rotate-signing-token", "--installation-id", "ins-fixture", "--reset"},
+			installation + "/webhook-signing-token-resets",
+			`{"url":"https://hooks.example.test/x","signing_token":"whsec_fixture","instructions":"paste-steps","warning":"keep-it"}`,
+		},
+	} {
+		d, out, stderr := gitLabSetupDeps(t, tc.path, tc.setup)
+		if code := Execute(t.Context(), tc.args, d); code != 0 {
+			t.Fatal(tc.args, code, stderr)
+		}
+		for _, want := range []string{"https://hooks.example.test/x", "whsec_fixture", "paste-steps"} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatalf("%v: stdout lacks %q: %s", tc.args, want, out)
+			}
+		}
+		if !strings.Contains(stderr.String(), "keep-it") {
+			t.Fatal(tc.args, stderr)
+		}
+		for _, secret := range []string{"old-secret", "X-Gitlab-Token", "old-warning"} {
+			if strings.Contains(out.String()+stderr.String(), secret) {
+				t.Fatalf("%v: printed the secret token's %q", tc.args, secret)
+			}
+		}
+	}
+}
+
+func TestGitLabSetupWithoutSigningTokenFailsWithRecovery(t *testing.T) {
+	for _, args := range [][]string{
+		{"org", "install", "rotate", "--installation-id", "ins-fixture", "--access-token-stdin"},
+		{"org", "install", "rotate", "--installation-id", "ins-fixture", "--access-token-stdin", "--json", "*"},
+	} {
+		d, out, stderr := gitLabSetupDeps(t, "/orgs/"+inspectionOrg+"/gitlab-installations/ins-fixture/credential-rotations", `{"url":"https://hooks.example.test/x","secret":"old-secret","signing_token":null}`)
+		code := Execute(t.Context(), args, d)
+		if code != 1 || !strings.Contains(out.String(), "ins-fixture") || !strings.Contains(stderr.String(), "avr org install rotate-signing-token") {
+			t.Fatal(args, code, out, stderr)
 		}
 	}
 }
@@ -100,7 +172,7 @@ func TestGitLabSecretReadsOnlyFirstLineAndNeverEchoes(t *testing.T) {
 	cancel()
 	cmd.SetContext(ctx)
 	d.Out = &bytes.Buffer{}
-	e = gitLabCommitted(cmd, d, map[string]any{"webhook_setup": map[string]any{"secret": "recover-after-interrupt"}}, []string{"webhook_setup"}, ".", "The credentials were rotated")
+	e = gitLabCommitted(cmd, d, map[string]any{"webhook_setup": map[string]any{"signing_token": "recover-after-interrupt"}}, []string{"webhook_setup"}, ".", "The credentials were rotated")
 	if e == nil || !strings.Contains(d.Out.(*bytes.Buffer).String(), "recover-after-interrupt") {
 		t.Fatal("interrupt lost secret", e)
 	}

@@ -20,7 +20,7 @@ var installationFields = []string{"installation_id", "platform_installation_id",
 
 func newOrgInstall(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "install", Short: "Manage GitHub and GitLab installations."}
-	c.AddCommand(newInstallationList(d), newInstallationAdd(d), newInstallationRemove(d), newGitLabSelection(d), newGitLabRotate(d), newGitLabRunner(d))
+	c.AddCommand(newInstallationList(d), newInstallationAdd(d), newInstallationRemove(d), newGitLabSelection(d), newGitLabRotate(d), newGitLabSigningToken(d), newGitLabRunner(d))
 	return c
 }
 func newInstallationList(d Dependencies) *cobra.Command {
