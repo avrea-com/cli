@@ -73,7 +73,11 @@ func workflowDescription(path string) docgen.Description {
 				"its index or its refs. The snapshot is a new commit on top of HEAD,\n" +
 				"pushed to every Avrea mirror of the repository under a temporary\n" +
 				"ref; the same state gives the same commit. Run them inside a\n" +
-				"checkout of the repository. They need Git 2.31 or newer, Git\n" +
+				"checkout of the repository. The run is in that repository's\n" +
+				"organization, whichever one is configured, and --org may only name\n" +
+				"that one. A workflow selected by display name is still looked up in\n" +
+				"the configured organization first; select it by file, path or\n" +
+				"workflow ID to avoid that. They need Git 2.31 or newer, Git\n" +
 				"mirroring for the repository, runs at local state enabled for the\n" +
 				"organization, and a personal login or API key: scoped and service\n" +
 				"tokens are refused. A bare file name (ci.yml) means\n" +
@@ -87,10 +91,11 @@ func workflowDescription(path string) docgen.Description {
 				"for it. When a mirror answers the dispatch without the snapshot, it\n" +
 				"pushes the snapshot to every mirror again and repeats the dispatch,\n" +
 				"twice at most. When Avrea cannot confirm the dispatch right now, it\n" +
-				"repeats the same dispatch for about 30 seconds without pushing\n" +
-				"again; a repeat never starts a second run. A repository without\n" +
-				"mirroring or with Avrea CI workflows turned off, and an invocation\n" +
-				"key used for another dispatch, fail at once.\n" +
+				"repeats the same dispatch without pushing again, first after half a\n" +
+				"second and then less often, for about 30 seconds, waiting longer\n" +
+				"when Avrea asks to; a repeat never starts a second run. A repository\n" +
+				"without mirroring or with Avrea CI workflows turned off, and an\n" +
+				"invocation key used for another dispatch, fail at once.\n" +
 				"\n" +
 				"Ignored files are never included. --local-changes names the\n" +
 				"untracked files it leaves out. --include-untracked lists the files\n" +
@@ -142,7 +147,7 @@ func workflowDescription(path string) docgen.Description {
 				{Param: docgen.Param{Name: "json_inputs", Kind: "option", Opts: []string{"--json"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Read a JSON object of inputs from stdin.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "watch", Kind: "option", Opts: []string{"-w", "--watch"}, Secondary: []string{"-W", "--no-watch"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately."), ShowDefault: true, Default: true}, Suffix: "  [default: w]", CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "exit_status", Kind: "option", Opts: []string{"--exit-status"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --watch, exit non-zero if the run failed.")}, CompletionKind: "Bool"},
-				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("With --watch, refresh interval in seconds."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
+				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("With --watch, refresh interval in seconds; every second instead before the run has jobs and while a job is queued."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
 				{Param: docgen.Param{Name: "idempotency_key", Kind: "option", Opts: []string{"--idempotency-key"}, Type: "uuid", Nargs: 1, Help: descriptionText("For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.")}, CompletionKind: "UUID"},
 				{Param: docgen.Param{Name: "ndjson_output", Kind: "option", Opts: []string{"--ndjson"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Write JSON events to stdout: the snapshot, the dispatch, then the watched run.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "local_head", Kind: "option", Opts: []string{"--local-head"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Run an Avrea CI workflow at the local HEAD commit, pushed or not.")}, CompletionKind: "Bool"},

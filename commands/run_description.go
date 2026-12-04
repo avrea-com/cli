@@ -212,7 +212,7 @@ func runDescription(path string) docgen.Description {
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "repo_options", Kind: "option", Opts: []string{"--repo"}, Type: "text", Multiple: true, Nargs: 1, Help: descriptionText("Scope the auto-select to a repo (org/name or rep-xxx, repeatable). Auto-detected from git remote if omitted.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "exit_status", Kind: "option", Opts: []string{"--exit-status"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Exit non-zero if run failed.")}, CompletionKind: "Bool"},
-				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("Refresh interval in seconds."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
+				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("Refresh interval in seconds; every second instead before the run has jobs and while a job is queued."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
 				{Param: docgen.Param{Name: "ndjson_output", Kind: "option", Opts: []string{"--ndjson"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Force NDJSON event stream (default when stdout isn't a TTY).")}, CompletionKind: "Bool"},
 			},
 		}

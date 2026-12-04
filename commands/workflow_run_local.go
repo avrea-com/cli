@@ -111,15 +111,11 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err = reportSnapshot(d, stream, snapshot); err != nil {
 		return err
 	}
-	orgID, err := resolveOrg(ctx, d, cfg, api, r.org)
+	repo, err := newLocalRepository(ctx, d, cfg, api, r.org, r.repo)
 	if err != nil {
 		return err
 	}
-	repoID, err := localRepository(ctx, d, cfg, api, orgID, r.repo)
-	if err != nil {
-		return err
-	}
-	workflow, file, name, err := localWorkflow(ctx, cfg, api, orgID, repoID, snapshot, r.identifier)
+	workflow, file, name, err := localWorkflow(ctx, cfg, api, repo, snapshot, r.identifier)
 	if err != nil {
 		return err
 	}
@@ -137,7 +133,7 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if len(r.inputs) > 0 {
 		request["inputs"] = r.inputs
 	}
-	response, err := pushAndDispatch(ctx, d, cfg, api, orgID, repoID, snapshot, request)
+	response, err := pushAndDispatch(ctx, d, cfg, api, repo, snapshot, request)
 	// Nothing reads the snapshot after the push. A watch can last hours, and a
 	// SIGTERM or SIGHUP ends it without running deferred cleanup.
 	_ = snapshot.Close()
@@ -154,15 +150,15 @@ func runLocalWorkflow(cmd *cobra.Command, d, human Dependencies, stream io.Write
 	if err = emitDispatched(d, stream, response); err != nil {
 		return err
 	}
-	receipt := "Read the dispatch receipt with:\n  " + admissionCommand(cfg, orgID, repoID, fieldText(response, "admission_id"))
+	receipt := "Read the dispatch receipt with:\n  " + admissionCommand(cfg, repo.ref, fieldText(response, "admission_id"))
 	next := avreaCIFollowUp{follow: receipt, resume: receipt, rejected: exitRunRefused}
-	return followAvreaCIDispatch(cmd, human, cfg, api, orgID, repoID, response, r.watch, r.exitStatus, r.interval, next, stream)
+	return followAvreaCIDispatch(cmd, human, cfg, api, repo.ref.Org, repo.ref, response, r.watch, r.exitStatus, r.interval, next, stream)
 }
 
 func shortSHA(sha string) string { return sha[:min(len(sha), 12)] }
 
-func admissionCommand(cfg config.Config, org, repo, admission string) string {
-	args := []string{"env", "AVR_HOST=" + cfg.Host, "avr", "api", "/orgs/" + url.PathEscape(org) + "/repos/" + url.PathEscape(repo) + "/workflow-admissions/" + url.PathEscape(admission)}
+func admissionCommand(cfg config.Config, repo client.Repository, admission string) string {
+	args := []string{"env", "AVR_HOST=" + cfg.Host, "avr", "api", repo.AdmissionPath(admission)}
 	for i := range args {
 		args[i] = shellQuoteControls(args[i])
 	}
@@ -214,39 +210,130 @@ func countNoun(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// localRepository resolves the repository to run in, and requires the
-// checkout to be a clone of it: the snapshot is pushed there.
-func localRepository(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string) (string, error) {
-	id, err := requiredWorkflowRepo(ctx, d, cfg, api, org, repo)
-	if err != nil {
-		return "", err
+// localRepository is the repository a run at local state runs in. The routes
+// such a run calls take a GitHub repository by name, so the name is resolved
+// to an ID only when a request needs the ID, or when the API answers the
+// named push-target request with 404: an API without the named routes does,
+// and so does one that does not have the repository, which resolving then
+// reports.
+//
+// The run is in the repository's organization, which the push targets name.
+// Resolving a name to an ID needs an organization before that: the one --org
+// names, or else the configured one.
+type localRepository struct {
+	d   Dependencies
+	cfg config.Config
+	api *client.Client
+	// orgOption is --org, if given.
+	orgOption string
+	// name and platform are what resolving the repository asks for.
+	name, platform string
+	// ref.Org is set once the organization is known.
+	ref client.Repository
+}
+
+// org is the organization to resolve the repository in.
+func (r *localRepository) org(ctx context.Context) (string, error) {
+	if r.ref.Org == "" {
+		org, err := resolveOrg(ctx, r.d, r.cfg, r.api, r.orgOption)
+		if err != nil {
+			return "", err
+		}
+		r.ref.Org = org
 	}
+	return r.ref.Org, nil
+}
+
+// inOrganization records the organization the push targets name as the
+// repository's, with its slug for the run's console link. --org must name
+// that organization, by ID or slug, since nothing has been pushed yet.
+func (r *localRepository) inOrganization(ctx context.Context, org, slug string) error {
+	if r.orgOption != "" && r.orgOption != org && !strings.EqualFold(r.orgOption, slug) {
+		return &ExitError{1, "Error: This checkout's repository is in organization " + output.CellText(slug) + ", not " + output.CellText(r.orgOption) + ". Omit --org, or pass --org " + output.CellText(slug) + "."}
+	}
+	rememberOrganizationSlug(ctx, r.cfg, org, slug)
+	r.ref.Org = org
+	return nil
+}
+
+// newLocalRepository names the repository to run in, and requires the
+// checkout to be a clone of it: the snapshot is pushed there.
+func newLocalRepository(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, orgOption, repo string) (*localRepository, error) {
+	r := &localRepository{d: d, cfg: cfg, api: api, orgOption: orgOption}
 	named := repo
 	if named == "" {
 		named = cfg.Repo
 	}
 	if named == "" {
-		// The repository came from this checkout's remote.
-		return id, nil
+		// The repository is this checkout's remote.
+		name, platform, _, err := detectRepository(ctx, d, cfg)
+		if err != nil {
+			return nil, err
+		}
+		if name == "" {
+			return nil, undeterminedRepository()
+		}
+		return r, r.byName(ctx, name, platform)
 	}
 	remote, err := d.GitRemote(ctx)
 	if ctx.Err() != nil {
-		return "", ctx.Err()
+		return nil, ctx.Err()
 	}
 	checkout, platform := "", ""
 	if err == nil {
-		checkout, platform = parseGitRemote(remote)
+		checkout, platform = remotePlatform(ctx, d, remote)
 	}
 	if checkout == "" {
-		return "", &ExitError{1, "Error: This checkout has no origin remote naming a repository, so it cannot be matched to " + output.CellText(named) + ". Run from a checkout of that repository."}
+		return nil, &ExitError{1, "Error: This checkout has no origin remote naming a repository, so it cannot be matched to " + output.CellText(named) + ". Run from a checkout of that repository."}
+	}
+	if strings.EqualFold(named, checkout) {
+		return r, r.byName(ctx, checkout, platform)
+	}
+	// The names differ, but may still be one repository, as after a rename.
+	org, err := r.org(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := resolveRepository(ctx, d, cfg, api, org, named, "")
+	if err != nil {
+		return nil, err
 	}
 	own, err := resolveRepository(ctx, d, cfg, api, org, checkout, platform)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if own != id {
-		return "", &ExitError{1, "Error: This checkout is " + output.CellText(checkout) + ", not " + output.CellText(named) + ". Run from a checkout of the repository to run in."}
+		return nil, &ExitError{1, "Error: This checkout is " + output.CellText(checkout) + ", not " + output.CellText(named) + ". Run from a checkout of the repository to run in."}
 	}
+	r.ref.ID = id
+	return r, nil
+}
+
+// byName addresses the repository by name on GitHub, and resolves any other.
+func (r *localRepository) byName(ctx context.Context, name, platform string) error {
+	r.name, r.platform = name, platform
+	if platform == "github" {
+		r.ref.Name, r.ref.Platform = name, platform
+		return nil
+	}
+	_, err := r.id(ctx)
+	return err
+}
+
+// id resolves the repository's ID, once, and addresses it by ID from then on.
+func (r *localRepository) id(ctx context.Context) (string, error) {
+	if r.ref.ID != "" {
+		return r.ref.ID, nil
+	}
+	org, err := r.org(ctx)
+	if err != nil {
+		return "", err
+	}
+	id, err := resolveRepository(ctx, r.d, r.cfg, r.api, org, r.name, r.platform)
+	if err != nil {
+		return "", err
+	}
+	r.ref = client.Repository{Org: org, ID: id}
 	return id, nil
 }
 
@@ -254,7 +341,7 @@ func localRepository(ctx context.Context, d Dependencies, cfg config.Config, api
 // workflow file is read from the snapshot, so a bare file name means
 // .avrea/workflows/<name>, and it may not exist on the default branch yet.
 // It returns the workflow as the API takes it, the file and display name.
-func localWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo string, s *localSnapshot, identifier string) (workflow, file, name string, err error) {
+func localWorkflow(ctx context.Context, cfg config.Config, api *client.Client, repo *localRepository, s *localSnapshot, identifier string) (workflow, file, name string, err error) {
 	switch {
 	case workflowIDPattern().MatchString(identifier):
 		return identifier, identifier, "", nil
@@ -273,7 +360,12 @@ func localWorkflow(ctx context.Context, cfg config.Config, api *client.Client, o
 		}
 		return identifier, identifier, "", nil
 	}
-	wf, err := lookupWorkflow(ctx, cfg, api, org, repo, identifier)
+	// Workflows are listed by repository ID only.
+	id, err := repo.id(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+	wf, err := lookupWorkflow(ctx, cfg, api, repo.ref.Org, id, identifier)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -332,10 +424,15 @@ type pushTargets struct {
 // Bounds on waiting for the repository's mirrors and on repeating the push
 // and the dispatch.
 const (
-	mirrorReadyWait   = time.Minute
-	snapshotRepushes  = 2
-	dispatchAttempts  = 5
-	dispatchRetryWait = 2 * time.Second
+	mirrorReadyWait  = time.Minute
+	snapshotRepushes = 2
+	// An unconfirmed dispatch is retried for 30 seconds after the first such
+	// answer, with waits of 0.5, 1, 2, 4 and then 8 seconds, so the first
+	// retries come soon after a brief refusal. The last retry starts as the
+	// 30 seconds end.
+	dispatchRetryWindow  = 30 * time.Second
+	dispatchRetryWait    = 500 * time.Millisecond
+	dispatchRetryMaxWait = 8 * time.Second
 	// A credential this close to its expiry is replaced before pushing again.
 	pushTokenMargin = time.Minute
 )
@@ -345,10 +442,10 @@ const (
 // other 409 means a mirror is not usable yet (code mirror_syncing; an API
 // without codes words both alike), so it waits a bounded time for a syncing
 // mirror before giving up.
-func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, commit string) (pushTargets, error) {
+func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, repo *localRepository, commit string) (pushTargets, error) {
 	deadline := d.Now().Add(mirrorReadyWait)
 	for delay := 5 * time.Second; ; delay = min(delay*2, 15*time.Second) {
-		targets, err := dirtyPushTargets(ctx, cfg, api, org, repo, commit)
+		targets, err := dirtyPushTargets(ctx, cfg, api, repo, commit)
 		var he *client.HTTPError
 		if err == nil || !errors.As(err, &he) || he.Status != 409 {
 			return targets, err
@@ -377,10 +474,19 @@ func awaitDirtyPushTargets(ctx context.Context, d Dependencies, cfg config.Confi
 }
 
 // dirtyPushTargets asks once where to push the snapshot. Every URL must be a
-// secure mirror URL, and the ref must name the snapshot commit. A 409 comes
-// back as the HTTP error for the caller to wait on.
-func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client, org, repo, commit string) (pushTargets, error) {
-	record, err := api.DirtyPushTargets(ctx, org, repo, commit)
+// secure mirror URL, the ref must name the snapshot commit, and the answer
+// must name the repository's organization, which --org may not contradict. A 409 comes
+// back as the HTTP error for the caller to wait on. A 404 for a repository
+// addressed by name resolves it and asks again by ID.
+func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client, repo *localRepository, commit string) (pushTargets, error) {
+	record, err := api.DirtyPushTargets(ctx, repo.ref, commit)
+	var missing *client.HTTPError
+	if errors.As(err, &missing) && missing.Status == 404 && repo.ref.Name != "" {
+		if _, err = repo.id(ctx); err != nil {
+			return pushTargets{}, err
+		}
+		record, err = api.DirtyPushTargets(ctx, repo.ref, commit)
+	}
 	if err != nil {
 		var he *client.HTTPError
 		if errors.As(err, &he) && he.Status == 409 {
@@ -393,6 +499,10 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 	invalid := &ExitError{1, "Error: The API returned invalid push targets for the snapshot."}
 	result := pushTargets{ref: fieldText(record, "ref")}
 	if match := dirtyRefPattern().FindStringSubmatch(result.ref); match == nil || match[1] != commit {
+		return pushTargets{}, invalid
+	}
+	org, slug := fieldText(record, "organization_id"), fieldText(record, "organization_slug")
+	if !organizationIDPattern().MatchString(org) || slug == "" {
 		return pushTargets{}, invalid
 	}
 	rows, ok := record["targets"].([]any)
@@ -424,6 +534,9 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 			result.targets = append(result.targets, pushTarget{raw, token})
 		}
 	}
+	if err := repo.inOrganization(ctx, org, slug); err != nil {
+		return pushTargets{}, err
+	}
 	return result, nil
 }
 
@@ -436,14 +549,14 @@ func dirtyPushTargets(ctx context.Context, cfg config.Config, api *client.Client
 // dispatch, a bounded number of times. The invocation key stays the same
 // throughout: a refused dispatch admits nothing, and a repeat of an admitted
 // one returns its receipt.
-func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo string, s *localSnapshot, request map[string]any) (map[string]any, error) {
-	targets, err := awaitDirtyPushTargets(ctx, d, cfg, api, org, repo, s.commit)
+func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, repo *localRepository, s *localSnapshot, request map[string]any) (map[string]any, error) {
+	targets, err := awaitDirtyPushTargets(ctx, d, cfg, api, repo, s.commit)
 	if err != nil {
 		return nil, err
 	}
 	for repush := 0; ; repush++ {
 		if repush > 0 && !d.Now().Before(targets.expires.Add(-pushTokenMargin)) {
-			if targets, err = awaitDirtyPushTargets(ctx, d, cfg, api, org, repo, s.commit); err != nil {
+			if targets, err = awaitDirtyPushTargets(ctx, d, cfg, api, repo, s.commit); err != nil {
 				return nil, err
 			}
 		}
@@ -456,7 +569,7 @@ func pushAndDispatch(ctx context.Context, d Dependencies, cfg config.Config, api
 			return nil, err
 		}
 		request["ref"] = targets.ref
-		response, err := submitDirtyDispatch(ctx, d, api, org, repo, request)
+		response, err := submitDirtyDispatch(ctx, d, api, repo.ref, request)
 		var he *client.HTTPError
 		hint := "if a mirror still lacks the snapshot after it was pushed again, check `avr repo mirror status`."
 		if errors.As(err, &he) && he.Status == 409 {
@@ -554,10 +667,15 @@ func pushRefusal(result ToolResult, token string) string {
 // snapshot or permission right now (503, any other 5xx, 429 or a lost
 // response), it repeats the same request with bounded backoff and no new
 // push: the dispatch may have been admitted, and a repeat with the same
-// invocation key returns its receipt. Any other error comes back unwrapped.
-func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, org, repo string, request map[string]any) (map[string]any, error) {
-	for attempt, delay := 1, dispatchRetryWait; ; attempt, delay = attempt+1, delay*2 {
-		response, err := api.DispatchDirtyWorkflow(ctx, org, repo, request)
+// invocation key returns its receipt. It retries for dispatchRetryWindow
+// after the first such answer, however long Avrea takes to give each one. A
+// 503 or 429 with Retry-After seconds waits at least that long, up to
+// dispatchRetryAfterCap, and ends the retries when less time is left than
+// that. Any other error comes back unwrapped.
+func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, repo client.Repository, request map[string]any) (map[string]any, error) {
+	var deadline time.Time
+	for delay := dispatchRetryWait; ; delay = min(delay*2, dispatchRetryMaxWait) {
+		response, err := api.DispatchDirtyWorkflow(ctx, repo, request)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -570,11 +688,36 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 		var he *client.HTTPError
 		var te *client.TransportError
 		transient := errors.As(err, &te) || errors.As(err, &he) && (he.Status == 429 || he.Status >= 500)
-		if !transient || attempt == dispatchAttempts {
+		if !transient {
 			return nil, err
 		}
-		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet. Retrying in %s...", delay), "2"))
-		if err = d.Wait(ctx, delay); err != nil {
+		now := d.Now()
+		if deadline.IsZero() {
+			deadline = now.Add(dispatchRetryWindow)
+		}
+		if !now.Before(deadline) {
+			return nil, err
+		}
+		remaining := deadline.Sub(now)
+		wait := delay
+		var reason string
+		if te != nil {
+			reason = output.CellText(te.Reason)
+		} else {
+			reason = strings.TrimSuffix(output.CellText(he.Detail), ".")
+			if reason == "" {
+				reason = fmt.Sprintf("HTTP %d", he.Status)
+			}
+			// A repeat sooner than Avrea asked for would be refused again.
+			retryAfter := dispatchRetryAfter(he)
+			if retryAfter > remaining {
+				return nil, err
+			}
+			wait = max(wait, retryAfter)
+		}
+		wait = min(wait, remaining)
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet (%s). Retrying in %s...", reason, wait), "2"))
+		if err = d.Wait(ctx, wait); err != nil {
 			return nil, err
 		}
 	}

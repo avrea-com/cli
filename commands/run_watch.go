@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -35,7 +36,7 @@ func newRunWatch(d Dependencies) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&org, "org", "o", "", "Organization ID or slug.")
 	f.StringArrayVarP(&repos, "repo", "R", nil, "Scope automatic run selection to repositories (repeatable).")
-	f.IntVar(&interval, "interval", 3, "Polling interval in seconds (at least 1).")
+	f.IntVar(&interval, "interval", 3, "Polling interval in seconds (at least 1); every second instead before the run has jobs and while a job is queued.")
 	f.BoolVar(&exitStatus, "exit-status", false, "Exit unsuccessfully if the run fails.")
 	f.BoolVar(&ndjson, "ndjson", false, "Stream JSON events; automatic when stdout is piped.")
 	cmd.RunE = run(func(cmd *cobra.Command, args []string) error {
@@ -150,8 +151,22 @@ func retryReason(err error) (string, bool) {
 	return "", false
 }
 
+// queuedWatchInterval is how often a watch checks while a job has not started.
+const queuedWatchInterval = time.Second
+
+// jobsQueued reports a run with a job still queued, or with no jobs yet.
+func jobsQueued(fields map[string]any) bool {
+	jobs := objectList(fields["jobs"])
+	return len(jobs) == 0 || slices.ContainsFunc(jobs, func(job map[string]any) bool { return fieldText(job, "state") == "queued" })
+}
+
+// watchRun follows a run until it completes. It checks every
+// queuedWatchInterval while a job is queued, so a job shows as started soon
+// after it starts, and then every interval. After a check that fails it
+// waits interval, as it does not know of a queued job.
 func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, runID string, interval time.Duration, exitStatus, streaming bool, slug string) error {
 	lastState := map[string]string{}
+	var queued bool
 	failures := 0
 	encoder := json.NewEncoder(d.Out)
 	encoder.SetEscapeHTML(false)
@@ -193,6 +208,7 @@ func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *clien
 				return apiError(cfg, err, "get workflow run")
 			}
 			failures++
+			queued = false
 			if e := emit(map[string]any{"event": "transient_error", "reason": reason, "consecutive_failures": failures}); e != nil {
 				return e
 			}
@@ -221,6 +237,7 @@ func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *clien
 		} else {
 			failures = 0
 			fields := record
+			queued = jobsQueued(fields)
 			for _, job := range objectList(fields["jobs"]) {
 				id := fieldText(job, "job_id")
 				state := fieldText(job, "state")
@@ -260,7 +277,11 @@ func watchRun(ctx context.Context, d Dependencies, cfg config.Config, api *clien
 				return watchExit(fields, exitStatus)
 			}
 		}
-		if err := d.Wait(ctx, interval); err != nil {
+		wait := interval
+		if queued {
+			wait = min(interval, queuedWatchInterval)
+		}
+		if err := d.Wait(ctx, wait); err != nil {
 			return err
 		}
 	}

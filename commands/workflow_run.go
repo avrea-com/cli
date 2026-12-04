@@ -50,7 +50,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 	f.VarP(inverseBool{&watch}, "no-watch", "W", "Return immediately after dispatch.")
 	f.Lookup("no-watch").NoOptDefVal = "true"
 	f.BoolVar(&exitStatus, "exit-status", false, "With --watch, exit unsuccessfully if the run fails.")
-	f.IntVar(&interval, "interval", 3, "Watch refresh interval in seconds.")
+	f.IntVar(&interval, "interval", 3, "Watch refresh interval in seconds; every second instead before the run has jobs and while a job is queued.")
 	invocationKeyFlag(c, &invocationKey, "For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.")
 	f.BoolVar(&ndjson, "ndjson", false, "Write JSON events to stdout: the snapshot, the dispatch, then the watched run.")
 	local.flags(c)
@@ -243,7 +243,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 		}
 		if avreaCI {
 			next := avreaCIFollowUp{follow: "Follow the run with:\n  " + follow, resume: "Resume with:\n  " + resume, rejected: 1}
-			return followAvreaCIDispatch(cmd, human, cfg, api, orgID, repoID, response, watch, exitStatus, interval, next, stream)
+			return followAvreaCIDispatch(cmd, human, cfg, api, orgID, client.Repository{Org: orgID, ID: repoID}, response, watch, exitStatus, interval, next, stream)
 		}
 		if !watch {
 			_, err = fmt.Fprintln(d.Err, d.errorPaint("  → avr run list --repo "+output.CellText(hintRepo)+"    # avrea sync lands shortly", "2"))
@@ -273,7 +273,7 @@ func newWorkflowRun(d Dependencies) *cobra.Command {
 		if runID == "" {
 			_, _ = fmt.Fprintln(d.Err, d.errorPaint("  GitHub returned no run ID; following the newest workflow_dispatch run of this workflow on "+output.CellText(ref)+", which a concurrent dispatch could also have started.", "2"))
 		}
-		return watchDispatchedWorkflow(cmd, human, cfg, api, orgID, fieldText(row, "run_id"), interval, exitStatus, stream)
+		return watchDispatchedWorkflow(cmd, human, cfg, api, orgID, fieldText(row, "run_id"), orgSlug(cmd.Context(), cfg, api, orgID), interval, exitStatus, stream)
 	})
 	return c
 }
@@ -288,9 +288,9 @@ type avreaCIFollowUp struct {
 }
 
 // followAvreaCIDispatch follows the receipt of an accepted Avrea CI dispatch
-// to its run, then watches the run unless watch is false. d writes what a
-// person reads; stream, when not nil, receives the run's JSON events.
-func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, repoID string, response map[string]any, watch, exitStatus bool, interval int, next avreaCIFollowUp, stream io.Writer) error {
+// in repo to its run, then watches the run unless watch is false. d writes
+// what a person reads; stream, when not nil, receives the run's JSON events.
+func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID string, repo client.Repository, response map[string]any, watch, exitStatus bool, interval int, next avreaCIFollowUp, stream io.Writer) error {
 	run := fieldText(response, "run_id")
 	if !watch {
 		if run != "" {
@@ -300,10 +300,23 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 		return err
 	}
 	_, _ = fmt.Fprintln(d.Err, d.errorPaint("Waiting for run to appear in Avrea...", "2"))
+	// Look up the slug for the run's console link while the receipt is read.
+	// The lookup ends before this returns: the command's context is cleared
+	// once the command has run.
+	lookup, cancel := context.WithCancel(cmd.Context())
+	slug, looked := make(chan string, 1), make(chan struct{})
+	go func() {
+		defer close(looked)
+		slug <- orgSlug(lookup, cfg, api, orgID)
+	}()
+	defer func() {
+		cancel()
+		<-looked
+	}()
 	if run == "" {
 		var read bool
 		var err error
-		if run, read, err = awaitAvreaCIRun(cmd.Context(), d, cfg, api, orgID, repoID, fieldText(response, "admission_id"), next.rejected); err != nil {
+		if run, read, err = awaitAvreaCIRun(cmd.Context(), d, cfg, api, repo, fieldText(response, "admission_id"), next.rejected); err != nil {
 			return err
 		}
 		if !read {
@@ -319,7 +332,7 @@ func followAvreaCIDispatch(cmd *cobra.Command, d Dependencies, cfg config.Config
 		_, err := fmt.Fprintln(d.Err, d.errorPaint("  "+message, "2"))
 		return err
 	}
-	return watchDispatchedWorkflow(cmd, d, cfg, api, orgID, run, interval, exitStatus, stream)
+	return watchDispatchedWorkflow(cmd, d, cfg, api, orgID, run, <-slug, interval, exitStatus, stream)
 }
 
 // emitDispatched writes the dispatch response as a JSON event to stream.
@@ -347,11 +360,10 @@ func printDispatchedRun(d Dependencies, cfg config.Config, slug, runID string) e
 	return err
 }
 
-// watchDispatchedWorkflow watches a dispatched run. d writes what a person
-// reads; stream, when not nil, receives the run's JSON events instead of the
-// live display.
-func watchDispatchedWorkflow(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, runID string, interval int, exitStatus bool, stream io.Writer) error {
-	slug := orgSlug(cmd.Context(), cfg, api, orgID)
+// watchDispatchedWorkflow watches a dispatched run of the organization with
+// slug. d writes what a person reads; stream, when not nil, receives the
+// run's JSON events instead of the live display.
+func watchDispatchedWorkflow(cmd *cobra.Command, d Dependencies, cfg config.Config, api *client.Client, orgID, runID, slug string, interval int, exitStatus bool, stream io.Writer) error {
 	if runID != "" {
 		if err := printDispatchedRun(d, cfg, slug, runID); err != nil {
 			return err

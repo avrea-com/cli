@@ -56,3 +56,19 @@ func TestAvreaCIDispatchOutlastsTheServerDeadline(t *testing.T) {
 		t.Fatal(response, err)
 	}
 }
+
+func TestRepositoryAddressesByIDOrByName(t *testing.T) {
+	for _, test := range []struct {
+		repo Repository
+		want string
+	}{
+		{Repository{Org: "org-a", ID: "rep-a"}, "/orgs/org-a/repos/rep-a/workflow-admissions/wap-a"},
+		{Repository{Org: "org-a", Name: "acme/web", Platform: "github"}, "/repos/acme/web/workflow-admissions/wap-a?platform=github"},
+		// Each segment of the name is escaped on its own.
+		{Repository{Org: "org-a", Name: "a c/w?b#x", Platform: "github"}, "/repos/a%20c/w%3Fb%23x/workflow-admissions/wap-a?platform=github"},
+	} {
+		if got := test.repo.AdmissionPath("wap-a"); got != test.want {
+			t.Errorf("%+v: %s, want %s", test.repo, got, test.want)
+		}
+	}
+}

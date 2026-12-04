@@ -119,9 +119,13 @@ func requiredWorkflowRepo(ctx context.Context, d Dependencies, cfg config.Config
 		return "", err
 	}
 	if len(ids) == 0 {
-		return "", &ExitError{1, "Error: Could not determine repository. Run from a git directory, pass --repo <org/name>, or set AVR_REPO."}
+		return "", undeterminedRepository()
 	}
 	return ids[0], nil
+}
+
+func undeterminedRepository() error {
+	return &ExitError{1, "Error: Could not determine repository. Run from a git directory, pass --repo <org/name>, or set AVR_REPO."}
 }
 
 func lookupWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier string) (map[string]any, error) {

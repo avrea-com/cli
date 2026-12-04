@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,7 +49,26 @@ type localRunServer struct {
 	watched func()
 	// repeatRefusal answers every dispatch after the queue with its last status.
 	repeatRefusal bool
+	// dispatchRetryAfter is the Retry-After header of every dispatch refusal.
+	dispatchRetryAfter string
+	// dispatched, when set, runs as each dispatch request arrives.
+	dispatched func()
+	// targetsOrganization, when set, replaces the organization fields of the
+	// push targets, which otherwise name inspectionOrg with slug acme.
+	targetsOrganization string
+	// paths are the paths of every request, as sent.
+	paths []string
+	// idRoutesOnly answers the routes that take a repository name with 404, as
+	// an API without them does.
+	idRoutesOnly bool
+	// resolves counts repository name lookups, and named the requests to the
+	// routes that take a repository name.
+	resolves int
+	named    []string
 }
+
+// localRunName is the name of localRepositoryFixture.
+const localRunName = "acme/web"
 
 // refusalDetails words each refusal as the API does, by status or by code.
 var refusalDetails = map[string]string{
@@ -80,9 +100,34 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.paths = append(s.paths, r.URL.Path)
+		// A route that takes the repository's name answers as the one that
+		// takes its ID, for a name on GitHub, the platform a name defaults to.
+		if strings.HasPrefix(r.URL.Path, "/repos/") {
+			s.named = append(s.named, r.Method+" "+r.URL.String())
+			rest, known := strings.CutPrefix(r.URL.Path, "/repos/"+localRunName+"/")
+			query := r.URL.Query()
+			switch {
+			case s.idRoutesOnly || !known:
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Not Found"}`)
+				return
+			case query.Has("platform") && query.Get("platform") != "github":
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Repository `+localRunName+` not found"}`)
+				return
+			}
+			r.URL.Path = "/orgs/" + inspectionOrg + "/repos/" + localRepositoryFixture + "/" + rest
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/repos/resolve"):
-			id := map[string]string{"acme/web": localRepositoryFixture, "acme/other": "rep-other"}[r.URL.Query().Get("name")]
+			s.resolves++
+			id, ok := map[string]string{localRunName: localRepositoryFixture, "acme/other": "rep-other"}[r.URL.Query().Get("name")]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = io.WriteString(w, `{"detail":"Repository not found"}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"data":{"repository_id":"`+id+`"}}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/mirror/dirty-push-targets"):
 			var request map[string]any
@@ -101,17 +146,27 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 				_, _ = io.WriteString(w, s.targetsBody)
 				return
 			}
-			_, _ = io.WriteString(w, `{"ref":"refs/avrea/dirty/`+stamp+`-`+s.commit+`","targets":[`+
+			organization := `"organization_id":"` + inspectionOrg + `","organization_slug":"acme",`
+			if s.targetsOrganization != "" {
+				organization = s.targetsOrganization
+			}
+			_, _ = io.WriteString(w, `{`+organization+`"ref":"refs/avrea/dirty/`+stamp+`-`+s.commit+`","targets":[`+
 				`{"url":"https://git-a.example.test/acme/web.git","token":"`+pushTokenA+`","expires_at":"`+s.expiresAt+`"},`+
 				`{"url":"https://git-b.example.test/acme/web.git","token":"`+pushTokenB+`","expires_at":"`+s.expiresAt+`"}]}`)
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/dirty-workflow-dispatches"):
 			var request map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&request)
 			s.dispatches = append(s.dispatches, request)
+			if s.dispatched != nil {
+				s.dispatched()
+			}
 			if len(s.dispatchRefusals) > 0 {
 				status := s.dispatchRefusals[0]
 				if len(s.dispatchRefusals) > 1 || !s.repeatRefusal {
 					s.dispatchRefusals = s.dispatchRefusals[1:]
+				}
+				if s.dispatchRetryAfter != "" {
+					w.Header().Set("Retry-After", s.dispatchRetryAfter)
 				}
 				refuse(w, "dispatch", status, s.dispatchRefusalCode)
 				return
@@ -119,6 +174,8 @@ func newLocalRunServer(t *testing.T) *localRunServer {
 			w.WriteHeader(http.StatusAccepted)
 			response, _ := json.Marshal(map[string]any{"data": map[string]any{"workflow": request["workflow"], "ref": request["ref"], "commit_sha": request["commit_sha"], "admission_id": avreaAdmissionFixture, "run_id": nil}})
 			_, _ = w.Write(response)
+		case strings.HasSuffix(r.URL.Path, "/repos/"+localRepositoryFixture+"/workflows"):
+			_, _ = io.WriteString(w, `{"data":[{"workflow_id":"`+avreaWorkflowFixture+`","ci_provider":"avrea_ci","name":"Build","path":".avrea/workflows/build.yml"}]}`)
 		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
 			if s.watched != nil {
 				s.watched()
@@ -456,8 +513,41 @@ func TestLocalRunRetriesAnUnconfirmedDispatchWithoutPushingAgain(t *testing.T) {
 			t.Fatalf("dispatches %v", server.dispatches)
 		}
 	}
-	if !strings.Contains(stderr.String(), "Retrying in 2s") || !strings.Contains(stderr.String(), "Retrying in 4s") {
-		t.Fatalf("stderr %q", stderr)
+	// The retry names why, and the backoff starts at half a second.
+	for _, line := range []string{
+		"Avrea could not confirm the dispatch yet (" + refusalDetails["dispatch 503"] + "). Retrying in 500ms...",
+		"Avrea could not confirm the dispatch yet (" + refusalDetails["dispatch 503"] + "). Retrying in 1s...",
+	} {
+		if !strings.Contains(stderr.String(), line) {
+			t.Fatalf("missing %q in stderr %q", line, stderr)
+		}
+	}
+}
+
+func TestLocalRunDispatchRetryHonorsRetryAfter(t *testing.T) {
+	for _, test := range []struct {
+		header string
+		wait   time.Duration
+	}{
+		{"3", 3 * time.Second},
+		// A longer request is capped, and a malformed one falls back to the backoff.
+		{"120", 10 * time.Second},
+		{"soon", 500 * time.Millisecond},
+	} {
+		t.Run(test.header, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			server.dispatchRefusals, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, test.header
+			d, _, stderr, _ := localRunDeps(t, server)
+			start := d.Now()
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+			if code != 0 || len(server.dispatches) != 2 {
+				t.Fatalf("code %d dispatches %d stderr %q", code, len(server.dispatches), stderr)
+			}
+			if waited := d.Now().Sub(start); waited != test.wait {
+				t.Fatalf("waited %s, want %s", waited, test.wait)
+			}
+		})
 	}
 }
 
@@ -469,12 +559,59 @@ func TestLocalRunStopsRetryingADispatchAvreaCannotConfirm(t *testing.T) {
 	d, _, stderr, pushes := localRunDeps(t, server)
 	start := d.Now()
 	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
-	if code == 0 || code == exitRunRefused || len(*pushes) != 2 || len(server.dispatches) != 5 || !strings.Contains(stderr.String(), refusalDetails["dispatch 503"]) {
+	if code == 0 || code == exitRunRefused || len(*pushes) != 2 || len(server.dispatches) != 8 || !strings.Contains(stderr.String(), refusalDetails["dispatch 503"]) {
 		t.Fatalf("code %d pushes %d dispatches %d stderr %q", code, len(*pushes), len(server.dispatches), stderr)
 	}
-	// Backoff of 2, 4, 8 and 16 seconds between the five attempts.
+	// Backoff of 0.5, 1, 2, 4, 8 and 8 seconds, then the 6.5 seconds left of
+	// the 30 after the first refusal.
 	if waited := d.Now().Sub(start); waited != 30*time.Second {
 		t.Fatalf("waited %s", waited)
+	}
+}
+
+// A short Retry-After does not shorten the time a dispatch is retried for:
+// each wait is at least the backoff.
+func TestLocalRunDispatchRetriesAsLongWithAShortRetryAfter(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, true, "1"
+	d, _, stderr, _ := localRunDeps(t, server)
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// Waits of 1, 1, 2, 4, 8, 8 and the 6 seconds left.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 8 || waited != 30*time.Second {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
+	}
+}
+
+// A Retry-After longer than the time left ends the retries instead of
+// repeating the dispatch sooner than Avrea asked.
+func TestLocalRunDispatchStopsWhenRetryAfterOutlastsTheRetries(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, true, "5"
+	d, _, stderr, _ := localRunDeps(t, server)
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// Waits of 5, 5, 5, 5 and 8 seconds; at 28 seconds, 2 are left of the 30.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 6 || waited != 28*time.Second {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
+	}
+}
+
+// The time a dispatch is retried for counts the time Avrea takes to answer,
+// so slow refusals end the retries after fewer attempts.
+func TestLocalRunDispatchRetriesCountTheTimeAvreaTakesToAnswer(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal = []int{http.StatusServiceUnavailable}, true
+	d, _, stderr, _ := localRunDeps(t, server)
+	server.dispatched = func() { _ = d.Wait(t.Context(), 45*time.Second) }
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// The first refusal, half a second, and a second refusal past the 30 seconds.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 2 || waited != 90500*time.Millisecond {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
 	}
 }
 
@@ -626,5 +763,213 @@ func TestARefusedPushCredentialIsNamedAsSuch(t *testing.T) {
 	}
 	if got := pushRefusal(ToolResult{Code: 1, Stderr: "error: failed to push some refs\n"}, pushTokenA); got != "    error: failed to push some refs" {
 		t.Fatal(got)
+	}
+}
+
+// A run at local state addresses a GitHub repository by name, so it needs no
+// lookup of the repository's ID.
+func TestLocalRunAddressesTheRepositoryByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--watch"}, d); code != 0 || len(*pushes) != 2 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	// The name alone selects the repository: no organization is sent.
+	query := "?platform=github"
+	want := []string{
+		"POST /repos/acme/web/mirror/dirty-push-targets" + query,
+		"POST /repos/acme/web/dirty-workflow-dispatches" + query,
+		"GET /repos/acme/web/workflow-admissions/" + avreaAdmissionFixture + query,
+	}
+	if server.resolves != 0 || !slices.Equal(server.named, want) {
+		t.Fatalf("resolves %d named %q", server.resolves, server.named)
+	}
+}
+
+// --repo naming the checkout's repository needs no lookup either, and the
+// printed command reads the receipt by name too.
+func TestLocalRunAddressesANamedRepositoryByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, _ := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch", "--repo", "ACME/web"}, d); code != 0 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	if server.resolves != 0 || len(server.named) != 2 || !strings.Contains(stderr.String(), "avr api '/repos/acme/web/workflow-admissions/") {
+		t.Fatalf("resolves %d named %q stderr %q", server.resolves, server.named, stderr)
+	}
+}
+
+// An API without the named routes answers the first with 404; the run then
+// looks the repository up and uses the routes that take its ID.
+func TestLocalRunFallsBackToTheRepositoryIDWithoutNamedRoutes(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.idRoutesOnly = true
+	d, _, stderr, pushes := localRunDeps(t, server)
+	if code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--watch"}, d); code != 0 || len(*pushes) != 2 || len(server.dispatches) != 1 {
+		t.Fatalf("code %d stderr %q", code, stderr)
+	}
+	if server.resolves != 1 || len(server.named) != 1 || !strings.HasPrefix(server.named[0], "POST /repos/acme/web/mirror/dirty-push-targets?") {
+		t.Fatalf("resolves %d named %q", server.resolves, server.named)
+	}
+}
+
+// A remote the named routes do not cover, on GitLab or behind an SSH host
+// alias, is looked up once and addressed by its ID.
+func TestLocalRunLooksUpARepositoryWhoseRemoteIsNotOnGitHub(t *testing.T) {
+	// An SSH alias whose real host ssh cannot name is not known to be GitHub.
+	for _, remote := range []string{"https://gitlab.com/acme/web.git", "git@github.com-work:acme/web.git"} {
+		t.Run(remote, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, _, stderr, pushes := localRunDeps(t, server)
+			d.GitRemote = func(context.Context) (string, error) { return remote, nil }
+			d.RunTool = withSSHConfig(d.RunTool, &sshConfigTool{err: errors.New("no ssh")})
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+			if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(*pushes) != 2 || len(server.dispatches) != 1 {
+				t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
+			}
+		})
+	}
+}
+
+// A repository the API does not have is reported by the lookup.
+func TestLocalRunReportsAnUnknownRepository(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "https://github.com/acme/missing.git", nil }
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code == 0 || server.resolves != 1 || len(*pushes) != 0 || !strings.Contains(stderr.String(), "acme/missing") {
+		t.Fatalf("code %d resolves %d stderr %q", code, server.resolves, stderr)
+	}
+}
+
+// Workflows are listed by repository ID, so a workflow named by its display
+// name needs the lookup, and the run then uses the routes that take the ID.
+func TestLocalRunLooksUpTheRepositoryToFindAWorkflowByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, _ := localRunDeps(t, server)
+	code := Execute(t.Context(), []string{"workflow", "run", "Build", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(server.dispatches) != 1 || server.dispatches[0]["workflow"] != avreaWorkflowFixture {
+		t.Fatalf("code %d resolves %d named %q stderr %q", code, server.resolves, server.named, stderr)
+	}
+}
+
+// localRunOtherOrg is an organization the checkout's repository is not in.
+const localRunOtherOrg = "org-019a0000000070008000000000000009"
+
+// The run is in the organization of the checkout's repository, which the push
+// targets name. --org may name it, by ID or slug, and the configured
+// organization does not matter: the command asks for no organization, and
+// watches the run and links to it in the repository's.
+func TestLocalRunIsInTheOrganizationOfTheRepository(t *testing.T) {
+	for _, test := range []struct {
+		name, configured string
+		args             []string
+	}{
+		{"configured", inspectionOrg, nil},
+		{"another configured", localRunOtherOrg, nil},
+		{"none configured", "", nil},
+		{"--org ID", localRunOtherOrg, []string{"--org", inspectionOrg}},
+		{"--org slug", localRunOtherOrg, []string{"--org", "Acme"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, stdout, stderr, pushes := localRunDeps(t, server)
+			d.LoadConfig = func() (config.Config, error) {
+				return config.Config{Host: server.URL, Token: "avr_fixture", Org: test.configured}, nil
+			}
+			code := Execute(t.Context(), append([]string{"workflow", "run", "ci.yml", "--local-head"}, test.args...), d)
+			if code != 0 || len(*pushes) != 2 || !strings.Contains(stdout.String(), "/org/acme/runs/"+avreaRunFixture) {
+				t.Fatalf("code %d pushes %d out %q stderr %q", code, len(*pushes), stdout, stderr)
+			}
+			if !slices.Contains(server.paths, "/orgs/"+inspectionOrg+"/workflow-runs/"+avreaRunFixture) || slices.Contains(server.paths, "/users/me/organizations") {
+				t.Fatalf("paths %q", server.paths)
+			}
+		})
+	}
+}
+
+// --org naming another organization than the repository's stops the run
+// before anything is pushed.
+func TestLocalRunRefusesAnotherOrganizationThanTheRepositorys(t *testing.T) {
+	for _, org := range []string{localRunOtherOrg, "acme-labs"} {
+		t.Run(org, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			d, _, stderr, pushes := localRunDeps(t, server)
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--org", org}, d)
+			if code != 1 || len(*pushes) != 0 || len(server.dispatches) != 0 ||
+				!strings.Contains(stderr.String(), "is in organization acme, not "+org) || !strings.Contains(stderr.String(), "--org acme") {
+				t.Fatalf("code %d pushes %d dispatches %d stderr %q", code, len(*pushes), len(server.dispatches), stderr)
+			}
+		})
+	}
+}
+
+func TestLocalRunRejectsPushTargetsThatNameNoOrganization(t *testing.T) {
+	for _, organization := range []string{"", `"organization_id":"acme","organization_slug":"acme",`, `"organization_id":"` + inspectionOrg + `","organization_slug":"",`} {
+		t.Run(organization, func(t *testing.T) {
+			t.Chdir(snapshotRepository(t))
+			server := newLocalRunServer(t)
+			server.targetsOrganization = organization + `"unused":0,`
+			d, _, stderr, pushes := localRunDeps(t, server)
+			code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+			if code != 1 || len(*pushes) != 0 || !strings.Contains(stderr.String(), "invalid push targets") {
+				t.Fatalf("code %d pushes %d stderr %q", code, len(*pushes), stderr)
+			}
+		})
+	}
+}
+
+// withSSHConfig sends ssh calls and Git's SSH command lookup to tool and any
+// other to run.
+func withSSHConfig(run func(context.Context, ToolCommand) (ToolResult, error), tool *sshConfigTool) func(context.Context, ToolCommand) (ToolResult, error) {
+	return func(ctx context.Context, command ToolCommand) (ToolResult, error) {
+		if command.Args[0] == "ssh" || slices.Equal(command.Args, []string{"git", "config", "--get", "core.sshCommand"}) {
+			return tool.run(ctx, command)
+		}
+		return run(ctx, command)
+	}
+}
+
+// An SSH alias of github.com is GitHub, so the run addresses it by name.
+func TestLocalRunAddressesARepositoryBehindAnSSHAliasByName(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "git@github.com-work:acme/web.git", nil }
+	tool := &sshConfigTool{hostnames: map[string]string{"git@github.com-work": "github.com"}}
+	d.RunTool = withSSHConfig(d.RunTool, tool)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 0 || len(server.named) != 2 || len(*pushes) != 2 || len(tool.calls) != 1 {
+		t.Fatalf("code %d resolves %d named %q ssh %q stderr %q", code, server.resolves, server.named, tool.calls, stderr)
+	}
+}
+
+// When Git reaches the remote through another SSH command, the alias may
+// lead elsewhere than the default SSH configuration says. The run then looks
+// the repository up in the organization instead of trusting either platform.
+func TestLocalRunLooksUpARepositoryWhenGitOverridesSSH(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "git@work:acme/web.git", nil }
+	d.Getenv = func(key string) string {
+		if key == "GIT_SSH_COMMAND" {
+			return "ssh -F work_config"
+		}
+		return ""
+	}
+	tool := &sshConfigTool{hostnames: map[string]string{"git@work": "github.com"}}
+	d.RunTool = withSSHConfig(d.RunTool, tool)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(*pushes) != 2 || len(tool.calls) != 0 {
+		t.Fatalf("code %d resolves %d named %q ssh %q stderr %q", code, server.resolves, server.named, tool.calls, stderr)
 	}
 }

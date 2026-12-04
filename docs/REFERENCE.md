@@ -469,7 +469,7 @@ avr run watch run-019e5a2e474e71c297e452279d4bcdea --ndjson | jq -c .
 - `--org, -o <TEXT>` — Organization ID or slug.
 - `--repo, -R <TEXT>` — Scope the auto-select to a repo (org/name or rep-xxx, repeatable). Auto-detected from git remote if omitted. _(repeatable)_
 - `--exit-status` — Exit non-zero if run failed.
-- `--interval <INTEGER>` — Refresh interval in seconds. _(default: `3`)_
+- `--interval <INTEGER>` — Refresh interval in seconds; every second instead before the run has jobs and while a job is queued. _(default: `3`)_
 - `--ndjson` — Force NDJSON event stream (default when stdout isn't a TTY).
 
 ### `avr pr`
@@ -1516,7 +1516,11 @@ state without pushing a branch and without changing the checkout,
 its index or its refs. The snapshot is a new commit on top of HEAD,
 pushed to every Avrea mirror of the repository under a temporary
 ref; the same state gives the same commit. Run them inside a
-checkout of the repository. They need Git 2.31 or newer, Git
+checkout of the repository. The run is in that repository's
+organization, whichever one is configured, and --org may only name
+that one. A workflow selected by display name is still looked up in
+the configured organization first; select it by file, path or
+workflow ID to avoid that. They need Git 2.31 or newer, Git
 mirroring for the repository, runs at local state enabled for the
 organization, and a personal login or API key: scoped and service
 tokens are refused. A bare file name (ci.yml) means
@@ -1530,10 +1534,11 @@ While a mirror is still syncing, the command waits up to a minute
 for it. When a mirror answers the dispatch without the snapshot, it
 pushes the snapshot to every mirror again and repeats the dispatch,
 twice at most. When Avrea cannot confirm the dispatch right now, it
-repeats the same dispatch for about 30 seconds without pushing
-again; a repeat never starts a second run. A repository without
-mirroring or with Avrea CI workflows turned off, and an invocation
-key used for another dispatch, fail at once.
+repeats the same dispatch without pushing again, first after half a
+second and then less often, for about 30 seconds, waiting longer
+when Avrea asks to; a repeat never starts a second run. A repository
+without mirroring or with Avrea CI workflows turned off, and an
+invocation key used for another dispatch, fail at once.
 
 Ignored files are never included. --local-changes names the
 untracked files it leaves out. --include-untracked lists the files
@@ -1592,7 +1597,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - `--json` — Read a JSON object of inputs from stdin.
 - `-w, --watch / -W, --no-watch` — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - `--exit-status` — With --watch, exit non-zero if the run failed.
-- `--interval <INTEGER>` — With --watch, refresh interval in seconds. _(default: `3`)_
+- `--interval <INTEGER>` — With --watch, refresh interval in seconds; every second instead before the run has jobs and while a job is queued. _(default: `3`)_
 - `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.
