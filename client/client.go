@@ -118,11 +118,31 @@ func (c *Client) Do(ctx context.Context, method, path string, body any) (map[str
 
 // Raw retains JSON member order for Python-compatible key/value output.
 func (c *Client) Raw(ctx context.Context, method, path string, body any) ([]byte, error) {
+	return c.request(ctx, method, path, body, c.authorization(), true)
+}
+
+// doStatus is Do that also returns the success status, for a write whose
+// status says what it did.
+func (c *Client) doStatus(ctx context.Context, method, path string, body any) (map[string]any, int, error) {
+	var response APIResponse
+	data, err := c.exchange(ctx, method, path, body, c.authorization(), true, &response)
+	if err == nil {
+		err = statusError(path, response.Code, response.Headers, data)
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	result, err := decodeObject(data)
+	return result, response.Code, err
+}
+
+// authorization holds the configured API key, if any.
+func (c *Client) authorization() http.Header {
 	headers := make(http.Header)
 	if c.Config.Token != "" {
 		headers.Set("Authorization", "Bearer "+c.Config.Token)
 	}
-	return c.request(ctx, method, path, body, headers, true)
+	return headers
 }
 
 // Request supports session-cookie requests during login. It does not inherit the
@@ -285,13 +305,21 @@ func (c *Client) exchange(ctx context.Context, method, path string, body any, he
 		}
 		return data, nil
 	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var payload map[string]any
-		_ = json.Unmarshal(data, &payload)
-		detail := errorDetail(payload["detail"])
-		return nil, &HTTPError{Path: path, Status: resp.StatusCode, Detail: detail, RetryAfter: resp.Header.Get("Retry-After"), Reauthentication: resp.Header.Get("X-Reauthentication-Required"), Payload: payload}
+	if err := statusError(path, resp.StatusCode, resp.Header, data); err != nil {
+		return nil, err
 	}
 	return data, nil
+}
+
+// statusError is the HTTPError for a response outside 2xx, or nil.
+func statusError(path string, status int, header http.Header, data []byte) error {
+	if status >= 200 && status < 300 {
+		return nil
+	}
+	var payload map[string]any
+	_ = json.Unmarshal(data, &payload)
+	detail := errorDetail(payload["detail"])
+	return &HTTPError{Path: path, Status: status, Detail: detail, RetryAfter: header.Get("Retry-After"), Reauthentication: header.Get("X-Reauthentication-Required"), Payload: payload}
 }
 
 func decodeObject(data []byte) (map[string]any, error) {

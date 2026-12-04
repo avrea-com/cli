@@ -56,6 +56,12 @@ func checkBeforeRetry(command string) string {
 	return "Check it with " + command + " before retrying."
 }
 
+// groupUnavailableHint explains a 404 from a route the organization may not
+// offer: subject may be missing or hidden, or what may be unavailable.
+func groupUnavailableHint(subject, what string) string {
+	return "The " + subject + " may not exist, or may be hidden from you. " + what + " may also be unavailable with this credential, organization or server."
+}
+
 const groupHiddenHint = "The group may not exist, or may be hidden from you. If groups are unavailable with this credential, organization or server, `avr group list` fails the same way."
 
 // groupFailure explains a failed group request. A write whose answer was lost
@@ -115,10 +121,18 @@ func groupFailure(cfg config.Config, err error, r groupRefusal) error {
 // groupCommand is an avr group command to suggest, run on group in org;
 // group may be empty for a command that takes none.
 func groupCommand(command, group, org string) string {
-	if group != "" {
-		command += " " + shellQuotePython(group)
+	if group == "" {
+		return avrCommand("group "+command, org)
 	}
-	return "`avr group " + command + " --org " + shellQuotePython(org) + "`"
+	return avrCommand("group "+command, org, group)
+}
+
+// avrCommand is an avr command to suggest, run with args in org.
+func avrCommand(command, org string, args ...string) string {
+	for _, arg := range args {
+		command += " " + shellQuotePython(arg)
+	}
+	return "`avr " + command + " --org " + shellQuotePython(org) + "`"
 }
 
 func newGroupView(d Dependencies) *cobra.Command {
@@ -434,7 +448,7 @@ func newGroupDelete(d Dependencies) *cobra.Command {
 			}
 			var he *client.HTTPError
 			if errors.As(err, &he) && he.Detail == groupIdPOwned {
-				refusal.conflict = "Remove its SAML group mappings in the Avrea console (SSO / SAML settings), then delete it again."
+				refusal.conflict = "SAML group mappings own it: find those for group " + group.id + " with " + avrCommand("org saml mapping list", id) + ", remove each with " + avrCommand("org saml mapping remove <mapping>", id) + ", then delete it again."
 			}
 			return groupFailure(cfg, err, refusal)
 		}
@@ -484,11 +498,11 @@ func groupDeletionBlockers(cfg config.Config, err error, group groupRef, org str
 		case "limit":
 			lines = append(lines, "a "+output.CellText(fieldText(blocker, "limit_key"))+" limit: clear it with "+groupCommand("limit clear", group.id, org))
 		case "suspension":
-			lines = append(lines, "a suspension of member "+output.CellText(fieldText(blocker, "user_id"))+": lift it in the group's settings in the Avrea console")
+			user := fieldText(blocker, "user_id")
+			lines = append(lines, "a suspension of member "+output.CellText(user)+": clear it with "+output.CellText(avrCommand("group suspension clear", org, group.id, user)))
 		case "workflow":
 			workflow := fieldText(blocker, "workflow_id")
-			clear := "`avr api -X PUT " + shellQuotePython("/orgs/"+org+"/workflows/"+workflow+"/attribution-context") + " -F group_id=null`"
-			lines = append(lines, "workflow "+output.CellText(workflow)+" of repository "+output.CellText(fieldText(blocker, "repository_id"))+" charges its jobs to this group: an organization administrator with access to the repository can clear that with "+output.CellText(clear))
+			lines = append(lines, "workflow "+output.CellText(workflow)+" of repository "+output.CellText(fieldText(blocker, "repository_id"))+" charges its jobs to this group: an organization administrator with access to the repository can clear that with "+output.CellText(avrCommand("workflow group clear", org, workflow)))
 		default:
 			lines = append(lines, "a blocker this version of avr does not know ("+output.CellText(pythonValue(blocker["type"]))+"): see the Avrea console")
 		}

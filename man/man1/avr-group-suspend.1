@@ -1,0 +1,68 @@
+.TH AVR\-GROUP\-SUSPEND 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-suspend \- Suspend a group and the groups below it.
+.SH SYNOPSIS
+.B avr group suspend
+[OPTIONS] GROUP
+.SH DESCRIPTION
+Suspend a group and the groups below it.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
+While a group is suspended, new work in it and in the groups below it is blocked, and so are management changes there. Running jobs finish. The authority to suspend or resume a group comes from the groups above it, and the root group cannot be suspended.
+.PP
+Asks first unless --yes is passed. Suspending a suspended group replaces its reason, or clears the reason when --reason is not given; the question and the result say which, and a group already suspended with the same reason counts as done.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group suspend Platform/CI --reason 'cost review'
+    avr group suspend grp-0123456789abcdef0123456789abcdef --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created_at, display_name, group_id, group_path, label, member_count,
+    ownership, parent_id, previous_state, previous_suspension_reason,
+    soft_deleted_at, state, suspension_reason, updated_at
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-reason\fR \fITEXT\fR
+Why the group is suspended, shown to those who may lift it.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Suspend without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group (1),
+.BR avr-group-admin (1),
+.BR avr-group-create (1),
+.BR avr-group-delete (1),
+.BR avr-group-edit (1),
+.BR avr-group-grant (1),
+.BR avr-group-limit (1),
+.BR avr-group-list (1),
+.BR avr-group-member (1),
+.BR avr-group-resume (1),
+.BR avr-group-suspension (1),
+.BR avr-group-usage (1),
+.BR avr-group-view (1)

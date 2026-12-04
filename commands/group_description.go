@@ -17,6 +17,22 @@ const groupNamed = "The result names the group that was resolved. Given by name 
 	"shows the group's path beside its ID, and --json '*' holds the path in\n" +
 	"group_path beside group_id. Given by ID, it shows the ID alone.\n"
 
+// groupChangeNaming says how a change to a group's members or administrators
+// names a person.
+const groupChangeNaming = "A change names each MEMBER by user ID (usr-...), @me for yourself, or an\n" +
+	"email address the member verified. Display names are not accepted:\n" +
+	"members choose them, so one can match the wrong person. `avr auth\n" +
+	"status` shows your user ID.\n"
+
+// groupMemberNaming says where a change reads its members from.
+const groupMemberNaming = "Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
+	"as arguments or one per line with --file, where a line starting with #\n" +
+	"is a comment unless it is an email address, such as #ops@example.com.\n"
+
+// groupMemberAsks says that a change lists the members and asks first.
+const groupMemberAsks = "Lists the members and asks first unless --yes is passed; reading\n" +
+	"members from standard input (--file -) needs --yes.\n"
+
 func groupParameters(extra ...docgen.Parameter) []docgen.Parameter {
 	return append(append([]docgen.Parameter{serviceTokenOrgParameter()}, extra...), serviceTokenJSONParameters()...)
 }
@@ -135,8 +151,14 @@ func groupDescription(path string) docgen.Description {
 				"Asks first unless --yes is passed. A group that still has subgroups,\n" +
 				"members, a service token that is not revoked or expired, VMs its\n" +
 				"service tokens created, a vCPU limit, suspended members or workflows\n" +
-				"whose jobs are charged to it is not deleted; the error names what to\n" +
-				"clear, at most 100 workflows at a time.\n" +
+				"whose jobs are charged to it is not deleted. The error names each vCPU\n" +
+				"limit, suspended member and workflow in a repository you can read, at\n" +
+				"most 100 workflows at a time and counting the rest, with the command\n" +
+				"that clears it: `avr group limit clear`, `avr group suspension clear`\n" +
+				"or `avr workflow group clear`. A group its SAML group\n" +
+				"mappings own can be deleted once `avr org saml mapping remove` has\n" +
+				"removed them; `avr org saml mapping list` shows them. The command\n" +
+				"clears none of these itself.\n" +
 				"\n" +
 				"Deleting a group also removes the resource access it grants, and stops\n" +
 				"charging it for workflows of repositories that are no longer installed.\n" +
@@ -156,10 +178,7 @@ func groupDescription(path string) docgen.Description {
 		return docgen.Description{
 			Help: "List, add and remove a group's members.\n" +
 				"\n" +
-				"A change names each MEMBER by user ID (usr-...), @me for yourself, or an\n" +
-				"email address the member verified. Display names are not accepted:\n" +
-				"members choose them, so one can match the wrong person. `avr auth\n" +
-				"status` shows your user ID.\n",
+				groupChangeNaming,
 			Short:    "List, add and remove a group's members.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
@@ -189,10 +208,9 @@ func groupDescription(path string) docgen.Description {
 			),
 		}
 	case "avr group member add", "avr group member remove":
-		verb, short, extra := "adds", "Add members to a group.", ""
+		verb, short, extra, yes := "adds", "Add members to a group.", "", ""
 		if path == "avr group member remove" {
-			verb, short, extra = "removes", "Remove members from a group.", "Lists the members and asks first unless --yes is passed; reading\n"+
-				"members from standard input (--file -) needs --yes.\n"
+			verb, short, extra, yes = "removes", "Remove members from a group.", groupMemberAsks, "Remove without asking."
 		}
 		command := path[len("avr "):]
 		return docgen.Description{
@@ -202,9 +220,7 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNamed +
 				"\n" +
-				"Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
-				"as arguments or one per line with --file, where a line starting with #\n" +
-				"is a comment unless it is an email address, such as #ops@example.com.\n" +
+				groupMemberNaming +
 				"The command " + verb + " them all in one change, up to 250, and reports\n" +
 				"each member's result; a member already in the state asked for counts\n" +
 				"as done, so a rerun is safe.\n" +
@@ -218,7 +234,87 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				jsonFieldsHelp(groupMemberResultFields),
 			Short:      short,
-			Parameters: groupParameters(groupMemberOptions(path == "avr group member remove")...),
+			Parameters: groupParameters(groupMemberOptions(yes)...),
+		}
+	case "avr group admin":
+		return docgen.Description{
+			Help: "List, add and remove a group's administrators.\n" +
+				"\n" +
+				"An administrator of a group administers it and every group below it,\n" +
+				"so a group's administrators include those of the groups above it.\n" +
+				"\n" +
+				groupChangeNaming,
+			Short:    "List, add and remove a group's administrators.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Add administrators to a group.", AutoShort: true},
+				{Name: "list", Description: "List a group's administrators, direct and inherited.", AutoShort: true},
+				{Name: "remove", Description: "Remove administrators from a group.", AutoShort: true},
+			},
+		}
+	case "avr group admin list":
+		return docgen.Description{
+			Help: "List a group's administrators, direct and inherited.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Each row names the group whose administrator grant gives the authority,\n" +
+				"by path and ID: the group itself, or a group above it for an inherited\n" +
+				"administrator. Each person is listed once, with the topmost group that\n" +
+				"grants them the role, so a direct grant on this group does not show\n" +
+				"beside one from a group above. Any member of the organization may read\n" +
+				"the list, to find whom to ask for access.\n" +
+				"\n" +
+				"While the group or a group above it is suspended, the list shows the\n" +
+				"administrators who can lift the suspension: those of the nearest active\n" +
+				"group above the suspended one.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group admin list Platform/CI\n" +
+				"    avr group admin list Platform/CI --json user_id,granting_group_path,inherited\n" +
+				"\n" +
+				jsonFieldsHelp(groupAdminFields),
+			Short:      "List a group's administrators, direct and inherited.",
+			Parameters: groupParameters(),
+		}
+	case "avr group admin add", "avr group admin remove":
+		short, result := "Add administrators to a group.", "Each becomes a member of the group too. A member who is already a\n"+
+			"direct administrator counts as done, so a rerun is safe.\n"
+		yes := "Add without asking."
+		if path == "avr group admin remove" {
+			short, result = "Remove administrators from a group.", "Removing takes away the direct administrator role only: the person\n"+
+				"stays a member of the group, and authority inherited from a group above\n"+
+				"it remains, which the result notes and `avr group admin list` shows. A\n"+
+				"member who is not a direct administrator counts as done, so a rerun is\n"+
+				"safe.\n"
+			yes = "Remove without asking."
+		}
+		command := path[len("avr "):]
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				groupMemberNaming +
+				"The command sends them all in one change and reports each member's\n" +
+				"result. The API limits how many members one change takes and refuses a\n" +
+				"larger change whole; split the list then.\n" +
+				result +
+				groupMemberAsks +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr " + command + " Platform/CI ada@example.com\n" +
+				"    avr " + command + " Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n" +
+				"    avr " + command + " Platform/CI --file admins.txt\n" +
+				"\n" +
+				jsonFieldsHelp(groupMemberResultFields),
+			Short:      short,
+			Parameters: groupParameters(groupMemberOptions(yes)...),
 		}
 	case "avr group grant":
 		return docgen.Description{
@@ -422,6 +518,154 @@ func groupDescription(path string) docgen.Description {
 			Short:      "Show the vCPU a group uses and the limits on its path.",
 			Parameters: groupParameters(),
 		}
+	case "avr group suspend":
+		return docgen.Description{
+			Help: "Suspend a group and the groups below it.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				"While a group is suspended, new work in it and in the groups below it\n" +
+				"is blocked, and so are management changes there. Running jobs finish.\n" +
+				"The authority to suspend or resume a group comes from the groups above\n" +
+				"it, and the root group cannot be suspended.\n" +
+				"\n" +
+				"Asks first unless --yes is passed. Suspending a suspended group replaces\n" +
+				"its reason, or clears the reason when --reason is not given; the\n" +
+				"question and the result say which, and a group already suspended with\n" +
+				"the same reason counts as done.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group suspend Platform/CI --reason 'cost review'\n" +
+				"    avr group suspend grp-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupSuspendFields),
+			Short: "Suspend a group and the groups below it.",
+			Parameters: groupParameters(
+				groupTextOption("reason", "TEXT", "Why the group is suspended, shown to those who may lift it."),
+				groupYesOption("Suspend without asking."),
+			),
+		}
+	case "avr group resume":
+		return docgen.Description{
+			Help: "Lift a group's suspension.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				"Reads the group first: a group that is not suspended is left alone and\n" +
+				"counts as done. Otherwise asks first unless --yes is passed. Resuming\n" +
+				"lifts the group's own suspension; a suspended group above it still\n" +
+				"applies. `avr group admin list` shows who can lift a suspension.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group resume Platform/CI\n" +
+				"    avr group resume grp-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupResumeFields),
+			Short: "Lift a group's suspension.",
+			Parameters: groupParameters(
+				groupYesOption("Resume without asking."),
+			),
+		}
+	case "avr group suspension":
+		return docgen.Description{
+			Help: "List, add and clear member suspensions in a group.\n" +
+				"\n" +
+				"A member suspended in a group cannot start new work or make management\n" +
+				"changes in it or in the groups below it until the suspension is\n" +
+				"cleared. Running jobs finish.\n" +
+				"\n" +
+				"Name the MEMBER by user ID (usr-...), @me or a verified email address;\n" +
+				"`avr group suspension list` shows the user IDs of suspended members.\n",
+			Short:    "List, add and clear member suspensions in a group.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Suspend a member in a group and the groups below it.", AutoShort: true},
+				{Name: "clear", Description: "Clear a member's suspension in a group.", AutoShort: true},
+				{Name: "list", Description: "List the members suspended in a group.", AutoShort: true},
+			},
+		}
+	case "avr group suspension list":
+		return docgen.Description{
+			Help: "List the members suspended in a group.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				"Lists the suspensions placed in this group, newest first. Suspensions\n" +
+				"placed in a group above it apply here too and are listed with that\n" +
+				"group.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group suspension list Platform/CI\n" +
+				"    avr group suspension list Platform/CI --json user_id,reason\n" +
+				"\n" +
+				jsonFieldsHelp(groupSuspensionFields),
+			Short: "List the members suspended in a group.",
+			Parameters: groupParameters(
+				docgen.Parameter{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max suspensions to return."), ShowDefault: true, Default: 100}, Suffix: "  [default: 100; x>=1]", CompletionKind: "IntRange"},
+			),
+		}
+	case "avr group suspension add":
+		return docgen.Description{
+			Help: "Suspend a member in a group and the groups below it.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				"Name the MEMBER by user ID (usr-...) or a verified email address. Asks\n" +
+				"first unless --yes is passed. You cannot suspend yourself. Only an\n" +
+				"organization administrator can suspend another one, and a group\n" +
+				"administrator cannot suspend someone whose authority over the group\n" +
+				"comes from a group above their own.\n" +
+				"\n" +
+				"Suspending a member already suspended in the group counts as done; the\n" +
+				"suspension then takes the reason given, or none when --reason is not\n" +
+				"given, and the result says the member was already suspended.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group suspension add Platform/CI ada@example.com --reason 'leaked token'\n" +
+				"    avr group suspension add Platform/CI usr-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupSuspensionAddFields),
+			Short: "Suspend a member in a group and the groups below it.",
+			Parameters: groupParameters(
+				groupTextOption("reason", "TEXT", "Why the member is suspended, shown to those who may clear it."),
+				groupYesOption("Suspend without asking."),
+			),
+		}
+	case "avr group suspension clear":
+		return docgen.Description{
+			Help: "Clear a member's suspension in a group.\n" +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				"Name the MEMBER by user ID (usr-...) or a verified email address. Reads\n" +
+				"the group's suspensions first: a member who is not suspended in the\n" +
+				"group is left alone and counts as done. Otherwise asks first unless\n" +
+				"--yes is passed.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr group suspension clear Platform/CI usr-0123456789abcdef0123456789abcdef\n" +
+				"    avr group suspension clear Platform/CI ada@example.com --yes\n" +
+				"\n" +
+				jsonFieldsHelp(groupSuspensionClearFields),
+			Short: "Clear a member's suspension in a group.",
+			Parameters: groupParameters(
+				groupYesOption("Clear without asking."),
+			),
+		}
 	case "avr group":
 		return docgen.Description{
 			Help: "Build and manage the organization's group tree.\n" +
@@ -435,6 +679,7 @@ func groupDescription(path string) docgen.Description {
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
 			Commands: []docgen.HelpCommand{
+				{Name: "admin", Description: "List, add and remove a group's administrators.", AutoShort: true},
 				{Name: "create", Description: "Create a group below a parent group.", AutoShort: true},
 				{Name: "delete", Description: "Delete an empty group.", AutoShort: true},
 				{Name: "edit", Description: "Rename a group or change its label.", AutoShort: true},
@@ -442,6 +687,9 @@ func groupDescription(path string) docgen.Description {
 				{Name: "limit", Description: "Show, set and clear a group's vCPU limit.", AutoShort: true},
 				{Name: "list", Description: "List the organization's groups by path.", AutoShort: true},
 				{Name: "member", Description: "List, add and remove a group's members.", AutoShort: true},
+				{Name: "resume", Description: "Lift a group's suspension.", AutoShort: true},
+				{Name: "suspend", Description: "Suspend a group and the groups below it.", AutoShort: true},
+				{Name: "suspension", Description: "List, add and clear member suspensions in a group.", AutoShort: true},
 				{Name: "usage", Description: "Show the vCPU a group uses and the limits on its path.", AutoShort: true},
 				{Name: "view", Description: "Show a group's details and path.", AutoShort: true},
 			},
@@ -450,10 +698,12 @@ func groupDescription(path string) docgen.Description {
 	return docgen.Description{}
 }
 
-func groupMemberOptions(remove bool) []docgen.Parameter {
+// groupMemberOptions are the options of a change to a group's members or
+// administrators; yes, when given, is the help of --yes.
+func groupMemberOptions(yes string) []docgen.Parameter {
 	options := []docgen.Parameter{{Param: docgen.Param{Name: "file", Kind: "option", Opts: []string{"--file"}, Type: "text", Nargs: 1, Help: descriptionText("Read members from a file, one per line; - reads standard input.")}, Label: "--file FILE", CompletionKind: "Path", FileOkay: true}}
-	if remove {
-		options = append(options, groupYesOption("Remove without asking."))
+	if yes != "" {
+		options = append(options, groupYesOption(yes))
 	}
 	return options
 }

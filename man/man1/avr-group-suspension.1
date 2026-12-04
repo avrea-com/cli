@@ -1,0 +1,40 @@
+.TH AVR\-GROUP\-SUSPENSION 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-suspension \- List, add and clear member suspensions in a group.
+.SH SYNOPSIS
+.B avr group suspension
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+List, add and clear member suspensions in a group.
+.PP
+A member suspended in a group cannot start new work or make management changes in it or in the groups below it until the suspension is cleared. Running jobs finish.
+.PP
+Name the MEMBER by user ID (usr-...), @me or a verified email address; `avr group suspension list` shows the user IDs of suspended members.
+.SH COMMANDS
+.TP
+add
+Suspend a member in a group and the groups below it.
+.TP
+clear
+Clear a member's suspension in a group.
+.TP
+list
+List the members suspended in a group.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group (1),
+.BR avr-group-admin (1),
+.BR avr-group-create (1),
+.BR avr-group-delete (1),
+.BR avr-group-edit (1),
+.BR avr-group-grant (1),
+.BR avr-group-limit (1),
+.BR avr-group-list (1),
+.BR avr-group-member (1),
+.BR avr-group-resume (1),
+.BR avr-group-suspend (1),
+.BR avr-group-usage (1),
+.BR avr-group-view (1),
+.BR avr-group-suspension-add (1),
+.BR avr-group-suspension-clear (1),
+.BR avr-group-suspension-list (1)

@@ -1,0 +1,25 @@
+.TH AVR\-WORKFLOW\-GROUP 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-workflow-group \- Set or clear the group a workflow's jobs are charged to.
+.SH SYNOPSIS
+.B avr workflow group
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+Set or clear the group a workflow's jobs are charged to.
+.PP
+A workflow's jobs are charged to the group set for it: they count toward its vCPU limit and those of its parent groups. A workflow without one charges each job by the group membership of the person who triggers it, or to the root group. Only GitHub Actions workflows take a group. Organization administrators who can read the workflow's repository set and clear it.
+.SH COMMANDS
+.TP
+clear
+Clear the group a workflow's jobs are charged to.
+.TP
+set
+Charge a workflow's new jobs to a group.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-workflow (1),
+.BR avr-workflow-list (1),
+.BR avr-workflow-run (1),
+.BR avr-workflow-view (1),
+.BR avr-workflow-group-clear (1),
+.BR avr-workflow-group-set (1)

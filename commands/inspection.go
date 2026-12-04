@@ -395,6 +395,19 @@ func NewRepo(deps Dependencies) *cobra.Command {
 	return group
 }
 
+// fieldCells is the text of each row's keys, as table cells.
+func fieldCells(rows []map[string]any, keys []string) [][]string {
+	cells := make([][]string, 0, len(rows))
+	for _, row := range rows {
+		line := make([]string, len(keys))
+		for i, key := range keys {
+			line[i] = fieldText(row, key)
+		}
+		cells = append(cells, line)
+	}
+	return cells
+}
+
 func fieldText(fields map[string]any, key string) string {
 	value := fields[key]
 	if value == nil {

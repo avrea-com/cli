@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,7 +24,7 @@ var workflowViewFields = append(append([]string{}, workflowFields...), "p95_dura
 func NewWorkflow(deps Dependencies) *cobra.Command {
 	d := deps.defaults()
 	group := &cobra.Command{Use: "workflow", Aliases: []string{"workflows"}, Short: "List and view workflow definitions."}
-	group.AddCommand(newWorkflowList(d), newWorkflowView(d), newWorkflowRun(d))
+	group.AddCommand(newWorkflowList(d), newWorkflowView(d), newWorkflowRun(d), newWorkflowGroup(d))
 	return group
 }
 
@@ -129,6 +130,15 @@ func undeterminedRepository() error {
 }
 
 func lookupWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier string) (map[string]any, error) {
+	return findWorkflow(ctx, cfg, api, org, repo, identifier, false)
+}
+
+// findWorkflow returns the repository's workflow identifier names: by ID,
+// GitHub ID or whole path, else by display name, else by file name. With
+// exact, an identifier that is one workflow's display name and another's file
+// name is ambiguous, where a read takes the display name: a change must not
+// guess between them.
+func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier string, exact bool) (map[string]any, error) {
 	var rows []map[string]any
 	query := url.Values{}
 	for range 50 {
@@ -174,18 +184,22 @@ func lookupWorkflow(ctx context.Context, cfg config.Config, api *client.Client, 
 			matches = append(matches, wf)
 		}
 	}
-	if len(matches) == 0 {
+	byPath := len(matches) > 0
+	if !byPath {
 		for _, wf := range rows {
 			if strings.EqualFold(fieldText(wf, "name"), identifier) {
 				matches = append(matches, wf)
 			}
 		}
 	}
-	if len(matches) == 0 {
+	if len(matches) == 0 || exact && !byPath {
+		named := slices.Clone(matches)
 		for _, wf := range rows {
 			base := strings.ToLower(path.Base(fieldText(wf, "path")))
 			stem := strings.TrimSuffix(strings.TrimSuffix(base, ".yml"), ".yaml")
-			if base == strings.ToLower(identifier) || stem == strings.ToLower(identifier) {
+			if (base == strings.ToLower(identifier) || stem == strings.ToLower(identifier)) && !slices.ContainsFunc(named, func(other map[string]any) bool {
+				return fieldText(other, "workflow_id") == fieldText(wf, "workflow_id")
+			}) {
 				matches = append(matches, wf)
 			}
 		}
@@ -201,6 +215,25 @@ func lookupWorkflow(ctx context.Context, cfg config.Config, api *client.Client, 
 		return nil, &ExitError{1, fmt.Sprintf("Error: Ambiguous workflow '%s'. Matches: %s. Pass the full workflow ID or file path instead.", safe, strings.Join(names, ", "))}
 	}
 	return matches[0], nil
+}
+
+// resolveWorkflow returns the ID of the workflow identifier names. A workflow
+// ID (wfl-...) is used as is and needs no repository; any other identifier is
+// looked up in repo, or in the repository of the Git checkout, as findWorkflow
+// does with exact.
+func resolveWorkflow(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, identifier string, exact bool) (string, error) {
+	if strings.HasPrefix(identifier, "wfl-") {
+		return identifier, nil
+	}
+	repository, err := requiredWorkflowRepo(ctx, d, cfg, api, org, repo)
+	if err != nil {
+		return "", err
+	}
+	wf, err := findWorkflow(ctx, cfg, api, org, repository, identifier, exact)
+	if err != nil {
+		return "", err
+	}
+	return fieldText(wf, "workflow_id"), nil
 }
 
 func newWorkflowView(d Dependencies) *cobra.Command {
@@ -232,17 +265,9 @@ func newWorkflowView(d Dependencies) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		workflow := args[0]
-		if !strings.HasPrefix(workflow, "wfl-") {
-			repository, err := requiredWorkflowRepo(cmd.Context(), d, cfg, api, id, repo)
-			if err != nil {
-				return err
-			}
-			wf, err := lookupWorkflow(cmd.Context(), cfg, api, id, repository, workflow)
-			if err != nil {
-				return err
-			}
-			workflow = fieldText(wf, "workflow_id")
+		workflow, err := resolveWorkflow(cmd.Context(), d, cfg, api, id, repo, args[0], false)
+		if err != nil {
+			return err
 		}
 		if web {
 			target := consoleURL(cfg.Host) + "/org/" + url.PathEscape(orgSlug(cmd.Context(), cfg, api, id)) + "/workflows/" + url.PathEscape(workflow)

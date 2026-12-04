@@ -3,6 +3,20 @@ package commands
 
 import "github.com/avrea-com/cli/docgen"
 
+// workflowNaming explains WORKFLOW in a command that also takes a workflow ID
+// without a repository.
+const workflowNaming = "WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\n" +
+	"workflow ID (the integer in the GH URL), a workflow filename\n" +
+	"(build.yml), or the workflow's display name. All forms except wfl-...\n" +
+	"need a repository — pass --repo or run from inside the repo's git\n" +
+	"checkout.\n"
+
+// workflowRepoParameter is --repo of a command that also takes a workflow ID
+// without a repository.
+func workflowRepoParameter() docgen.Parameter {
+	return docgen.Parameter{Param: docgen.Param{Name: "repo_flag", Kind: "option", Opts: []string{"--repo"}, Type: "text", Nargs: 1, Help: descriptionText("Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.")}, CompletionKind: "String"}
+}
+
 func workflowDescription(path string) docgen.Description {
 	switch path {
 	case "avr workflow list":
@@ -162,11 +176,7 @@ func workflowDescription(path string) docgen.Description {
 		return docgen.Description{
 			Help: "View a workflow with aggregate stats and per-job breakdown.\n" +
 				"\n" +
-				"WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric\n" +
-				"workflow ID (the integer in the GH URL), a workflow filename\n" +
-				"(build.yml), or the workflow's display name. All forms except wfl-...\n" +
-				"need a repository — pass --repo or run from inside the repo's git\n" +
-				"checkout.\n" +
+				workflowNaming +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -188,12 +198,81 @@ func workflowDescription(path string) docgen.Description {
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "workflow_identifier", Kind: "argument", Opts: []string{"workflow_identifier"}, Type: "text", Required: true, Nargs: 1}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug.")}, CompletionKind: "String"},
-				{Param: docgen.Param{Name: "repo_flag", Kind: "option", Opts: []string{"--repo"}, Type: "text", Nargs: 1, Help: descriptionText("Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.")}, CompletionKind: "String"},
+				workflowRepoParameter(),
 				{Param: docgen.Param{Name: "since", Kind: "option", Opts: []string{"--since"}, Type: "text", Nargs: 1, Help: descriptionText("Time window: '30d', '7d', '24h', or 'all'."), ShowDefault: true, Default: "30d"}, Suffix: "  [default: 30d]", CompletionKind: "String"},
 				{Param: docgen.Param{Name: "json_fields", Kind: "option", Opts: []string{"--json"}, Type: "text", Nargs: 1, Help: descriptionText("Output JSON. Pass comma-separated field names, \"*\" for all fields, or \"?\" to list available fields.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "jq_expr", Kind: "option", Opts: []string{"-q", "--jq"}, Type: "text", Nargs: 1, Help: descriptionText("Filter --json output through a jq expression.")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "web", Kind: "option", Opts: []string{"--web"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Open in browser.")}, CompletionKind: "Bool"},
 			},
+		}
+	case "avr workflow group":
+		return docgen.Description{
+			Help: "Set or clear the group a workflow's jobs are charged to.\n" +
+				"\n" +
+				"A workflow's jobs are charged to the group set for it: they count toward\n" +
+				"its vCPU limit and those of its parent groups. A workflow without one\n" +
+				"charges each job by the group membership of the person who triggers it,\n" +
+				"or to the root group. Only GitHub Actions workflows take a group.\n" +
+				"Organization administrators who can read the workflow's repository set\n" +
+				"and clear it.\n",
+			Short:    "Set or clear the group a workflow's jobs are charged to.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "clear", Description: "Clear the group a workflow's jobs are charged to.", AutoShort: true},
+				{Name: "set", Description: "Charge a workflow's new jobs to a group.", AutoShort: true},
+			},
+		}
+	case "avr workflow group set":
+		return docgen.Description{
+			Help: "Charge a workflow's new jobs to a group.\n" +
+				"\n" +
+				workflowNaming +
+				"\n" +
+				groupNaming +
+				"\n" +
+				groupNamed +
+				"\n" +
+				"Jobs Avrea receives afterwards are charged to the group and count\n" +
+				"toward its vCPU limit and those of its parent groups; jobs already\n" +
+				"running keep their group. While the group or a parent group is\n" +
+				"suspended, the workflow's new jobs do not start. A suspended or\n" +
+				"deleted group is refused. Setting the group the workflow already\n" +
+				"charges changes nothing, so a rerun is safe. `avr group delete`\n" +
+				"refuses a group while a workflow in an installed repository charges\n" +
+				"it.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr workflow group set ci.yml Platform/CI --repo acme/web\n" +
+				"    avr workflow group set wfl-0123456789abcdef0123456789abcdef Platform/CI\n" +
+				"\n" +
+				jsonFieldsHelp(workflowGroupFields),
+			Short:      "Charge a workflow's new jobs to a group.",
+			Parameters: groupParameters(workflowRepoParameter()),
+		}
+	case "avr workflow group clear":
+		return docgen.Description{
+			Help: "Clear the group a workflow's jobs are charged to.\n" +
+				"\n" +
+				workflowNaming +
+				"\n" +
+				"Jobs Avrea receives afterwards are charged by the group membership of\n" +
+				"the person who triggers them: to their group when they belong to one,\n" +
+				"otherwise to the root group. While any group in the organization has a\n" +
+				"vCPU limit, a job from someone in several groups is refused instead,\n" +
+				"until the workflow names a group. Jobs already running keep their group.\n" +
+				"Clearing a workflow without a group changes nothing, so a rerun is\n" +
+				"safe. In --json, group_id and group_path are null.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr workflow group clear ci.yml --repo acme/web\n" +
+				"    avr workflow group clear wfl-0123456789abcdef0123456789abcdef\n" +
+				"\n" +
+				jsonFieldsHelp(workflowGroupFields),
+			Short:      "Clear the group a workflow's jobs are charged to.",
+			Parameters: groupParameters(workflowRepoParameter()),
 		}
 	case "avr workflow":
 		return docgen.Description{
@@ -202,6 +281,7 @@ func workflowDescription(path string) docgen.Description {
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
 			Commands: []docgen.HelpCommand{
+				{Name: "group", Description: "Set or clear the group a workflow's jobs are charged to.", AutoShort: true},
 				{Name: "list", Description: "List workflows with aggregate run stats.", AutoShort: true},
 				{Name: "run", Description: "Trigger a workflow_dispatch event.", AutoShort: true},
 				{Name: "view", Description: "View a workflow with aggregate stats and per-job breakdown.", AutoShort: true},

@@ -1,0 +1,48 @@
+.TH AVR\-ORG\-SAML\-UNMAPPED\-GROUPS 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-saml-unmapped-groups \- List IdP groups seen at sign-in that no mapping names.
+.SH SYNOPSIS
+.B avr org saml unmapped-groups
+[OPTIONS]
+.SH DESCRIPTION
+List IdP groups seen at sign-in that no mapping names.
+.PP
+Your identity provider names a member's groups at each sign-in. A value no mapping names is listed here, newest first, for 90 days after a sign-in last named it, or until a mapping takes it; only the most recently seen values are kept. `avr org saml mapping add IDP_GROUP` maps one.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org saml unmapped-groups
+    avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    first_seen_at, idp_group, last_seen_at
+.fi
+.RE
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-L\fR, \fB\-\-limit\fR \fIINTEGER RANGE\fR
+Max IdP groups to return. (default: 100)
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-saml (1),
+.BR avr-org-saml-configure (1),
+.BR avr-org-saml-enforcement (1),
+.BR avr-org-saml-mapping (1),
+.BR avr-org-saml-remove (1),
+.BR avr-org-saml-show (1),
+.BR avr-org-saml-sp-metadata (1),
+.BR avr-org-saml-test (1)

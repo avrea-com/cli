@@ -1,0 +1,60 @@
+.TH AVR\-GROUP\-SUSPENSION\-ADD 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-suspension-add \- Suspend a member in a group and the groups below it.
+.SH SYNOPSIS
+.B avr group suspension add
+[OPTIONS] GROUP MEMBER
+.SH DESCRIPTION
+Suspend a member in a group and the groups below it.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
+Name the MEMBER by user ID (usr-...) or a verified email address. Asks first unless --yes is passed. You cannot suspend yourself. Only an organization administrator can suspend another one, and a group administrator cannot suspend someone whose authority over the group comes from a group above their own.
+.PP
+Suspending a member already suspended in the group counts as done; the suspension then takes the reason given, or none when --reason is not given, and the result says the member was already suspended.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group suspension add Platform/CI ada@example.com --reason 'leaked token'
+    avr group suspension add Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created, created_at, group_id, group_path, member, organization_id,
+    reason, scope_group_id, suspended_by, suspension_id, user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.TP
+\fIMEMBER\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-reason\fR \fITEXT\fR
+Why the member is suspended, shown to those who may clear it.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Suspend without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-suspension (1),
+.BR avr-group-suspension-clear (1),
+.BR avr-group-suspension-list (1)

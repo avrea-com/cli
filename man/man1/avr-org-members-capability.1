@@ -1,0 +1,27 @@
+.TH AVR\-ORG\-MEMBERS\-CAPABILITY 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-members-capability \- Grant and remove members' organization capabilities.
+.SH SYNOPSIS
+.B avr org members capability
+[OPTIONS] COMMAND [ARGS]...
+.SH DESCRIPTION
+Grant and remove members' organization capabilities.
+.PP
+A capability lets a member do one kind of organization administration without the administrator role: manage_billing (Manage billing), manage_ci_installations (Manage installations), manage_sso (Manage SSO) or manage_audit_exports (Manage audit exports).
+.PP
+`avr org members access MEMBER` shows a member's capabilities; with --json governance, governance.manual_root_capabilities lists those granted directly.
+.SH COMMANDS
+.TP
+add
+Grant organization capabilities to members.
+.TP
+remove
+Remove organization capabilities from members.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-members (1),
+.BR avr-org-members-access (1),
+.BR avr-org-members-edit (1),
+.BR avr-org-members-remove (1),
+.BR avr-org-members-capability-add (1),
+.BR avr-org-members-capability-remove (1)

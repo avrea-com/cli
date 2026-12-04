@@ -170,6 +170,23 @@ func (d contractDocument) checkRequest(r *http.Request) (string, error) {
 	return operation, nil
 }
 
+// contractHarness is a manage harness whose requests api answers after each
+// is checked against the API contract; operations records what each matched.
+func contractHarness(t *testing.T, document contractDocument, api func(manageRequest) manageReply) (h *manageHarness, operations *[]string) {
+	t.Helper()
+	operations = new([]string)
+	h = newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
+		request := httptest.NewRequestWithContext(t.Context(), r.method, r.path+"?"+r.query.Encode(), nil)
+		operation, err := document.checkRequest(request)
+		if err != nil {
+			t.Error(err)
+		}
+		*operations = append(*operations, operation)
+		return api(r)
+	})
+	return h, operations
+}
+
 func loadContractDocument(t *testing.T) contractDocument {
 	t.Helper()
 	path := os.Getenv("AVR_TEST_OPENAPI")

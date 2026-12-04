@@ -12,6 +12,25 @@ const orgMemberNaming = "MEMBER is a user ID (usr-...) or an email address the m
 	"Display names are not accepted: members choose them, so one can match\n" +
 	"the wrong person.\n"
 
+// orgCapabilityMeaning names the capabilities a member can be granted.
+const orgCapabilityMeaning = "A capability lets a member do one kind of organization administration\n" +
+	"without the administrator role: manage_billing (Manage billing),\n" +
+	"manage_ci_installations (Manage installations), manage_sso (Manage SSO)\n" +
+	"or manage_audit_exports (Manage audit exports).\n"
+
+// samlMappingMeaning says what a SAML group mapping does to a group.
+const samlMappingMeaning = "A mapping lets your identity provider decide who belongs to a group: a\n" +
+	"member whose sign-in names the mapped IdP group joins the group at that\n" +
+	"sign-in, and keeps the membership for 14 days after the last sign-in that\n" +
+	"named it. Nobody joins before signing in again. Members of a group SAML\n" +
+	"owns are not added or removed in Avrea, and the group cannot be deleted\n" +
+	"while a mapping fills it.\n"
+
+// samlLimitOption describes --limit of a SAML group listing of noun.
+func samlLimitOption(noun string) docgen.Parameter {
+	return docgen.Parameter{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max " + noun + " to return."), ShowDefault: true, Default: 100}, Suffix: "  [default: 100; x>=1]", CompletionKind: "IntRange"}
+}
+
 // orgRoleOption describes --role; fallback is its default, if it has one.
 func orgRoleOption(help, fallback string) docgen.Parameter {
 	p := docgen.Parameter{Param: docgen.Param{Name: "role", Kind: "option", Opts: []string{"--role"}, Type: "choice", Nargs: 1, Help: descriptionText(help), Choices: organizationRoles}, CompletionKind: "Choice"}
@@ -420,8 +439,10 @@ func orgDescription(path string) docgen.Description {
 			Help: "List organization members.\n" +
 				"\n" +
 				"`avr org members access MEMBER` explains what one member can reach,\n" +
-				"`avr org members edit MEMBER --role ROLE` changes a member's role and\n" +
-				"`avr org members remove MEMBER` removes a member.\n" +
+				"`avr org members edit MEMBER --role ROLE` changes a member's role,\n" +
+				"`avr org members capability add` and `remove` change members'\n" +
+				"organization capabilities and `avr org members remove MEMBER` removes a\n" +
+				"member.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -455,6 +476,71 @@ func orgDescription(path string) docgen.Description {
 				jsonFieldsHelp(effectiveAccessFields),
 			Short:      "Explain a member's effective access and where it comes from.",
 			Parameters: append([]docgen.Parameter{serviceTokenOrgParameter()}, serviceTokenJSONParameters()...),
+		}
+	case "avr org members capability":
+		return docgen.Description{
+			Help: "Grant and remove members' organization capabilities.\n" +
+				"\n" +
+				orgCapabilityMeaning +
+				"\n" +
+				"`avr org members access MEMBER` shows a member's capabilities;\n" +
+				"with --json governance, governance.manual_root_capabilities lists\n" +
+				"those granted directly.\n",
+			Short:    "Grant and remove members' organization capabilities.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Grant organization capabilities to members.", AutoShort: true},
+				{Name: "remove", Description: "Remove organization capabilities from members.", AutoShort: true},
+			},
+		}
+	case "avr org members capability add", "avr org members capability remove":
+		short, approve, each, effect := "Grant organization capabilities to members.", "Grant without asking.",
+			"Every member given gets every --capability given",
+			"A capability already granted counts as done, so a rerun is safe. A\n"+
+				"grant stays until it is removed, whatever the member's role.\n"
+		if path == "avr org members capability remove" {
+			short, approve, each, effect = "Remove organization capabilities from members.", "Remove without asking.",
+				"Every --capability given is removed from every member given",
+				"Removal takes only a direct grant. A capability the member does not hold\n"+
+					"through a grant counts as done and is reported as not granted directly;\n"+
+					"one their role gives stays until the role changes.\n"
+		}
+		command := path[len("avr "):]
+		return docgen.Description{
+			Help: short + "\n" +
+				"\n" +
+				orgCapabilityMeaning +
+				"\n" +
+				"Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
+				"as arguments or one per line with --file, where a line starting with #\n" +
+				"is a comment unless it is an email address. Display names are not\n" +
+				"accepted: members choose them, so one can match the wrong person.\n" +
+				"\n" +
+				each + ", in one change of up to\n" +
+				"250 member and capability pairs, and the result of each pair is\n" +
+				"reported. " + effect +
+				"\n" +
+				"Only an organization administrator changes capabilities, and only the\n" +
+				"ones they hold themselves. Lists the members and asks first unless\n" +
+				"--yes is passed; reading members from standard input (--file -) needs\n" +
+				"--yes. Avrea may ask you to sign in again first. `avr org members\n" +
+				"access MEMBER --json governance` lists the capabilities granted to the\n" +
+				"member directly in governance.manual_root_capabilities.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr " + command + " ada@example.com --capability manage_billing\n" +
+				"    avr " + command + " usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes\n" +
+				"    avr " + command + " --file members.txt --capability manage_ci_installations\n" +
+				"\n" +
+				jsonFieldsHelp(capabilityResultFields),
+			Short: short,
+			Parameters: groupParameters(
+				groupRequired(docgen.Parameter{Param: docgen.Param{Name: "capability", Kind: "option", Opts: []string{"--capability"}, Type: "choice", Multiple: true, Nargs: 1, Help: descriptionText("A capability; repeat for more."), Choices: organizationCapabilities}, CompletionKind: "Choice"}),
+				groupMemberOptions("")[0],
+				groupYesOption(approve),
+			),
 		}
 	case "avr org members edit":
 		return docgen.Description{
@@ -757,13 +843,135 @@ func orgDescription(path string) docgen.Description {
 			Help: "Remove the organization's SAML configuration (admin only).\n" +
 				"\n" +
 				"Pass --yes to skip the confirmation prompt (required when prompts are\n" +
-				"disabled for automation).\n",
+				"disabled for automation).\n" +
+				"\n" +
+				"The API refuses while SAML group mappings exist. `avr org saml mapping\n" +
+				"list` lists them and `avr org saml mapping remove` removes them;\n" +
+				"removing a group's last mapping hands the group to Avrea.\n",
 			Short:          "Remove the organization's SAML configuration (admin only).",
 			CompletionHelp: "Remove the organization's SAML...",
 			Parameters: []docgen.Parameter{
 				{Param: docgen.Param{Name: "org_id", Kind: "option", Opts: []string{"--org"}, Type: "text", Nargs: 1, Help: descriptionText("Organization ID or slug. Uses default org if not specified (see: avr config set org).")}, CompletionKind: "String"},
 				{Param: docgen.Param{Name: "confirmed", Kind: "option", Opts: []string{"--yes", "-y"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Skip confirmation prompt.")}, CompletionKind: "Bool"},
 			},
+		}
+	case "avr org saml mapping":
+		return docgen.Description{
+			Help: "List, add and remove SAML group mappings.\n" +
+				"\n" +
+				samlMappingMeaning +
+				"\n" +
+				"`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no\n" +
+				"mapping names yet.\n",
+			Short:    "List, add and remove SAML group mappings.",
+			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
+			Sections: true,
+			Commands: []docgen.HelpCommand{
+				{Name: "add", Description: "Map an IdP group to an Avrea group.", AutoShort: true},
+				{Name: "list", Description: "List the IdP groups mapped to Avrea groups.", AutoShort: true},
+				{Name: "remove", Description: "Remove a SAML group mapping.", AutoShort: true},
+			},
+		}
+	case "avr org saml mapping list":
+		return docgen.Description{
+			Help: "List the IdP groups mapped to Avrea groups.\n" +
+				"\n" +
+				"Each mapping names its IdP group and the group it fills, by path and\n" +
+				"ID. When the group list cannot be read, groups are shown by ID with a\n" +
+				"warning.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping list\n" +
+				"    avr org saml mapping list --json idp_group,group_path\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingFields),
+			Short:      "List the IdP groups mapped to Avrea groups.",
+			Parameters: groupParameters(samlLimitOption("mappings")),
+		}
+	case "avr org saml mapping add":
+		return docgen.Description{
+			Help: "Map an IdP group to an Avrea group.\n" +
+				"\n" +
+				"IDP_GROUP is the group value exactly as your identity provider sends it\n" +
+				"at sign-in, case included. `avr org saml unmapped-groups` lists values\n" +
+				"seen at sign-in that have no mapping. An IdP group takes one mapping.\n" +
+				"\n" +
+				samlMappingMeaning +
+				"\n" +
+				"The group must be one SAML owns: pass --group GROUP for a group\n" +
+				"another mapping already fills, or --new-group NAME --parent GROUP to\n" +
+				"create one below the parent, with --label for its label. " + strings.ReplaceAll(groupNaming, "GROUP is", "A GROUP is") +
+				"\n" +
+				"The result names the group, or the new group's parent, that was\n" +
+				"resolved: by path beside its ID when given by name or path, and in\n" +
+				"group_path and parent_path with --json '*'. Given by ID, it shows the\n" +
+				"ID alone.\n" +
+				"\n" +
+				"Asks first unless --yes is passed. Avrea may ask you to sign in again\n" +
+				"first. If the answer is lost, the outcome is unknown: `avr org saml\n" +
+				"mapping list` shows whether the mapping exists. A rerun that finds the\n" +
+				"IdP group already mapped, or the new group's name taken, says so and\n" +
+				"changes nothing.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping add engineering --new-group Engineering --parent Organization\n" +
+				"    avr org saml mapping add eng-oncall --group Organization/Engineering --yes\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingAddFields),
+			Short: "Map an IdP group to an Avrea group.",
+			Parameters: groupParameters(
+				groupTextOption("group", "GROUP", "A group SAML owns: a group name, path or ID (grp-...)."),
+				groupTextOption("new-group", "NAME", "Create a group SAML owns with this name."),
+				groupTextOption("parent", "GROUP", "The new group's parent: a group name, path or ID (grp-...)."),
+				groupTextOption("label", "TEXT", "A short label shown with the new group."),
+				groupYesOption("Map without asking."),
+			),
+		}
+	case "avr org saml mapping remove":
+		return docgen.Description{
+			Help: "Remove a SAML group mapping.\n" +
+				"\n" +
+				"MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched\n" +
+				"exactly, case included; a value that is a mapping's ID names that\n" +
+				"mapping. The question names the IdP group and group. Members lose the membership the mapping gave at\n" +
+				"once, unless another mapping of the group also names one of their IdP\n" +
+				"groups. When it is the group's last mapping, the group becomes an\n" +
+				"ordinary Avrea group without members from sign-in, which can be given\n" +
+				"members and deleted like any other.\n" +
+				"\n" +
+				"Asks first unless --yes is passed. If the answer is lost, the outcome\n" +
+				"is unknown: a removed mapping is no longer listed by `avr org saml\n" +
+				"mapping list`.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml mapping remove engineering\n" +
+				"    avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes\n" +
+				"\n" +
+				jsonFieldsHelp(samlMappingRemoveFields),
+			Short:      "Remove a SAML group mapping.",
+			Parameters: groupParameters(groupYesOption("Remove without asking.")),
+		}
+	case "avr org saml unmapped-groups":
+		return docgen.Description{
+			Help: "List IdP groups seen at sign-in that no mapping names.\n" +
+				"\n" +
+				"Your identity provider names a member's groups at each sign-in. A value\n" +
+				"no mapping names is listed here, newest first, for 90 days after a\n" +
+				"sign-in last named it, or until a mapping takes it; only the most\n" +
+				"recently seen values are kept. `avr org saml mapping add IDP_GROUP`\n" +
+				"maps one.\n" +
+				"\n" +
+				"\b\n" +
+				"Examples:\n" +
+				"    avr org saml unmapped-groups\n" +
+				"    avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'\n" +
+				"\n" +
+				jsonFieldsHelp(samlUnmappedFields),
+			Short:      "List IdP groups seen at sign-in that no mapping names.",
+			Parameters: groupParameters(samlLimitOption("IdP groups")),
 		}
 	case "avr org saml show":
 		return docgen.Description{
@@ -827,10 +1035,12 @@ func orgDescription(path string) docgen.Description {
 			Commands: []docgen.HelpCommand{
 				{Name: "configure", Description: "Create or replace SAML configuration from IdP metadata (admin only).", AutoShort: true},
 				{Name: "enforcement", Description: "Enable or disable mandatory SAML sign-in (admin only).", AutoShort: true},
+				{Name: "mapping", Description: "List, add and remove SAML group mappings.", AutoShort: true},
 				{Name: "remove", Description: "Remove the organization's SAML configuration (admin only).", AutoShort: true},
 				{Name: "show", Description: "Show the current SAML configuration (admin only).", AutoShort: true},
 				{Name: "sp-metadata", Description: "Print Avrea's SAML service-provider metadata XML.", AutoShort: true},
 				{Name: "test", Description: "Test the SAML connection in a browser (admin only).", AutoShort: true},
+				{Name: "unmapped-groups", Description: "List IdP groups seen at sign-in that no mapping names.", AutoShort: true},
 			},
 		}
 	case "avr org":

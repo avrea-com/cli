@@ -7,7 +7,7 @@ avr-org-members \- List organization members.
 .SH DESCRIPTION
 List organization members.
 .PP
-`avr org members access MEMBER` explains what one member can reach, `avr org members edit MEMBER --role ROLE` changes a member's role and `avr org members remove MEMBER` removes a member.
+`avr org members access MEMBER` explains what one member can reach, `avr org members edit MEMBER --role ROLE` changes a member's role, `avr org members capability add` and `remove` change members' organization capabilities and `avr org members remove MEMBER` removes a member.
 .PP
 .RS 4
 .nf
@@ -39,6 +39,9 @@ Filter --json output through a jq expression.
 access
 Explain a member's effective access and where it comes from.
 .TP
+capability
+Grant and remove members' organization capabilities.
+.TP
 edit
 Change a member's role in the organization.
 .TP
@@ -55,5 +58,6 @@ Remove a member from the organization.
 .BR avr-org-list (1),
 .BR avr-org-saml (1),
 .BR avr-org-members-access (1),
+.BR avr-org-members-capability (1),
 .BR avr-org-members-edit (1),
 .BR avr-org-members-remove (1)

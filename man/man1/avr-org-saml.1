@@ -15,6 +15,9 @@ Create or replace SAML configuration from IdP metadata (admin only).
 enforcement
 Enable or disable mandatory SAML sign-in (admin only).
 .TP
+mapping
+List, add and remove SAML group mappings.
+.TP
 remove
 Remove the organization's SAML configuration (admin only).
 .TP
@@ -26,6 +29,9 @@ Print Avrea's SAML service-provider metadata XML.
 .TP
 test
 Test the SAML connection in a browser (admin only).
+.TP
+unmapped-groups
+List IdP groups seen at sign-in that no mapping names.
 .SH SEE ALSO
 .BR avr (1),
 .BR avr-org (1),
@@ -38,7 +44,9 @@ Test the SAML connection in a browser (admin only).
 .BR avr-org-members (1),
 .BR avr-org-saml-configure (1),
 .BR avr-org-saml-enforcement (1),
+.BR avr-org-saml-mapping (1),
 .BR avr-org-saml-remove (1),
 .BR avr-org-saml-show (1),
 .BR avr-org-saml-sp-metadata (1),
-.BR avr-org-saml-test (1)
+.BR avr-org-saml-test (1),
+.BR avr-org-saml-unmapped-groups (1)

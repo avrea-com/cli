@@ -1438,6 +1438,119 @@ List and view workflow definitions.
 avr workflow [OPTIONS] COMMAND [ARGS]...
 ```
 
+#### `avr workflow group`
+
+Set or clear the group a workflow's jobs are charged to.
+
+```sh
+avr workflow group [OPTIONS] COMMAND [ARGS]...
+```
+
+A workflow's jobs are charged to the group set for it: they count toward
+its vCPU limit and those of its parent groups. A workflow without one
+charges each job by the group membership of the person who triggers it,
+or to the root group. Only GitHub Actions workflows take a group.
+Organization administrators who can read the workflow's repository set
+and clear it.
+
+##### `avr workflow group clear`
+
+Clear the group a workflow's jobs are charged to.
+
+```sh
+avr workflow group clear [OPTIONS] WORKFLOW
+```
+
+WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
+workflow ID (the integer in the GH URL), a workflow filename
+(build.yml), or the workflow's display name. All forms except wfl-...
+need a repository — pass --repo or run from inside the repo's git
+checkout.
+
+Jobs Avrea receives afterwards are charged by the group membership of
+the person who triggers them: to their group when they belong to one,
+otherwise to the root group. While any group in the organization has a
+vCPU limit, a job from someone in several groups is refused instead,
+until the workflow names a group. Jobs already running keep their group.
+Clearing a workflow without a group changes nothing, so a rerun is
+safe. In --json, group_id and group_path are null.
+
+**Examples**
+
+```sh
+avr workflow group clear ci.yml --repo acme/web
+avr workflow group clear wfl-0123456789abcdef0123456789abcdef
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `name`, `path`, `repository`, `repository_id`, `workflow_id`
+
+**Arguments**
+
+- `WORKFLOW`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--repo, -R <TEXT>` — Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr workflow group set`
+
+Charge a workflow's new jobs to a group.
+
+```sh
+avr workflow group set [OPTIONS] WORKFLOW GROUP
+```
+
+WORKFLOW can be an Avrea workflow ID (wfl-...), a GitHub numeric
+workflow ID (the integer in the GH URL), a workflow filename
+(build.yml), or the workflow's display name. All forms except wfl-...
+need a repository — pass --repo or run from inside the repo's git
+checkout.
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Jobs Avrea receives afterwards are charged to the group and count
+toward its vCPU limit and those of its parent groups; jobs already
+running keep their group. While the group or a parent group is
+suspended, the workflow's new jobs do not start. A suspended or
+deleted group is refused. Setting the group the workflow already
+charges changes nothing, so a rerun is safe. `avr group delete`
+refuses a group while a workflow in an installed repository charges
+it.
+
+**Examples**
+
+```sh
+avr workflow group set ci.yml Platform/CI --repo acme/web
+avr workflow group set wfl-0123456789abcdef0123456789abcdef Platform/CI
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `name`, `path`, `repository`, `repository_id`, `workflow_id`
+
+**Arguments**
+
+- `WORKFLOW`
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--repo, -R <TEXT>` — Repository (org/repo or rep-xxx). Auto-detected from git remote when WORKFLOW is a filename or display name.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
 #### `avr workflow list`
 
 List workflows with aggregate run stats.
@@ -2805,6 +2918,173 @@ auth device-login or avr auth login); a personal access token or
 service token cannot. What you may change depends on the groups you
 administer: `avr org governance` shows it.
 
+#### `avr group admin`
+
+List, add and remove a group's administrators.
+
+```sh
+avr group admin [OPTIONS] COMMAND [ARGS]...
+```
+
+An administrator of a group administers it and every group below it,
+so a group's administrators include those of the groups above it.
+
+A change names each MEMBER by user ID (usr-...), @me for yourself, or an
+email address the member verified. Display names are not accepted:
+members choose them, so one can match the wrong person. `avr auth
+status` shows your user ID.
+
+##### `avr group admin add`
+
+Add administrators to a group.
+
+```sh
+avr group admin add [OPTIONS] GROUP [MEMBER]...
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address, such as #ops@example.com.
+The command sends them all in one change and reports each member's
+result. The API limits how many members one change takes and refuses a
+larger change whole; split the list then.
+Each becomes a member of the group too. A member who is already a
+direct administrator counts as done, so a rerun is safe.
+Lists the members and asks first unless --yes is passed; reading
+members from standard input (--file -) needs --yes.
+
+**Examples**
+
+```sh
+avr group admin add Platform/CI ada@example.com
+avr group admin add Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+avr group admin add Platform/CI --file admins.txt
+```
+
+**JSON FIELDS**
+
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Add without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr group admin list`
+
+List a group's administrators, direct and inherited.
+
+```sh
+avr group admin list [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Each row names the group whose administrator grant gives the authority,
+by path and ID: the group itself, or a group above it for an inherited
+administrator. Each person is listed once, with the topmost group that
+grants them the role, so a direct grant on this group does not show
+beside one from a group above. Any member of the organization may read
+the list, to find whom to ask for access.
+
+While the group or a group above it is suspended, the list shows the
+administrators who can lift the suspension: those of the nearest active
+group above the suspended one.
+
+**Examples**
+
+```sh
+avr group admin list Platform/CI
+avr group admin list Platform/CI --json user_id,granting_group_path,inherited
+```
+
+**JSON FIELDS**
+
+`avatar_url`, `granting_group_id`, `granting_group_path`, `inherited`, `name`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr group admin remove`
+
+Remove administrators from a group.
+
+```sh
+avr group admin remove [OPTIONS] GROUP [MEMBER]...
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address, such as #ops@example.com.
+The command sends them all in one change and reports each member's
+result. The API limits how many members one change takes and refuses a
+larger change whole; split the list then.
+Removing takes away the direct administrator role only: the person
+stays a member of the group, and authority inherited from a group above
+it remains, which the result notes and `avr group admin list` shows. A
+member who is not a direct administrator counts as done, so a rerun is
+safe.
+Lists the members and asks first unless --yes is passed; reading
+members from standard input (--file -) needs --yes.
+
+**Examples**
+
+```sh
+avr group admin remove Platform/CI ada@example.com
+avr group admin remove Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+avr group admin remove Platform/CI --file admins.txt
+```
+
+**JSON FIELDS**
+
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Remove without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
 #### `avr group create`
 
 Create a group below a parent group.
@@ -2866,8 +3146,14 @@ group has it, such as Platform/CI.
 Asks first unless --yes is passed. A group that still has subgroups,
 members, a service token that is not revoked or expired, VMs its
 service tokens created, a vCPU limit, suspended members or workflows
-whose jobs are charged to it is not deleted; the error names what to
-clear, at most 100 workflows at a time.
+whose jobs are charged to it is not deleted. The error names each vCPU
+limit, suspended member and workflow in a repository you can read, at
+most 100 workflows at a time and counting the rest, with the command
+that clears it: `avr group limit clear`, `avr group suspension clear`
+or `avr workflow group clear`. A group its SAML group
+mappings own can be deleted once `avr org saml mapping remove` has
+removed them; `avr org saml mapping list` shows them. The command
+clears none of these itself.
 
 Deleting a group also removes the resource access it grants, and stops
 charging it for workflows of repositories that are no longer installed.
@@ -3417,6 +3703,245 @@ avr group member remove Platform/CI --file members.txt
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
 - `-y, --yes` — Remove without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+#### `avr group resume`
+
+Lift a group's suspension.
+
+```sh
+avr group resume [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Reads the group first: a group that is not suspended is left alone and
+counts as done. Otherwise asks first unless --yes is passed. Resuming
+lifts the group's own suspension; a suspended group above it still
+applies. `avr group admin list` shows who can lift a suspension.
+
+**Examples**
+
+```sh
+avr group resume Platform/CI
+avr group resume grp-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`group_id`, `group_path`, `previous_state`, `resumed`
+
+**Arguments**
+
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-y, --yes` — Resume without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+#### `avr group suspend`
+
+Suspend a group and the groups below it.
+
+```sh
+avr group suspend [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+While a group is suspended, new work in it and in the groups below it
+is blocked, and so are management changes there. Running jobs finish.
+The authority to suspend or resume a group comes from the groups above
+it, and the root group cannot be suspended.
+
+Asks first unless --yes is passed. Suspending a suspended group replaces
+its reason, or clears the reason when --reason is not given; the
+question and the result say which, and a group already suspended with
+the same reason counts as done.
+
+**Examples**
+
+```sh
+avr group suspend Platform/CI --reason 'cost review'
+avr group suspend grp-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `display_name`, `group_id`, `group_path`, `label`, `member_count`, `ownership`, `parent_id`, `previous_state`, `previous_suspension_reason`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
+
+**Arguments**
+
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--reason <TEXT>` — Why the group is suspended, shown to those who may lift it.
+- `-y, --yes` — Suspend without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+#### `avr group suspension`
+
+List, add and clear member suspensions in a group.
+
+```sh
+avr group suspension [OPTIONS] COMMAND [ARGS]...
+```
+
+A member suspended in a group cannot start new work or make management
+changes in it or in the groups below it until the suspension is
+cleared. Running jobs finish.
+
+Name the MEMBER by user ID (usr-...), @me or a verified email address;
+`avr group suspension list` shows the user IDs of suspended members.
+
+##### `avr group suspension add`
+
+Suspend a member in a group and the groups below it.
+
+```sh
+avr group suspension add [OPTIONS] GROUP MEMBER
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name the MEMBER by user ID (usr-...) or a verified email address. Asks
+first unless --yes is passed. You cannot suspend yourself. Only an
+organization administrator can suspend another one, and a group
+administrator cannot suspend someone whose authority over the group
+comes from a group above their own.
+
+Suspending a member already suspended in the group counts as done; the
+suspension then takes the reason given, or none when --reason is not
+given, and the result says the member was already suspended.
+
+**Examples**
+
+```sh
+avr group suspension add Platform/CI ada@example.com --reason 'leaked token'
+avr group suspension add Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created`, `created_at`, `group_id`, `group_path`, `member`, `organization_id`, `reason`, `scope_group_id`, `suspended_by`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+- `MEMBER`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--reason <TEXT>` — Why the member is suspended, shown to those who may clear it.
+- `-y, --yes` — Suspend without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr group suspension clear`
+
+Clear a member's suspension in a group.
+
+```sh
+avr group suspension clear [OPTIONS] GROUP MEMBER
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
+Name the MEMBER by user ID (usr-...) or a verified email address. Reads
+the group's suspensions first: a member who is not suspended in the
+group is left alone and counts as done. Otherwise asks first unless
+--yes is passed.
+
+**Examples**
+
+```sh
+avr group suspension clear Platform/CI usr-0123456789abcdef0123456789abcdef
+avr group suspension clear Platform/CI ada@example.com --yes
+```
+
+**JSON FIELDS**
+
+`cleared`, `group_id`, `group_path`, `member`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+- `MEMBER`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-y, --yes` — Clear without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr group suspension list`
+
+List the members suspended in a group.
+
+```sh
+avr group suspension list [OPTIONS] GROUP
+```
+
+GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+Lists the suspensions placed in this group, newest first. Suspensions
+placed in a group above it apply here too and are listed with that
+group.
+
+**Examples**
+
+```sh
+avr group suspension list Platform/CI
+avr group suspension list Platform/CI --json user_id,reason
+```
+
+**JSON FIELDS**
+
+`created_at`, `organization_id`, `reason`, `scope_group_id`, `suspended_by`, `suspension_id`, `user_id`
+
+**Arguments**
+
+- `GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-L, --limit <INTEGER RANGE>` — Max suspensions to return. _(default: `100`)_
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
@@ -5528,8 +6053,10 @@ avr org members [OPTIONS] [COMMAND [ARGS]...]
 ```
 
 `avr org members access MEMBER` explains what one member can reach,
-`avr org members edit MEMBER --role ROLE` changes a member's role and
-`avr org members remove MEMBER` removes a member.
+`avr org members edit MEMBER --role ROLE` changes a member's role,
+`avr org members capability add` and `remove` change members'
+organization capabilities and `avr org members remove MEMBER` removes a
+member.
 
 **Examples**
 
@@ -5580,6 +6107,134 @@ avr org members access usr-0123456789abcdef0123456789abcdef --json groups
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr org members capability`
+
+Grant and remove members' organization capabilities.
+
+```sh
+avr org members capability [OPTIONS] COMMAND [ARGS]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+`avr org members access MEMBER` shows a member's capabilities;
+with --json governance, governance.manual_root_capabilities lists
+those granted directly.
+
+###### `avr org members capability add`
+
+Grant organization capabilities to members.
+
+```sh
+avr org members capability add [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every member given gets every --capability given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. A capability already granted counts as done, so a rerun is safe. A
+grant stays until it is removed, whatever the member's role.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability add ada@example.com --capability manage_billing
+avr org members capability add usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability add --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--capability <CHOICE>` — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Grant without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org members capability remove`
+
+Remove organization capabilities from members.
+
+```sh
+avr org members capability remove [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every --capability given is removed from every member given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. Removal takes only a direct grant. A capability the member does not hold
+through a grant counts as done and is reported as not granted directly;
+one their role gives stays until the role changes.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability remove ada@example.com --capability manage_billing
+avr org members capability remove usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability remove --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- `[MEMBER...]`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--capability <CHOICE>` — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- `--file <TEXT>` — Read members from a file, one per line; - reads standard input.
+- `-y, --yes` — Remove without asking.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
@@ -5747,6 +6402,158 @@ avr org saml enforcement off --org acme
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
+##### `avr org saml mapping`
+
+List, add and remove SAML group mappings.
+
+```sh
+avr org saml mapping [OPTIONS] COMMAND [ARGS]...
+```
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no
+mapping names yet.
+
+###### `avr org saml mapping add`
+
+Map an IdP group to an Avrea group.
+
+```sh
+avr org saml mapping add [OPTIONS] IDP_GROUP
+```
+
+IDP_GROUP is the group value exactly as your identity provider sends it
+at sign-in, case included. `avr org saml unmapped-groups` lists values
+seen at sign-in that have no mapping. An IdP group takes one mapping.
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+The group must be one SAML owns: pass --group GROUP for a group
+another mapping already fills, or --new-group NAME --parent GROUP to
+create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group, or the new group's parent, that was
+resolved: by path beside its ID when given by name or path, and in
+group_path and parent_path with --json '*'. Given by ID, it shows the
+ID alone.
+
+Asks first unless --yes is passed. Avrea may ask you to sign in again
+first. If the answer is lost, the outcome is unknown: `avr org saml
+mapping list` shows whether the mapping exists. A rerun that finds the
+IdP group already mapped, or the new group's name taken, says so and
+changes nothing.
+
+**Examples**
+
+```sh
+avr org saml mapping add engineering --new-group Engineering --parent Organization
+avr org saml mapping add eng-oncall --group Organization/Engineering --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `parent_id`, `parent_path`, `updated_at`
+
+**Arguments**
+
+- `IDP_GROUP`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--group <TEXT>` — A group SAML owns: a group name, path or ID (grp-...).
+- `--new-group <TEXT>` — Create a group SAML owns with this name.
+- `--parent <TEXT>` — The new group's parent: a group name, path or ID (grp-...).
+- `--label <TEXT>` — A short label shown with the new group.
+- `-y, --yes` — Map without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org saml mapping list`
+
+List the IdP groups mapped to Avrea groups.
+
+```sh
+avr org saml mapping list [OPTIONS]
+```
+
+Each mapping names its IdP group and the group it fills, by path and
+ID. When the group list cannot be read, groups are shown by ID with a
+warning.
+
+**Examples**
+
+```sh
+avr org saml mapping list
+avr org saml mapping list --json idp_group,group_path
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `updated_at`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-L, --limit <INTEGER RANGE>` — Max mappings to return. _(default: `100`)_
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+###### `avr org saml mapping remove`
+
+Remove a SAML group mapping.
+
+```sh
+avr org saml mapping remove [OPTIONS] MAPPING
+```
+
+MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched
+exactly, case included; a value that is a mapping's ID names that
+mapping. The question names the IdP group and group. Members lose the membership the mapping gave at
+once, unless another mapping of the group also names one of their IdP
+groups. When it is the group's last mapping, the group becomes an
+ordinary Avrea group without members from sign-in, which can be given
+members and deleted like any other.
+
+Asks first unless --yes is passed. If the answer is lost, the outcome
+is unknown: a removed mapping is no longer listed by `avr org saml
+mapping list`.
+
+**Examples**
+
+```sh
+avr org saml mapping remove engineering
+avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `removed`, `updated_at`
+
+**Arguments**
+
+- `MAPPING`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-y, --yes` — Remove without asking.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
 ##### `avr org saml remove`
 
 Remove the organization's SAML configuration (admin only).
@@ -5757,6 +6564,10 @@ avr org saml remove [OPTIONS]
 
 Pass --yes to skip the confirmation prompt (required when prompts are
 disabled for automation).
+
+The API refuses while SAML group mappings exist. `avr org saml mapping
+list` lists them and `avr org saml mapping remove` removes them;
+removing a group's last mapping hands the group to Avrea.
 
 **Options**
 
@@ -5824,6 +6635,38 @@ avr org saml test --org acme --no-browser
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - `--no-browser` — Print the test URL without opening a browser.
+
+##### `avr org saml unmapped-groups`
+
+List IdP groups seen at sign-in that no mapping names.
+
+```sh
+avr org saml unmapped-groups [OPTIONS]
+```
+
+Your identity provider names a member's groups at each sign-in. A value
+no mapping names is listed here, newest first, for 90 days after a
+sign-in last named it, or until a mapping takes it; only the most
+recently seen values are kept. `avr org saml mapping add IDP_GROUP`
+maps one.
+
+**Examples**
+
+```sh
+avr org saml unmapped-groups
+avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'
+```
+
+**JSON FIELDS**
+
+`first_seen_at`, `idp_group`, `last_seen_at`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `-L, --limit <INTEGER RANGE>` — Max IdP groups to return. _(default: `100`)_
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
 ### `avr health`
 

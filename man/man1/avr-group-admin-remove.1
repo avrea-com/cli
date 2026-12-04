@@ -1,0 +1,58 @@
+.TH AVR\-GROUP\-ADMIN\-REMOVE 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-group-admin-remove \- Remove administrators from a group.
+.SH SYNOPSIS
+.B avr group admin remove
+[OPTIONS] GROUP [MEMBER]...
+.SH DESCRIPTION
+Remove administrators from a group.
+.PP
+GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
+Name each MEMBER by user ID (usr-...), @me or a verified email address, as arguments or one per line with --file, where a line starting with # is a comment unless it is an email address, such as #ops@example.com. The command sends them all in one change and reports each member's result. The API limits how many members one change takes and refuses a larger change whole; split the list then. Removing takes away the direct administrator role only: the person stays a member of the group, and authority inherited from a group above it remains, which the result notes and `avr group admin list` shows. A member who is not a direct administrator counts as done, so a rerun is safe. Lists the members and asks first unless --yes is passed; reading members from standard input (--file -) needs --yes.
+.PP
+.RS 4
+.nf
+Examples:
+    avr group admin remove Platform/CI ada@example.com
+    avr group admin remove Platform/CI usr-0123456789abcdef0123456789abcdef --yes
+    avr group admin remove Platform/CI --file admins.txt
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    action, detail, group_id, group_path, member, status, user_id
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIGROUP\fR
+\&
+.TP
+[\fIMEMBER...\fR]
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-file\fR \fITEXT\fR
+Read members from a file, one per line; - reads standard input.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Remove without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-group-admin (1),
+.BR avr-group-admin-add (1),
+.BR avr-group-admin-list (1)

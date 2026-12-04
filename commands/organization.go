@@ -98,7 +98,7 @@ func newOrgMembers(d Dependencies) *cobra.Command {
 		}
 		return output.Grid(d.Out, []string{"User ID", "Name", "Role", "Joined"}, cells)
 	})
-	c.AddCommand(newOrgMembersAccess(d), newOrgMembersEdit(d), newOrgMembersRemove(d))
+	c.AddCommand(newOrgMembersAccess(d), newOrgMembersCapability(d), newOrgMembersEdit(d), newOrgMembersRemove(d))
 	return c
 }
 func emailDomainBase(org string) string { return "/orgs/" + url.PathEscape(org) + "/email-domains" }

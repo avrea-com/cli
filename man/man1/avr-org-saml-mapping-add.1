@@ -1,0 +1,69 @@
+.TH AVR\-ORG\-SAML\-MAPPING\-ADD 1 "" "avr" "Avrea CLI"
+.SH NAME
+avr-org-saml-mapping-add \- Map an IdP group to an Avrea group.
+.SH SYNOPSIS
+.B avr org saml mapping add
+[OPTIONS] IDP_GROUP
+.SH DESCRIPTION
+Map an IdP group to an Avrea group.
+.PP
+IDP_GROUP is the group value exactly as your identity provider sends it at sign-in, case included. `avr org saml unmapped-groups` lists values seen at sign-in that have no mapping. An IdP group takes one mapping.
+.PP
+A mapping lets your identity provider decide who belongs to a group: a member whose sign-in names the mapped IdP group joins the group at that sign-in, and keeps the membership for 14 days after the last sign-in that named it. Nobody joins before signing in again. Members of a group SAML owns are not added or removed in Avrea, and the group cannot be deleted while a mapping fills it.
+.PP
+The group must be one SAML owns: pass --group GROUP for a group another mapping already fills, or --new-group NAME --parent GROUP to create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
+.PP
+The result names the group, or the new group's parent, that was resolved: by path beside its ID when given by name or path, and in group_path and parent_path with --json '*'. Given by ID, it shows the ID alone.
+.PP
+Asks first unless --yes is passed. Avrea may ask you to sign in again first. If the answer is lost, the outcome is unknown: `avr org saml mapping list` shows whether the mapping exists. A rerun that finds the IdP group already mapped, or the new group's name taken, says so and changes nothing.
+.PP
+.RS 4
+.nf
+Examples:
+    avr org saml mapping add engineering --new-group Engineering --parent Organization
+    avr org saml mapping add eng-oncall --group Organization/Engineering --yes
+.fi
+.RE
+.PP
+.RS 4
+.nf
+JSON FIELDS
+    created_at, created_by, group_id, group_path, idp_connection_id,
+    idp_group, mapping_id, organization_id, parent_id, parent_path,
+    updated_at
+.fi
+.RE
+.SH ARGUMENTS
+.TP
+\fIIDP_GROUP\fR
+\&
+.SH OPTIONS
+.TP
+\fB\-\-org\fR, \fB\-o\fR \fITEXT\fR
+Organization ID or slug. Uses default org if not specified (see: avr config set org).
+.TP
+\fB\-\-group\fR \fITEXT\fR
+A group SAML owns: a group name, path or ID (grp-...).
+.TP
+\fB\-\-new\-group\fR \fITEXT\fR
+Create a group SAML owns with this name.
+.TP
+\fB\-\-parent\fR \fITEXT\fR
+The new group's parent: a group name, path or ID (grp-...).
+.TP
+\fB\-\-label\fR \fITEXT\fR
+A short label shown with the new group.
+.TP
+\fB\-y\fR, \fB\-\-yes\fR
+Map without asking.
+.TP
+\fB\-\-json\fR \fITEXT\fR
+Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+.TP
+\fB\-q\fR, \fB\-\-jq\fR \fITEXT\fR
+Filter --json output through a jq expression.
+.SH SEE ALSO
+.BR avr (1),
+.BR avr-org-saml-mapping (1),
+.BR avr-org-saml-mapping-list (1),
+.BR avr-org-saml-mapping-remove (1)

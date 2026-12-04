@@ -764,8 +764,10 @@ avr org members [OPTIONS] [COMMAND [ARGS]...]
 ```
 
 `avr org members access MEMBER` explains what one member can reach,
-`avr org members edit MEMBER --role ROLE` changes a member's role and
-`avr org members remove MEMBER` removes a member.
+`avr org members edit MEMBER --role ROLE` changes a member's role,
+`avr org members capability add` and `remove` change members'
+organization capabilities and `avr org members remove MEMBER` removes a
+member.
 
 **Examples**
 
@@ -816,6 +818,134 @@ avr org members access usr-0123456789abcdef0123456789abcdef --json groups
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+#### `avr org members capability`
+
+Grant and remove members' organization capabilities.
+
+```sh
+avr org members capability [OPTIONS] COMMAND [ARGS]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+`avr org members access MEMBER` shows a member's capabilities;
+with --json governance, governance.manual_root_capabilities lists
+those granted directly.
+
+##### `avr org members capability add`
+
+Grant organization capabilities to members.
+
+```sh
+avr org members capability add [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every member given gets every --capability given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. A capability already granted counts as done, so a rerun is safe. A
+grant stays until it is removed, whatever the member's role.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability add ada@example.com --capability manage_billing
+avr org members capability add usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability add --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">[MEMBER...]</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;capability</code> <code class="cli-value">&lt;CHOICE&gt;</code> — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- <code class="cli-flag">&#x2D;&#x2D;file</code> <code class="cli-value">&lt;TEXT&gt;</code> — Read members from a file, one per line; - reads standard input.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Grant without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+##### `avr org members capability remove`
+
+Remove organization capabilities from members.
+
+```sh
+avr org members capability remove [OPTIONS] [MEMBER]...
+```
+
+A capability lets a member do one kind of organization administration
+without the administrator role: manage_billing (Manage billing),
+manage_ci_installations (Manage installations), manage_sso (Manage SSO)
+or manage_audit_exports (Manage audit exports).
+
+Name each MEMBER by user ID (usr-...), @me or a verified email address,
+as arguments or one per line with --file, where a line starting with #
+is a comment unless it is an email address. Display names are not
+accepted: members choose them, so one can match the wrong person.
+
+Every --capability given is removed from every member given, in one change of up to
+250 member and capability pairs, and the result of each pair is
+reported. Removal takes only a direct grant. A capability the member does not hold
+through a grant counts as done and is reported as not granted directly;
+one their role gives stays until the role changes.
+
+Only an organization administrator changes capabilities, and only the
+ones they hold themselves. Lists the members and asks first unless
+--yes is passed; reading members from standard input (--file -) needs
+--yes. Avrea may ask you to sign in again first. `avr org members
+access MEMBER --json governance` lists the capabilities granted to the
+member directly in governance.manual_root_capabilities.
+
+**Examples**
+
+```sh
+avr org members capability remove ada@example.com --capability manage_billing
+avr org members capability remove usr-0123456789abcdef0123456789abcdef --capability manage_sso --capability manage_audit_exports --yes
+avr org members capability remove --file members.txt --capability manage_ci_installations
+```
+
+**JSON FIELDS**
+
+`action`, `capability`, `detail`, `member`, `status`, `user_id`
+
+**Arguments**
+
+- <code class="cli-arg">[MEMBER...]</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;capability</code> <code class="cli-value">&lt;CHOICE&gt;</code> — A capability; repeat for more. _(choices: `manage_billing`, `manage_ci_installations`, `manage_sso`, `manage_audit_exports` · repeatable · required)_
+- <code class="cli-flag">&#x2D;&#x2D;file</code> <code class="cli-value">&lt;TEXT&gt;</code> — Read members from a file, one per line; - reads standard input.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Remove without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 
@@ -983,6 +1113,158 @@ avr org saml enforcement off --org acme
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
 
+#### `avr org saml mapping`
+
+List, add and remove SAML group mappings.
+
+```sh
+avr org saml mapping [OPTIONS] COMMAND [ARGS]...
+```
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+`avr org saml unmapped-groups` lists IdP groups seen at sign-in that no
+mapping names yet.
+
+##### `avr org saml mapping add`
+
+Map an IdP group to an Avrea group.
+
+```sh
+avr org saml mapping add [OPTIONS] IDP_GROUP
+```
+
+IDP_GROUP is the group value exactly as your identity provider sends it
+at sign-in, case included. `avr org saml unmapped-groups` lists values
+seen at sign-in that have no mapping. An IdP group takes one mapping.
+
+A mapping lets your identity provider decide who belongs to a group: a
+member whose sign-in names the mapped IdP group joins the group at that
+sign-in, and keeps the membership for 14 days after the last sign-in that
+named it. Nobody joins before signing in again. Members of a group SAML
+owns are not added or removed in Avrea, and the group cannot be deleted
+while a mapping fills it.
+
+The group must be one SAML owns: pass --group GROUP for a group
+another mapping already fills, or --new-group NAME --parent GROUP to
+create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,
+such as Organization/Platform/CI, or the end of a path when only one
+group has it, such as Platform/CI.
+
+The result names the group, or the new group's parent, that was
+resolved: by path beside its ID when given by name or path, and in
+group_path and parent_path with --json '*'. Given by ID, it shows the
+ID alone.
+
+Asks first unless --yes is passed. Avrea may ask you to sign in again
+first. If the answer is lost, the outcome is unknown: `avr org saml
+mapping list` shows whether the mapping exists. A rerun that finds the
+IdP group already mapped, or the new group's name taken, says so and
+changes nothing.
+
+**Examples**
+
+```sh
+avr org saml mapping add engineering --new-group Engineering --parent Organization
+avr org saml mapping add eng-oncall --group Organization/Engineering --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `parent_id`, `parent_path`, `updated_at`
+
+**Arguments**
+
+- <code class="cli-arg">IDP_GROUP</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — A group SAML owns: a group name, path or ID (grp-...).
+- <code class="cli-flag">&#x2D;&#x2D;new-group</code> <code class="cli-value">&lt;TEXT&gt;</code> — Create a group SAML owns with this name.
+- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The new group's parent: a group name, path or ID (grp-...).
+- <code class="cli-flag">&#x2D;&#x2D;label</code> <code class="cli-value">&lt;TEXT&gt;</code> — A short label shown with the new group.
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Map without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+##### `avr org saml mapping list`
+
+List the IdP groups mapped to Avrea groups.
+
+```sh
+avr org saml mapping list [OPTIONS]
+```
+
+Each mapping names its IdP group and the group it fills, by path and
+ID. When the group list cannot be read, groups are shown by ID with a
+warning.
+
+**Examples**
+
+```sh
+avr org saml mapping list
+avr org saml mapping list --json idp_group,group_path
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `updated_at`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max mappings to return. _(default: `100`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
+##### `avr org saml mapping remove`
+
+Remove a SAML group mapping.
+
+```sh
+avr org saml mapping remove [OPTIONS] MAPPING
+```
+
+MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched
+exactly, case included; a value that is a mapping's ID names that
+mapping. The question names the IdP group and group. Members lose the membership the mapping gave at
+once, unless another mapping of the group also names one of their IdP
+groups. When it is the group's last mapping, the group becomes an
+ordinary Avrea group without members from sign-in, which can be given
+members and deleted like any other.
+
+Asks first unless --yes is passed. If the answer is lost, the outcome
+is unknown: a removed mapping is no longer listed by `avr org saml
+mapping list`.
+
+**Examples**
+
+```sh
+avr org saml mapping remove engineering
+avr org saml mapping remove sgm-0123456789abcdef0123456789abcdef --yes
+```
+
+**JSON FIELDS**
+
+`created_at`, `created_by`, `group_id`, `group_path`, `idp_connection_id`, `idp_group`, `mapping_id`, `organization_id`, `removed`, `updated_at`
+
+**Arguments**
+
+- <code class="cli-arg">MAPPING</code>
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Remove without asking.
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
+
 #### `avr org saml remove`
 
 Remove the organization's SAML configuration (admin only).
@@ -993,6 +1275,10 @@ avr org saml remove [OPTIONS]
 
 Pass --yes to skip the confirmation prompt (required when prompts are
 disabled for automation).
+
+The API refuses while SAML group mappings exist. `avr org saml mapping
+list` lists them and `avr org saml mapping remove` removes them;
+removing a group's last mapping hands the group to Avrea.
 
 **Options**
 
@@ -1060,3 +1346,35 @@ avr org saml test --org acme --no-browser
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - <code class="cli-flag">&#x2D;&#x2D;no-browser</code> — Print the test URL without opening a browser.
+
+#### `avr org saml unmapped-groups`
+
+List IdP groups seen at sign-in that no mapping names.
+
+```sh
+avr org saml unmapped-groups [OPTIONS]
+```
+
+Your identity provider names a member's groups at each sign-in. A value
+no mapping names is listed here, newest first, for 90 days after a
+sign-in last named it, or until a mapping takes it; only the most
+recently seen values are kept. `avr org saml mapping add IDP_GROUP`
+maps one.
+
+**Examples**
+
+```sh
+avr org saml unmapped-groups
+avr org saml unmapped-groups --json idp_group --jq '.[].idp_group'
+```
+
+**JSON FIELDS**
+
+`first_seen_at`, `idp_group`, `last_seen_at`
+
+**Options**
+
+- <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max IdP groups to return. _(default: `100`)_
+- <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- <code class="cli-flag">-q, &#x2D;&#x2D;jq</code> <code class="cli-value">&lt;TEXT&gt;</code> — Filter --json output through a jq expression.
