@@ -2530,6 +2530,10 @@ example as a CI secret, and set it as AVR_TOKEN where the token is used.
 The API may ask for a recent sign-in; the command then exits 4 and says
 to sign in again.
 
+The result names the group --group resolved. When it was given by
+name or path the result shows its path, and --json '*' holds it in
+group_path beside group_id.
+
 --group takes a group ID or a group's path as `avr group list` shows it,
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
@@ -2552,7 +2556,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 
 **JSON FIELDS**
 
-`blocked_by`, `created_at`, `created_by`, `expires_at`, `expiring_soon`, `grants`, `grants_version`, `group_id`, `id`, `last_used_at`, `name`, `organization_id`, `previous_valid_until`, `revoked_at`, `revoked_reason`, `rotated_at`, `rotation_version`, `status`, `vm_cap`, `vm_count`, `token`
+`blocked_by`, `created_at`, `created_by`, `expires_at`, `expiring_soon`, `grants`, `grants_version`, `group_id`, `group_path`, `id`, `last_used_at`, `name`, `organization_id`, `previous_valid_until`, `revoked_at`, `revoked_reason`, `rotated_at`, `rotation_version`, `status`, `token`, `vm_cap`, `vm_count`
 
 **Options**
 
@@ -2813,6 +2817,11 @@ NAME is the new group's name, unique below its parent. --parent names
 the parent like GROUP in other group commands; the root group,
 Organization unless renamed, takes groups at the top of the tree.
 
+The result names the parent that was resolved. When --parent gave a
+name or path it shows the parent's path and the new group's path, and
+--json '*' holds them in parent_path, beside parent_id, and in path;
+group_id is the new group.
+
 Each create sends an idempotency key, printed to standard error before
 the request. If the response is lost, rerun the same command with
 --idempotency-key KEY: it returns the group that create made instead of
@@ -2827,7 +2836,7 @@ avr group create CI --parent Organization/Platform --label runners
 
 **JSON FIELDS**
 
-`created_at`, `display_name`, `group_id`, `idempotency_key`, `label`, `member_count`, `ownership`, `parent_id`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
+`created_at`, `display_name`, `group_id`, `idempotency_key`, `label`, `member_count`, `ownership`, `parent_id`, `parent_path`, `path`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
 
 **Arguments**
 
@@ -2897,6 +2906,10 @@ GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
+The result names the group that was resolved. Given by name or path, it
+shows the group's path after the edit, built from its parents as read
+before it, and --json '*' holds that in path beside group_id.
+
 Only the options you pass change; --label '' clears the label.
 
 **Examples**
@@ -2908,7 +2921,7 @@ avr group edit Platform/CI --label ''
 
 **JSON FIELDS**
 
-`created_at`, `display_name`, `group_id`, `label`, `member_count`, `ownership`, `parent_id`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
+`created_at`, `display_name`, `group_id`, `label`, `member_count`, `ownership`, `parent_id`, `path`, `soft_deleted_at`, `state`, `suspension_reason`, `updated_at`
 
 **Arguments**
 
@@ -3129,6 +3142,10 @@ GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
 Asks first unless --yes is passed. Limits on parent groups still apply.
 
 **Examples**
@@ -3139,7 +3156,7 @@ avr group limit clear Platform/CI --yes
 
 **JSON FIELDS**
 
-`cleared`, `group_id`, `limit_key`
+`cleared`, `group_id`, `group_path`, `limit_key`
 
 **Arguments**
 
@@ -3196,6 +3213,10 @@ GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
 Asks first unless --yes is passed or the change raises or keeps the
 group's own limit: a first limit or a lower one can make new jobs wait.
 Running jobs keep running.
@@ -3208,7 +3229,7 @@ avr group limit set Platform/CI --max-vcpu 64
 
 **JSON FIELDS**
 
-`group_id`, `inherited`, `kind`, `limit_key`, `limit_type`, `period`, `previous_value`, `timezone`, `value`
+`group_id`, `group_path`, `inherited`, `kind`, `limit_key`, `limit_type`, `period`, `previous_value`, `timezone`, `value`
 
 **Arguments**
 
@@ -3278,6 +3299,10 @@ GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
 Name each MEMBER by user ID (usr-...), @me or a verified email address,
 as arguments or one per line with --file, where a line starting with #
 is a comment unless it is an email address, such as #ops@example.com.
@@ -3295,7 +3320,7 @@ avr group member add Platform/CI --file members.txt
 
 **JSON FIELDS**
 
-`action`, `detail`, `member`, `status`, `user_id`
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
 
 **Arguments**
 
@@ -3357,6 +3382,10 @@ GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
+The result names the group that was resolved. Given by name or path, it
+shows the group's path beside its ID, and --json '*' holds the path in
+group_path beside group_id. Given by ID, it shows the ID alone.
+
 Name each MEMBER by user ID (usr-...), @me or a verified email address,
 as arguments or one per line with --file, where a line starting with #
 is a comment unless it is an email address, such as #ops@example.com.
@@ -3376,7 +3405,7 @@ avr group member remove Platform/CI --file members.txt
 
 **JSON FIELDS**
 
-`action`, `detail`, `member`, `status`, `user_id`
+`action`, `detail`, `group_id`, `group_path`, `member`, `status`, `user_id`
 
 **Arguments**
 

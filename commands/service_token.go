@@ -20,6 +20,9 @@ import (
 
 var serviceTokenFields = []string{"id", "organization_id", "group_id", "created_by", "name", "created_at", "expires_at", "expiring_soon", "status", "rotated_at", "rotation_version", "grants_version", "previous_valid_until", "last_used_at", "revoked_at", "revoked_reason", "grants", "vm_cap", "vm_count", "blocked_by"}
 var serviceTokenSecretFields = append(slices.Clone(serviceTokenFields), "token")
+
+// serviceTokenCreateFields add the path of the group --group resolved.
+var serviceTokenCreateFields = append(slices.Clone(serviceTokenSecretFields), "group_path")
 var serviceTokenGroupPattern = lazyRegexp("^grp-[0-9a-f]{32}$")
 var serviceTokenRulePattern = lazyRegexp("^efr-[0-9a-f]{32}$")
 var serviceTokenVMPattern = lazyRegexp("^cvm-[0-9a-f]{32}$")
@@ -488,8 +491,8 @@ func (l serviceTokenLifetime) apply(cmd *cobra.Command, body map[string]any) err
 
 // serviceTokenSecretFieldsChosen checks --json before any request: the
 // secret is returned once, so the selection must keep it.
-func serviceTokenSecretFieldsChosen(cmd *cobra.Command, o jsonOptions) ([]string, error) {
-	fields, err := output.Fields(o.fields, serviceTokenSecretFields)
+func serviceTokenSecretFieldsChosen(cmd *cobra.Command, o jsonOptions, available []string) ([]string, error) {
+	fields, err := output.Fields(o.fields, available)
 	if err != nil {
 		return nil, err
 	}
@@ -679,10 +682,10 @@ func newServiceTokenCreate(d Dependencies) *cobra.Command {
 			return err
 		}
 		selection.applyVMCap(body)
-		if done, err := o.prepare(cmd, d, serviceTokenSecretFields); done || err != nil {
+		if done, err := o.prepare(cmd, d, serviceTokenCreateFields); done || err != nil {
 			return err
 		}
-		fields, err := serviceTokenSecretFieldsChosen(cmd, o)
+		fields, err := serviceTokenSecretFieldsChosen(cmd, o, serviceTokenCreateFields)
 		if err != nil {
 			return err
 		}
@@ -690,9 +693,11 @@ func newServiceTokenCreate(d Dependencies) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if body["group_id"], err = resolveGroup(cmd.Context(), cfg, api, id, group); err != nil {
+		owner, err := findGroup(cmd.Context(), cfg, api, id, group, "--group")
+		if err != nil {
 			return err
 		}
+		body["group_id"] = owner.id
 		if body["grants"], err = selection.build(cmd.Context(), d, cfg, api, id); err != nil {
 			return err
 		}
@@ -714,6 +719,11 @@ func newServiceTokenCreate(d Dependencies) *cobra.Command {
 		credential, ok := record["token"].(string)
 		if !ok || credential == "" {
 			return &ExitError{1, "Error: The API reported success without a secret, so a service token may exist that nothing can use." + discardHint("service-token", record, id)}
+		}
+		// The path belongs to the group the token names as its own.
+		record["group_path"] = nil
+		if fieldText(record, "group_id") == owner.id {
+			record["group_path"] = owner.pathValue()
 		}
 		return deliverOneTimeCredential(cmd.Context(), d, oneTimeCredential{
 			record: record, credential: credential, hasJSON: f.Changed("json"), fields: fields, expression: o.expression,
@@ -842,7 +852,7 @@ func newServiceTokenRotate(d Dependencies) *cobra.Command {
 		if done, err := o.prepare(cmd, d, serviceTokenSecretFields); done || err != nil {
 			return err
 		}
-		fields, err := serviceTokenSecretFieldsChosen(cmd, o)
+		fields, err := serviceTokenSecretFieldsChosen(cmd, o, serviceTokenSecretFields)
 		if err != nil {
 			return err
 		}
@@ -1064,7 +1074,7 @@ func renderServiceToken(d Dependencies, row map[string]any) error {
 	}
 	pairs := [][2]string{
 		{"Token ID", fieldText(row, "id")}, {"Name", fieldText(row, "name")},
-		{"Organization", fieldText(row, "organization_id")}, {"Group", fieldText(row, "group_id")},
+		{"Organization", fieldText(row, "organization_id")}, {"Group", groupRef{id: fieldText(row, "group_id"), path: fieldText(row, "group_path")}.display()},
 		{"Status", status}, {"Created", optional("created_at", "unknown")},
 		{"Created by", cmp.Or(fieldText(row, "created_by"), "-")}, {"Expires", serviceTokenExpiry(row)},
 		{"Secret issued", optional("rotated_at", "unknown")}, {"Old secret until", optional("previous_valid_until", "-")},

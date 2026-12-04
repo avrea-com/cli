@@ -16,11 +16,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// groupRecordFields are the fields of a group the API returns from a write,
-// which has no path.
-var groupRecordFields = slices.DeleteFunc(slices.Clone(groupFields), func(field string) bool { return field == "path" })
-
-var groupCreateFields = append(slices.Clone(groupRecordFields), "idempotency_key")
+var groupCreateFields = append(slices.Clone(groupFields), "parent_path", "idempotency_key")
 
 var groupDeleteFields = []string{"group_id", "path", "deleted"}
 
@@ -187,6 +183,11 @@ func renderGroup(d Dependencies, record map[string]any) error {
 	pairs = append(pairs,
 		[2]string{"Name", text("display_name")},
 		[2]string{"Parent ID", text("parent_id")},
+	)
+	if _, ok := record["parent_path"]; ok {
+		pairs = append(pairs, [2]string{"Parent path", text("parent_path")})
+	}
+	pairs = append(pairs,
 		[2]string{"Label", text("label")},
 		[2]string{"State", text("state")},
 		[2]string{"Ownership", text("ownership")},
@@ -278,8 +279,20 @@ func newGroupCreate(d Dependencies) *cobra.Command {
 			})
 		}
 		record["idempotency_key"] = key
+		// The new group's path is its parent's with its own name.
+		var path any
+		if created := fieldText(record, "display_name"); under.path != "" && created != "" {
+			path = under.path + "/" + created
+		}
 		if cmd.Flags().Changed("json") {
+			record["parent_path"], record["path"] = under.pathValue(), path
 			return o.record(cmd, d, record, groupCreateFields)
+		}
+		if under.path != "" {
+			record["parent_path"] = under.path
+		}
+		if path != nil {
+			record["path"] = path
 		}
 		return renderGroup(d, record)
 	})
@@ -341,7 +354,7 @@ func newGroupEdit(d Dependencies) *cobra.Command {
 		if len(body) == 0 {
 			return &ExitError{2, "Error: Pass --name or --label to change the group."}
 		}
-		if done, err := o.prepare(cmd, d, groupRecordFields); done || err != nil {
+		if done, err := o.prepare(cmd, d, groupFields); done || err != nil {
 			return err
 		}
 		cfg, api, id, err := personContext(cmd.Context(), d, org, "Editing groups", "edit groups")
@@ -364,8 +377,19 @@ func newGroupEdit(d Dependencies) *cobra.Command {
 				unknown:  checkBeforeRetry(groupCommand("view", group.id, id)),
 			})
 		}
+		// The path after the edit names the group that was resolved: a rename
+		// changes its last part and nothing above it.
+		// It is built from the parents as read before the edit.
+		var path any
+		if name := fieldText(record, "display_name"); group.path != "" && name != "" {
+			path = group.renamed(name)
+		}
 		if cmd.Flags().Changed("json") {
-			return o.record(cmd, d, record, groupRecordFields)
+			record["path"] = path
+			return o.record(cmd, d, record, groupFields)
+		}
+		if path != nil {
+			record["path"] = path
 		}
 		return renderGroup(d, record)
 	})

@@ -1652,6 +1652,9 @@ func TestAPIContractGovernanceChains(t *testing.T) {
 					return manageReply{200, nil, `{"data":[],"pagination":{"next_cursor":null}}`}, true
 				case r.method == "DELETE":
 					return manageReply{204, nil, ""}, true
+				case r.method == "POST" && r.path == groupsPath:
+					// A create answers with the new group below its parent.
+					return manageReply{201, nil, manageJSON(t, map[string]any{"data": groupRecord("grp-"+"019a0000000070008000000000000027", fieldText(r.body, "parent_id"), "Builds")})}, true
 				case r.method == "GET" && r.path == groupsPath:
 					return manageReply{}, false
 				case r.method == "GET" && r.path == "/users/me", r.method == "POST" && r.path == memberLookups:

@@ -9,6 +9,8 @@ Remove members from a group.
 .PP
 GROUP is a group ID (grp-...), the group's path from the root group, such as Organization/Platform/CI, or the end of a path when only one group has it, such as Platform/CI.
 .PP
+The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
+.PP
 Name each MEMBER by user ID (usr-...), @me or a verified email address, as arguments or one per line with --file, where a line starting with # is a comment unless it is an email address, such as #ops@example.com. The command removes them all in one change, up to 250, and reports each member's result; a member already in the state asked for counts as done, so a rerun is safe. Lists the members and asks first unless --yes is passed; reading members from standard input (--file -) needs --yes.
 .PP
 .RS 4
@@ -23,7 +25,7 @@ Examples:
 .RS 4
 .nf
 JSON FIELDS
-    action, detail, member, status, user_id
+    action, detail, group_id, group_path, member, status, user_id
 .fi
 .RE
 .SH ARGUMENTS

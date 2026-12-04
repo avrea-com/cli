@@ -138,7 +138,33 @@ func aroundGroupValue(r rune) bool { return r == '/' || unicode.IsSpace(r) }
 
 // groupRef is a resolved group. path is empty when the group was named by ID,
 // which needs no listing.
-type groupRef struct{ id, path string }
+type groupRef struct {
+	id, path string
+	// parent is the path of the group's parent, empty for the root group.
+	parent string
+}
+
+// pathValue is the group's path as a JSON field: null when the group was
+// named by ID, which needs no lookup and so learns no path.
+func (g groupRef) pathValue() any {
+	if g.path == "" {
+		return nil
+	}
+	return g.path
+}
+
+// renamed is the group's path once its name is name.
+func (g groupRef) renamed(name string) string {
+	if g.parent == "" {
+		return name
+	}
+	return g.parent + "/" + name
+}
+
+// listedGroup is a group of the listing with its path.
+func listedGroup(id string, names []string) groupRef {
+	return groupRef{id: id, path: strings.Join(names, "/"), parent: strings.Join(names[:len(names)-1], "/")}
+}
 
 // display names the group as a person would look for it.
 func (g groupRef) display() string {
@@ -178,7 +204,7 @@ func matchGroup(rows []map[string]any, value, label, org string) (groupRef, erro
 	byID := func(id string) groupRef {
 		for i, row := range rows {
 			if fieldText(row, "group_id") == id {
-				return groupRef{id: id, path: strings.Join(paths[i], "/")}
+				return listedGroup(id, paths[i])
 			}
 		}
 		return groupRef{id: id}
@@ -244,9 +270,8 @@ func groupCandidates(rows []map[string]any, paths [][]string, value string) []gr
 		if rows[i]["soft_deleted_at"] != nil {
 			continue
 		}
-		path := strings.Join(names, "/")
-		found := groupRef{id: fieldText(rows[i], "group_id"), path: path}
-		switch folded := strings.ToLower(path); {
+		found := listedGroup(fieldText(rows[i], "group_id"), names)
+		switch folded := strings.ToLower(found.path); {
 		case folded == wanted:
 			whole = append(whole, found)
 			matches = append(matches, found)

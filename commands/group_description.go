@@ -12,6 +12,11 @@ const groupNaming = "GROUP is a group ID (grp-...), the group's path from the ro
 	"such as Organization/Platform/CI, or the end of a path when only one\n" +
 	"group has it, such as Platform/CI.\n"
 
+// groupNamed says how a write reports the group it resolved.
+const groupNamed = "The result names the group that was resolved. Given by name or path, it\n" +
+	"shows the group's path beside its ID, and --json '*' holds the path in\n" +
+	"group_path beside group_id. Given by ID, it shows the ID alone.\n"
+
 func groupParameters(extra ...docgen.Parameter) []docgen.Parameter {
 	return append(append([]docgen.Parameter{serviceTokenOrgParameter()}, extra...), serviceTokenJSONParameters()...)
 }
@@ -74,6 +79,11 @@ func groupDescription(path string) docgen.Description {
 				"the parent like GROUP in other group commands; the root group,\n" +
 				"Organization unless renamed, takes groups at the top of the tree.\n" +
 				"\n" +
+				"The result names the parent that was resolved. When --parent gave a\n" +
+				"name or path it shows the parent's path and the new group's path, and\n" +
+				"--json '*' holds them in parent_path, beside parent_id, and in path;\n" +
+				"group_id is the new group.\n" +
+				"\n" +
 				"Each create sends an idempotency key, printed to standard error before\n" +
 				"the request. If the response is lost, rerun the same command with\n" +
 				"--idempotency-key KEY: it returns the group that create made instead of\n" +
@@ -98,6 +108,10 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNaming +
 				"\n" +
+				"The result names the group that was resolved. Given by name or path, it\n" +
+				"shows the group's path after the edit, built from its parents as read\n" +
+				"before it, and --json '*' holds that in path beside group_id.\n" +
+				"\n" +
 				"Only the options you pass change; --label '' clears the label.\n" +
 				"\n" +
 				"\b\n" +
@@ -105,7 +119,7 @@ func groupDescription(path string) docgen.Description {
 				"    avr group edit Platform/CI --name Builds\n" +
 				"    avr group edit Platform/CI --label ''\n" +
 				"\n" +
-				jsonFieldsHelp(groupRecordFields),
+				jsonFieldsHelp(groupFields),
 			Short: "Rename a group or change its label.",
 			Parameters: groupParameters(
 				groupTextOption("name", "TEXT", "The group's new name."),
@@ -185,6 +199,8 @@ func groupDescription(path string) docgen.Description {
 			Help: short + "\n" +
 				"\n" +
 				groupNaming +
+				"\n" +
+				groupNamed +
 				"\n" +
 				"Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
 				"as arguments or one per line with --file, where a line starting with #\n" +
@@ -352,6 +368,8 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNaming +
 				"\n" +
+				groupNamed +
+				"\n" +
 				"Asks first unless --yes is passed or the change raises or keeps the\n" +
 				"group's own limit: a first limit or a lower one can make new jobs wait.\n" +
 				"Running jobs keep running.\n" +
@@ -372,6 +390,8 @@ func groupDescription(path string) docgen.Description {
 			Help: "Remove a group's own vCPU limit.\n" +
 				"\n" +
 				groupNaming +
+				"\n" +
+				groupNamed +
 				"\n" +
 				"Asks first unless --yes is passed. Limits on parent groups still apply.\n" +
 				"\n" +
