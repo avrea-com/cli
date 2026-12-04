@@ -75,7 +75,9 @@ func workflowDescription(path string) docgen.Description {
 				"ref; the same state gives the same commit. Run them inside a\n" +
 				"checkout of the repository. The run is in that repository's\n" +
 				"organization, whichever one is configured, and --org may only name\n" +
-				"that one. They need Git 2.31 or newer, Git\n" +
+				"that one. A workflow selected by display name is still looked up in\n" +
+				"the configured organization first; select it by file, path or\n" +
+				"workflow ID to avoid that. They need Git 2.31 or newer, Git\n" +
 				"mirroring for the repository, runs at local state enabled for the\n" +
 				"organization, and a personal login or API key: scoped and service\n" +
 				"tokens are refused. A bare file name (ci.yml) means\n" +
@@ -145,7 +147,7 @@ func workflowDescription(path string) docgen.Description {
 				{Param: docgen.Param{Name: "json_inputs", Kind: "option", Opts: []string{"--json"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Read a JSON object of inputs from stdin.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "watch", Kind: "option", Opts: []string{"-w", "--watch"}, Secondary: []string{"-W", "--no-watch"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately."), ShowDefault: true, Default: true}, Suffix: "  [default: w]", CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "exit_status", Kind: "option", Opts: []string{"--exit-status"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("With --watch, exit non-zero if the run failed.")}, CompletionKind: "Bool"},
-				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("With --watch, refresh interval in seconds once every job has started; until then, every second."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
+				{Param: docgen.Param{Name: "interval", Kind: "option", Opts: []string{"--interval"}, Type: "integer", Nargs: 1, Help: descriptionText("With --watch, refresh interval in seconds; every second instead before the run has jobs and while a job is queued."), ShowDefault: true, Default: 3}, Suffix: "  [default: 3]", CompletionKind: "Int"},
 				{Param: docgen.Param{Name: "idempotency_key", Kind: "option", Opts: []string{"--idempotency-key"}, Type: "uuid", Nargs: 1, Help: descriptionText("For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.")}, CompletionKind: "UUID"},
 				{Param: docgen.Param{Name: "ndjson_output", Kind: "option", Opts: []string{"--ndjson"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Write JSON events to stdout: the snapshot, the dispatch, then the watched run.")}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "local_head", Kind: "option", Opts: []string{"--local-head"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Run an Avrea CI workflow at the local HEAD commit, pushed or not.")}, CompletionKind: "Bool"},

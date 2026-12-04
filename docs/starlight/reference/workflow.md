@@ -91,7 +91,9 @@ pushed to every Avrea mirror of the repository under a temporary
 ref; the same state gives the same commit. Run them inside a
 checkout of the repository. The run is in that repository's
 organization, whichever one is configured, and --org may only name
-that one. They need Git 2.31 or newer, Git
+that one. A workflow selected by display name is still looked up in
+the configured organization first; select it by file, path or
+workflow ID to avoid that. They need Git 2.31 or newer, Git
 mirroring for the repository, runs at local state enabled for the
 organization, and a personal login or API key: scoped and service
 tokens are refused. A bare file name (ci.yml) means
@@ -168,7 +170,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - <code class="cli-flag">&#x2D;&#x2D;json</code> — Read a JSON object of inputs from stdin.
 - <code class="cli-flag">-w, &#x2D;&#x2D;watch / -W, &#x2D;&#x2D;no-watch</code> — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - <code class="cli-flag">&#x2D;&#x2D;exit-status</code> — With --watch, exit non-zero if the run failed.
-- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — With --watch, refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
+- <code class="cli-flag">&#x2D;&#x2D;interval</code> <code class="cli-value">&lt;INTEGER&gt;</code> — With --watch, refresh interval in seconds; every second instead before the run has jobs and while a job is queued. _(default: `3`)_
 - <code class="cli-flag">&#x2D;&#x2D;idempotency-key</code> <code class="cli-value">&lt;UUID&gt;</code> — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - <code class="cli-flag">&#x2D;&#x2D;ndjson</code> — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - <code class="cli-flag">&#x2D;&#x2D;local-head</code> — Run an Avrea CI workflow at the local HEAD commit, pushed or not.

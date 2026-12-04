@@ -469,7 +469,7 @@ avr run watch run-019e5a2e474e71c297e452279d4bcdea --ndjson | jq -c .
 - `--org, -o <TEXT>` — Organization ID or slug.
 - `--repo, -R <TEXT>` — Scope the auto-select to a repo (org/name or rep-xxx, repeatable). Auto-detected from git remote if omitted. _(repeatable)_
 - `--exit-status` — Exit non-zero if run failed.
-- `--interval <INTEGER>` — Refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
+- `--interval <INTEGER>` — Refresh interval in seconds; every second instead before the run has jobs and while a job is queued. _(default: `3`)_
 - `--ndjson` — Force NDJSON event stream (default when stdout isn't a TTY).
 
 ### `avr pr`
@@ -1518,7 +1518,9 @@ pushed to every Avrea mirror of the repository under a temporary
 ref; the same state gives the same commit. Run them inside a
 checkout of the repository. The run is in that repository's
 organization, whichever one is configured, and --org may only name
-that one. They need Git 2.31 or newer, Git
+that one. A workflow selected by display name is still looked up in
+the configured organization first; select it by file, path or
+workflow ID to avoid that. They need Git 2.31 or newer, Git
 mirroring for the repository, runs at local state enabled for the
 organization, and a personal login or API key: scoped and service
 tokens are refused. A bare file name (ci.yml) means
@@ -1595,7 +1597,7 @@ avr workflow run ci.yml --local-head --event pull_request
 - `--json` — Read a JSON object of inputs from stdin.
 - `-w, --watch / -W, --no-watch` — Poll for the new run and watch it until completion. Pass --no-watch / -W to return immediately. _(default: `True`)_
 - `--exit-status` — With --watch, exit non-zero if the run failed.
-- `--interval <INTEGER>` — With --watch, refresh interval in seconds once every job has started; until then, every second. _(default: `3`)_
+- `--interval <INTEGER>` — With --watch, refresh interval in seconds; every second instead before the run has jobs and while a job is queued. _(default: `3`)_
 - `--idempotency-key <UUID>` — For Avrea CI, reuse this key to retry or resume the same dispatch; not with --local-head or --local-changes.
 - `--ndjson` — Write JSON events to stdout: the snapshot, the dispatch, then the watched run.
 - `--local-head` — Run an Avrea CI workflow at the local HEAD commit, pushed or not.

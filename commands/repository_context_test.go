@@ -10,14 +10,29 @@ import (
 // sshConfigTool answers ssh -G for the hosts in hostnames, as ssh prints the
 // effective configuration, and records every call. A host it does not know
 // fails, as with an error from ssh.
+// It answers git config for core.sshCommand with sshCommand, as unset when
+// that is empty, or with gitErr.
 type sshConfigTool struct {
-	hostnames map[string]string
-	err       error
-	code      int
-	calls     [][]string
+	hostnames  map[string]string
+	err        error
+	code       int
+	calls      [][]string
+	sshCommand string
+	gitErr     error
 }
 
 func (s *sshConfigTool) run(_ context.Context, command ToolCommand) (ToolResult, error) {
+	if command.Args[0] == "git" {
+		switch {
+		case !slices.Equal(command.Args, []string{"git", "config", "--get", "core.sshCommand"}):
+			return ToolResult{Code: 129}, nil
+		case s.gitErr != nil:
+			return ToolResult{}, s.gitErr
+		case s.sshCommand == "":
+			return ToolResult{Code: 1}, nil
+		}
+		return ToolResult{Stdout: s.sshCommand + "\n"}, nil
+	}
 	s.calls = append(s.calls, slices.Clone(command.Args))
 	if s.err != nil {
 		return ToolResult{}, s.err
@@ -127,5 +142,33 @@ func TestRemotePlatformAsksSSHOncePerDestination(t *testing.T) {
 	}
 	if !slices.EqualFunc(tool.calls, want, slices.Equal) {
 		t.Fatalf("ssh calls %q, want %q", tool.calls, want)
+	}
+}
+
+// Git may reach the remote through another SSH command, with another
+// configuration that can map the alias to another host. Then the platform is
+// left unknown instead of read from the default configuration.
+func TestRemotePlatformIgnoresTheSSHConfigurationWhenGitOverridesSSH(t *testing.T) {
+	for name, test := range map[string]struct {
+		env        map[string]string
+		sshCommand string
+		gitErr     error
+	}{
+		"GIT_SSH_COMMAND": {env: map[string]string{"GIT_SSH_COMMAND": "ssh -F ~/.ssh/work_config"}},
+		"GIT_SSH":         {env: map[string]string{"GIT_SSH": "/usr/local/bin/work-ssh"}},
+		"core.sshCommand": {sshCommand: "ssh -F ~/.ssh/work_config"},
+		"git cannot tell": {gitErr: errors.New("exec: \"git\": executable file not found in $PATH")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The default configuration maps the alias to GitLab.
+			tool := &sshConfigTool{hostnames: map[string]string{"git@work": "gitlab.com"}, sshCommand: test.sshCommand, gitErr: test.gitErr}
+			d, _, _ := testDeps(t)
+			d.RunTool = tool.run
+			d.Getenv = func(key string) string { return test.env[key] }
+			name, platform := remotePlatform(withRemoteHosts(t.Context()), d, "git@work:acme/web.git")
+			if name != "acme/web" || platform != "" || len(tool.calls) != 0 {
+				t.Fatalf("name %q platform %q ssh calls %q", name, platform, tool.calls)
+			}
+		})
 	}
 }

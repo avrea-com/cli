@@ -36,7 +36,7 @@ func newRunWatch(d Dependencies) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&org, "org", "o", "", "Organization ID or slug.")
 	f.StringArrayVarP(&repos, "repo", "R", nil, "Scope automatic run selection to repositories (repeatable).")
-	f.IntVar(&interval, "interval", 3, "Polling interval in seconds (at least 1) once every job has started; until then, every second.")
+	f.IntVar(&interval, "interval", 3, "Polling interval in seconds (at least 1); every second instead before the run has jobs and while a job is queued.")
 	f.BoolVar(&exitStatus, "exit-status", false, "Exit unsuccessfully if the run fails.")
 	f.BoolVar(&ndjson, "ndjson", false, "Stream JSON events; automatic when stdout is piped.")
 	cmd.RunE = run(func(cmd *cobra.Command, args []string) error {

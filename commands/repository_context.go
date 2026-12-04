@@ -125,8 +125,26 @@ func withRemoteHosts(ctx context.Context) context.Context {
 	return context.WithValue(ctx, remoteHostsKey{}, &remoteHosts{names: map[[2]string]string{}})
 }
 
+// gitOverridesSSH reports whether Git may reach SSH remotes through another
+// command than plain ssh, or whether that cannot be told. Such a command can
+// read another SSH configuration, so plain ssh -G would name the wrong host.
+// Git reads the command from GIT_SSH_COMMAND, GIT_SSH and core.sshCommand:
+// https://git-scm.com/docs/git#Documentation/git.txt-GITSSHCOMMAND
+// https://git-scm.com/docs/git-config#Documentation/git-config.txt-coresshCommand
+func gitOverridesSSH(ctx context.Context, d Dependencies) bool {
+	if d.Getenv("GIT_SSH_COMMAND") != "" || d.Getenv("GIT_SSH") != "" {
+		return true
+	}
+	lookup, cancel := context.WithTimeout(ctx, sshConfigTimeout)
+	defer cancel()
+	result, err := d.RunTool(lookup, ToolCommand{Args: []string{"git", "config", "--get", "core.sshCommand"}})
+	// git config exits 1 when the key is not set.
+	return err != nil || result.Code != 1
+}
+
 // sshHostname is the host ssh connects to for an SSH remote, from the
-// hostname line of ssh -G, or "" when ssh cannot say. ssh is asked as git
+// hostname line of ssh -G, or "" when ssh cannot say or Git may not use
+// plain ssh. ssh is asked as git
 // asks it, with the remote's user and port, because the configuration can
 // choose the host by either. A user or host starting with "-" is never passed
 // on, as ssh would read it as an option.
@@ -152,10 +170,16 @@ func sshHostname(ctx context.Context, d Dependencies, r gitRemote) string {
 			return name
 		}
 	}
+	name := ""
+	if gitOverridesSSH(ctx, d) {
+		if state != nil && ctx.Err() == nil {
+			state.names[key] = name
+		}
+		return name
+	}
 	lookup, cancel := context.WithTimeout(ctx, sshConfigTimeout)
 	result, err := d.RunTool(lookup, ToolCommand{Args: args})
 	cancel()
-	name := ""
 	if err == nil && result.Code == 0 {
 		for line := range strings.Lines(result.Stdout) {
 			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "hostname "); ok {

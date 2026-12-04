@@ -670,7 +670,8 @@ func pushRefusal(result ToolResult, token string) string {
 // invocation key returns its receipt. It retries for dispatchRetryWindow
 // after the first such answer, however long Avrea takes to give each one. A
 // 503 or 429 with Retry-After seconds waits at least that long, up to
-// dispatchRetryAfterCap. Any other error comes back unwrapped.
+// dispatchRetryAfterCap, and ends the retries when less time is left than
+// that. Any other error comes back unwrapped.
 func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client, repo client.Repository, request map[string]any) (map[string]any, error) {
 	var deadline time.Time
 	for delay := dispatchRetryWait; ; delay = min(delay*2, dispatchRetryMaxWait) {
@@ -697,6 +698,7 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 		if !now.Before(deadline) {
 			return nil, err
 		}
+		remaining := deadline.Sub(now)
 		wait := delay
 		var reason string
 		if te != nil {
@@ -706,9 +708,14 @@ func submitDirtyDispatch(ctx context.Context, d Dependencies, api *client.Client
 			if reason == "" {
 				reason = fmt.Sprintf("HTTP %d", he.Status)
 			}
-			wait = max(wait, dispatchRetryAfter(he))
+			// A repeat sooner than Avrea asked for would be refused again.
+			retryAfter := dispatchRetryAfter(he)
+			if retryAfter > remaining {
+				return nil, err
+			}
+			wait = max(wait, retryAfter)
 		}
-		wait = min(wait, deadline.Sub(now))
+		wait = min(wait, remaining)
 		_, _ = fmt.Fprintln(d.Err, d.errorPaint(fmt.Sprintf("Avrea could not confirm the dispatch yet (%s). Retrying in %s...", reason, wait), "2"))
 		if err = d.Wait(ctx, wait); err != nil {
 			return nil, err

@@ -584,6 +584,21 @@ func TestLocalRunDispatchRetriesAsLongWithAShortRetryAfter(t *testing.T) {
 	}
 }
 
+// A Retry-After longer than the time left ends the retries instead of
+// repeating the dispatch sooner than Avrea asked.
+func TestLocalRunDispatchStopsWhenRetryAfterOutlastsTheRetries(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	server.dispatchRefusals, server.repeatRefusal, server.dispatchRetryAfter = []int{http.StatusServiceUnavailable}, true, "5"
+	d, _, stderr, _ := localRunDeps(t, server)
+	start := d.Now()
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head"}, d)
+	// Waits of 5, 5, 5, 5 and 8 seconds; at 28 seconds, 2 are left of the 30.
+	if waited := d.Now().Sub(start); code == 0 || len(server.dispatches) != 6 || waited != 28*time.Second {
+		t.Fatalf("code %d dispatches %d waited %s stderr %q", code, len(server.dispatches), waited, stderr)
+	}
+}
+
 // The time a dispatch is retried for counts the time Avrea takes to answer,
 // so slow refusals end the retries after fewer attempts.
 func TestLocalRunDispatchRetriesCountTheTimeAvreaTakesToAnswer(t *testing.T) {
@@ -912,10 +927,11 @@ func TestLocalRunRejectsPushTargetsThatNameNoOrganization(t *testing.T) {
 	}
 }
 
-// withSSHConfig sends ssh calls to tool and any other to run.
+// withSSHConfig sends ssh calls and Git's SSH command lookup to tool and any
+// other to run.
 func withSSHConfig(run func(context.Context, ToolCommand) (ToolResult, error), tool *sshConfigTool) func(context.Context, ToolCommand) (ToolResult, error) {
 	return func(ctx context.Context, command ToolCommand) (ToolResult, error) {
-		if command.Args[0] == "ssh" {
+		if command.Args[0] == "ssh" || slices.Equal(command.Args, []string{"git", "config", "--get", "core.sshCommand"}) {
 			return tool.run(ctx, command)
 		}
 		return run(ctx, command)
@@ -932,6 +948,28 @@ func TestLocalRunAddressesARepositoryBehindAnSSHAliasByName(t *testing.T) {
 	d.RunTool = withSSHConfig(d.RunTool, tool)
 	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
 	if code != 0 || server.resolves != 0 || len(server.named) != 2 || len(*pushes) != 2 || len(tool.calls) != 1 {
+		t.Fatalf("code %d resolves %d named %q ssh %q stderr %q", code, server.resolves, server.named, tool.calls, stderr)
+	}
+}
+
+// When Git reaches the remote through another SSH command, the alias may
+// lead elsewhere than the default SSH configuration says. The run then looks
+// the repository up in the organization instead of trusting either platform.
+func TestLocalRunLooksUpARepositoryWhenGitOverridesSSH(t *testing.T) {
+	t.Chdir(snapshotRepository(t))
+	server := newLocalRunServer(t)
+	d, _, stderr, pushes := localRunDeps(t, server)
+	d.GitRemote = func(context.Context) (string, error) { return "git@work:acme/web.git", nil }
+	d.Getenv = func(key string) string {
+		if key == "GIT_SSH_COMMAND" {
+			return "ssh -F work_config"
+		}
+		return ""
+	}
+	tool := &sshConfigTool{hostnames: map[string]string{"git@work": "github.com"}}
+	d.RunTool = withSSHConfig(d.RunTool, tool)
+	code := Execute(t.Context(), []string{"workflow", "run", "ci.yml", "--local-head", "--no-watch"}, d)
+	if code != 0 || server.resolves != 1 || len(server.named) != 0 || len(*pushes) != 2 || len(tool.calls) != 0 {
 		t.Fatalf("code %d resolves %d named %q ssh %q stderr %q", code, server.resolves, server.named, tool.calls, stderr)
 	}
 }

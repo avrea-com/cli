@@ -484,7 +484,11 @@ func TestWorkflowRunEndsTheConsoleLinkLookupWhenTheDispatchIsRejected(t *testing
 			}
 			close(left)
 		case strings.HasSuffix(r.URL.Path, "/workflow-admissions/"+avreaAdmissionFixture):
-			<-asked
+			select {
+			case <-asked:
+			case <-time.After(10 * time.Second):
+				t.Error("the slug was not looked up while the receipt was read")
+			}
 			_, _ = io.WriteString(w, avreaAdmission("rejected", "workflow_invalid"))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL)
@@ -498,7 +502,11 @@ func TestWorkflowRunEndsTheConsoleLinkLookupWhenTheDispatchIsRejected(t *testing
 		t.Fatalf("code %d stderr %q", code, stderr)
 	}
 	// The server learns that the request ended a moment after the client ends it.
-	<-left
+	select {
+	case <-left:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the slug lookup never ended")
+	}
 }
 
 // The organization's slug, which only the run's console link needs, is
