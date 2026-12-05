@@ -176,6 +176,10 @@ func (c *Client) download(ctx context.Context, path string, mode downloadMode) (
 			next.Header = http.Header{"Accept-Encoding": {"identity"}, "User-Agent": {c.UserAgent}}
 			timer.Reset(idle)
 			fromStorage = true
+			if timing != nil {
+				// Events before this mark belong to the API request, later ones to storage.
+				timing.mark("redirect")
+			}
 			return nil
 		}
 	}
