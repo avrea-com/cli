@@ -120,6 +120,49 @@ func TestTimingCallbacksAreConcurrentAndRedacted(t *testing.T) {
 	}
 }
 
+func TestArtifactRedirectTimingSeparatesTheHops(t *testing.T) {
+	storage := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "artifact")
+	}))
+	defer storage.Close()
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, storage.URL+"/object?signature=signature-secret", http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+	var log bytes.Buffer
+	c := New(config.Config{Host: origin.URL, Token: "token-secret"}, origin.Client(), "test")
+	c.Timings = &log
+	body, err := c.DownloadArtifact(t.Context(), "/download")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, body); err != nil {
+		t.Fatal(err)
+	}
+	if err := body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(log.String(), "secret") || strings.Contains(log.String(), storage.URL) {
+		t.Fatal("timings exposed request data")
+	}
+	var record struct {
+		Events []TimingEvent `json:"events"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(strings.TrimSpace(log.String()), "avr-timing ")), &record); err != nil {
+		t.Fatal(err)
+	}
+	// One request is written per hop; the mark sits between them.
+	var order []string
+	for _, event := range record.Events {
+		if event.Name == "request_written" || event.Name == "redirect" {
+			order = append(order, event.Name)
+		}
+	}
+	if strings.Join(order, ",") != "request_written,redirect,request_written" {
+		t.Fatalf("hops are not separated: %v", record.Events)
+	}
+}
+
 // BenchmarkRequestTiming isolates tracing/serialization cost from remote latency.
 // The server and reused connection are identical in both sub-benchmarks.
 func BenchmarkRequestTiming(b *testing.B) {

@@ -17,7 +17,7 @@ import (
 	"github.com/avrea-com/cli/config"
 )
 
-func TestDownloadRejectsCompressionAndRedirects(t *testing.T) {
+func TestArtifactDownloadRejectsCompression(t *testing.T) {
 	for _, encoding := range []string{"gzip", "zstd", "deflate", "br"} {
 		t.Run(encoding, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,7 +29,7 @@ func TestDownloadRejectsCompressionAndRedirects(t *testing.T) {
 			}))
 			defer server.Close()
 			c := New(config.Config{Host: server.URL, Token: "fixture"}, server.Client(), "avr/test")
-			body, err := c.Download(t.Context(), "/download")
+			body, err := c.DownloadArtifact(t.Context(), "/download")
 			if body != nil {
 				_ = body.Close()
 			}
@@ -39,18 +39,92 @@ func TestDownloadRejectsCompressionAndRedirects(t *testing.T) {
 			}
 		})
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("followed credential redirect")
-		w.WriteHeader(200)
-	}))
-	defer target.Close()
-	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, http.StatusFound) }))
-	defer origin.Close()
-	c := New(config.Config{Host: origin.URL, Token: "fixture"}, origin.Client(), "test")
-	_, err := c.Download(t.Context(), "/download")
-	var he *HTTPError
-	if !errors.As(err, &he) || he.Status != 302 {
-		t.Fatal(err)
+}
+
+func TestArtifactDownloadRejectsInvalidRedirects(t *testing.T) {
+	for _, scenario := range []string{"http", "userinfo", "fragment", "second-hop", "302"} {
+		t.Run(scenario, func(t *testing.T) {
+			insecure := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				t.Error("followed HTTP redirect")
+			}))
+			defer insecure.Close()
+			origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/download":
+					location, status := "/unexpected", http.StatusTemporaryRedirect
+					switch scenario {
+					case "http":
+						location = insecure.URL
+					case "userinfo":
+						location = "https://user@" + r.Host + "/unexpected"
+					case "fragment":
+						location = "/unexpected#private"
+					case "second-hop":
+						location = "/signed"
+					case "302":
+						status = http.StatusFound
+					}
+					http.Redirect(w, r, location, status)
+				case "/signed":
+					if r.Header.Get("Authorization") != "" || r.Referer() != "" {
+						t.Error("signed request retained credentials or referrer on the API origin")
+					}
+					http.Redirect(w, r, "/unexpected", http.StatusTemporaryRedirect)
+				default:
+					t.Error("followed invalid redirect")
+				}
+			}))
+			defer origin.Close()
+			c := New(config.Config{Host: origin.URL, Token: "fixture"}, origin.Client(), "test")
+			body, err := c.DownloadArtifact(t.Context(), "/download")
+			if body != nil {
+				_ = body.Close()
+			}
+			if err == nil || err.Error() != "artifact download redirect refused" {
+				t.Fatalf("expected redirect refusal, got %v", err)
+			}
+		})
+	}
+}
+
+func TestArtifactRedirectRestartsInactivityTimer(t *testing.T) {
+	for _, stall := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stall=%t", stall), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				transport := responseTransport(func(r *http.Request) (*http.Response, error) {
+					if r.URL.Path == "/download" {
+						time.Sleep(20 * time.Second)
+						return &http.Response{StatusCode: http.StatusTemporaryRedirect, Header: http.Header{
+							"Location": {"https://storage.example/file"},
+						}, Body: http.NoBody}, nil
+					}
+					if stall {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					select {
+					case <-time.After(15 * time.Second):
+						return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+					case <-r.Context().Done():
+						return nil, r.Context().Err()
+					}
+				})
+				c := New(config.Config{Host: "https://api.example"}, &http.Client{Timeout: 30 * time.Second, Transport: transport}, "test")
+				start := time.Now()
+				body, err := c.DownloadArtifact(t.Context(), "/download")
+				if body != nil {
+					_ = body.Close()
+				}
+				if stall {
+					var failure *DownloadError
+					if !errors.As(err, &failure) || time.Since(start) != 50*time.Second {
+						t.Fatalf("storage should time out 30s after redirect, got %v after %v", err, time.Since(start))
+					}
+				} else if err != nil {
+					t.Fatalf("both hops responded within 30s: %v", err)
+				}
+			})
+		})
 	}
 }
 
@@ -101,7 +175,7 @@ func TestDownloadInactivityAndParentCancellation(t *testing.T) {
 				c.HTTP.Timeout = 40 * time.Millisecond
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				body, err := c.Download(ctx, "/download")
+				body, err := c.DownloadArtifact(ctx, "/download")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -143,7 +217,7 @@ func TestDownloadProgressHasNoWholeFileDeadline(t *testing.T) {
 		})
 		c.HTTP.Timeout = 100 * time.Millisecond
 		start := time.Now()
-		body, err := c.Download(t.Context(), "/download")
+		body, err := c.DownloadArtifact(t.Context(), "/download")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +246,7 @@ func TestDownloadErrorBodyBoundAndRetryHeader(t *testing.T) {
 			}))
 			defer server.Close()
 			c := New(config.Config{Host: server.URL}, server.Client(), "test")
-			_, err := c.Download(t.Context(), "/download")
+			_, err := c.DownloadArtifact(t.Context(), "/download")
 			var he *HTTPError
 			if !errors.As(err, &he) || he.Status != 429 || he.RetryAfter != "17" {
 				t.Fatal(err)
