@@ -136,6 +136,31 @@ func TestArtifactDownloadSignedRedirect(t *testing.T) {
 	}
 }
 
+func TestArtifactDownloadReportsRefusedRedirect(t *testing.T) {
+	const id = "art-019a0000000070008000000000000001"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/"+id):
+			_, _ = io.WriteString(w, `{"data":{"state":"complete","size_bytes":1,"file_name":"artifact","digest_sha256":"`+strings.Repeat("a", 64)+`"}}`)
+		case strings.HasSuffix(r.URL.Path, "/"+id+"/download"):
+			http.Redirect(w, r, "/storage?signature=private", http.StatusFound)
+		default:
+			t.Errorf("unexpected request to %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	d, out, stderr := testDeps(t)
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: server.URL, Token: "fixture", Org: inspectionOrg, Repo: "rep-019a0000000070008000000000000002"}, nil
+	}
+	d.HTTP = server.Client()
+	code := Execute(t.Context(), []string{"artifact", "download", id, "--path", t.TempDir()}, d)
+	if code != 1 || out.Len() != 0 || stderr.String() != "Error: artifact download redirect refused\n" {
+		t.Fatal(code, out, stderr)
+	}
+}
+
 func TestArtifactGetPreservesOrderAndExactNumbers(t *testing.T) {
 	d, out, stderr := testDeps(t)
 	d.LoadConfig = func() (config.Config, error) {

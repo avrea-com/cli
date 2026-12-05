@@ -17,6 +17,8 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+var errArtifactRedirectRefused = errors.New("artifact download redirect refused")
+
 // DownloadError deliberately excludes URLs, credentials and transport internals.
 type DownloadError struct{}
 
@@ -62,21 +64,14 @@ func (b *downloadBody) Close() error {
 type downloadMode int
 
 const (
-	plainDownload downloadMode = iota
-	decodedDownload
+	decodedDownload downloadMode = iota
 	invoiceDownload
 	artifactDownload
 )
 
-// Download streams an authenticated response, with an inactivity timeout rather
-// than a whole-file deadline. The caller must close the body. Redirects are
-// refused even if the supplied transport allows them.
-func (c *Client) Download(ctx context.Context, path string) (io.ReadCloser, error) {
-	return c.download(ctx, path, plainDownload)
-}
-
 // DownloadArtifact accepts either the API stream or one 307 to signed HTTPS
-// storage. Only the initial API request carries the bearer token.
+// storage. Only the initial API request carries the bearer token. Progress
+// resets the inactivity timeout. The caller must close the body.
 func (c *Client) DownloadArtifact(ctx context.Context, path string) (io.ReadCloser, error) {
 	return c.download(ctx, path, artifactDownload)
 }
@@ -175,7 +170,7 @@ func (c *Client) download(ctx context.Context, path string, mode downloadMode) (
 		transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 			if len(via) != 1 || next.Response.StatusCode != http.StatusTemporaryRedirect ||
 				next.URL.Scheme != "https" || next.URL.Hostname() == "" || next.URL.User != nil || next.URL.Fragment != "" {
-				return errors.New("invalid signed artifact redirect")
+				return errArtifactRedirectRefused
 			}
 			// A signed URL authorizes the fetch by itself, even on the API origin.
 			next.Header = http.Header{"Accept-Encoding": {"identity"}, "User-Agent": {c.UserAgent}}
@@ -204,6 +199,10 @@ func (c *Client) download(ctx context.Context, path string, mode downloadMode) (
 	if err != nil {
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
+		}
+		if errors.Is(err, errArtifactRedirectRefused) {
+			// net/http wraps policy errors with the redirect URL, which may be signed.
+			return fail(errArtifactRedirectRefused)
 		}
 		return fail(&DownloadError{})
 	}
