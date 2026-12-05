@@ -54,6 +54,92 @@ func TestDownloadRejectsCompressionAndRedirects(t *testing.T) {
 	}
 }
 
+func TestArtifactDownloadRejectsInvalidRedirects(t *testing.T) {
+	for _, scenario := range []string{"http", "userinfo", "second-hop", "302"} {
+		t.Run(scenario, func(t *testing.T) {
+			insecure := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				t.Error("followed HTTP redirect")
+			}))
+			defer insecure.Close()
+			origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/download":
+					location, status := "/unexpected", http.StatusTemporaryRedirect
+					switch scenario {
+					case "http":
+						location = insecure.URL
+					case "userinfo":
+						location = "https://user@" + r.Host + "/unexpected"
+					case "second-hop":
+						location = "/signed"
+					case "302":
+						status = http.StatusFound
+					}
+					http.Redirect(w, r, location, status)
+				case "/signed":
+					if r.Header.Get("Authorization") != "" || r.Referer() != "" {
+						t.Error("signed request retained credentials or referrer on the API origin")
+					}
+					http.Redirect(w, r, "/unexpected", http.StatusTemporaryRedirect)
+				default:
+					t.Error("followed invalid redirect")
+				}
+			}))
+			defer origin.Close()
+			c := New(config.Config{Host: origin.URL, Token: "fixture"}, origin.Client(), "test")
+			body, err := c.DownloadArtifact(t.Context(), "/download")
+			if body != nil {
+				_ = body.Close()
+			}
+			var failure *DownloadError
+			if !errors.As(err, &failure) {
+				t.Fatalf("expected download error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestArtifactRedirectRestartsInactivityTimer(t *testing.T) {
+	for _, stall := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stall=%t", stall), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				transport := responseTransport(func(r *http.Request) (*http.Response, error) {
+					if r.URL.Path == "/download" {
+						time.Sleep(20 * time.Second)
+						return &http.Response{StatusCode: http.StatusTemporaryRedirect, Header: http.Header{
+							"Location": {"https://storage.example/file"},
+						}, Body: http.NoBody}, nil
+					}
+					if stall {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					select {
+					case <-time.After(15 * time.Second):
+						return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+					case <-r.Context().Done():
+						return nil, r.Context().Err()
+					}
+				})
+				c := New(config.Config{Host: "https://api.example"}, &http.Client{Timeout: 30 * time.Second, Transport: transport}, "test")
+				start := time.Now()
+				body, err := c.DownloadArtifact(t.Context(), "/download")
+				if body != nil {
+					_ = body.Close()
+				}
+				if stall {
+					var failure *DownloadError
+					if !errors.As(err, &failure) || time.Since(start) != 50*time.Second {
+						t.Fatalf("storage should time out 30s after redirect, got %v after %v", err, time.Since(start))
+					}
+				} else if err != nil {
+					t.Fatalf("both hops responded within 30s: %v", err)
+				}
+			})
+		})
+	}
+}
+
 // downloadStreamClient keeps the real HTTP transport inside the synctest bubble.
 // Loopback sockets cannot use its virtual clock; net.Pipe can, so runner load
 // cannot consume the inactivity budget before response headers arrive.

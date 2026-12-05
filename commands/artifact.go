@@ -317,7 +317,7 @@ func downloadArtifact(ctx context.Context, api *client.Client, endpoint string, 
 		return "", err
 	}
 	defer func() { _ = temporary.Close(); _ = os.Remove(temporary.Name()) }()
-	stream, err := api.Download(ctx, endpoint)
+	stream, err := api.DownloadArtifact(ctx, endpoint)
 	if err != nil {
 		return "", err
 	}

@@ -1,5 +1,6 @@
-// Package client owns authenticated API transport. Only invoice downloads
-// follow redirects, dropping credentials when leaving the original origin.
+// Package client owns authenticated API transport. Invoice downloads drop API
+// credentials when leaving the original origin. Workflow artifact downloads
+// follow one signed HTTPS redirect without forwarding API credentials.
 package client
 
 import (
