@@ -8,8 +8,8 @@ JSON large:
 avr run view <run> --json status,conclusion,jobs --jq '{status, conclusion, jobs: [.jobs[] | {job_id, job_name, state, conclusion}]}'
 ```
 
-If the run succeeded or is still queued or in progress, and no job has a
-conclusion other than `success` or `skipped`, report that and stop unless the
+If the run succeeded or is still queued or in progress, and no finished job has
+a conclusion other than `success` or `skipped`, report that and stop unless the
 user named a problem. A job can fail while its run is still in progress.
 Otherwise, or when the user says the run is slow or stuck, work from the
 cheapest evidence to the most expensive:
