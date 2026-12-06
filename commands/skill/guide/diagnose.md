@@ -1,9 +1,21 @@
 # Diagnose a failed or slow run
 
-Work from the cheapest evidence to the most expensive:
+Check the run's state first. This prints its status and conclusion and each
+job's ID, name, state and conclusion, without the steps that make the full
+JSON large:
 
 ```sh
-avr run diagnose <run> --json
+avr run view <run> --json status,conclusion,jobs --jq '{status, conclusion, jobs: [.jobs[] | {job_id, job_name, state, conclusion}]}'
+```
+
+If the run succeeded or is still queued or in progress, and no job has a
+conclusion other than `success` or `skipped`, report that and stop unless the
+user named a problem. A job can fail while its run is still in progress.
+Otherwise, or when the user says the run is slow or stuck, work from the
+cheapest evidence to the most expensive:
+
+```sh
+avr run diagnose <run>
 avr run view <run> --log-failed
 avr tests list <run> --all-jobs --status failed --status errored
 avr job logs <job-id> --failed
@@ -14,7 +26,8 @@ avr artifact list owner/name --run-id <run>
 
 - `run diagnose` combines failed steps, log tails, queue and execution
   timings, runner metrics and a baseline from earlier successful runs. Start
-  there.
+  there. `--json` adds every step of every job and is many times larger; use
+  it only for a field the text leaves out.
 - `tests list <run> --all-jobs` reads every job of the run; `--job <name>`
   reads one. A failed test is data, not a command error. A listing returns at
   most `--limit` results; when it reports a continuation cursor, continue with
