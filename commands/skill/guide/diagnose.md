@@ -36,6 +36,10 @@ avr artifact list owner/name --run-id <run>
   a run uploaded.
 - `avr job ssh <job-id>` reaches a job only while it is still running.
 
+Never fix a flaky test by hiding it: no added retries, longer timeouts,
+skips, quarantine or `continue-on-error`. Find the cause, or report the
+evidence and stop.
+
 Before changing code, decide whether the failure is in the change, a flaky
 test, the cache, or the infrastructure. Report the run, the commit and the
 failing step. Rerun only when the task allows it and the evidence points to a

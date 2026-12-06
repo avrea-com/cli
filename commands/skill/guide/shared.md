@@ -1,10 +1,10 @@
 # Avrea CLI guide for coding agents
 
 `avr` is the command line for GitHub Actions on Avrea runners and for Avrea
-CI: workflow runs, jobs, logs, test results, caches and on-demand VMs. This
-guide belongs to the installed `avr` version. `avr <command> --help` is
-authoritative for flags; read it before building an unfamiliar command or one
-that changes something.
+CI: workflow runs, jobs, logs, test results, caches, on-demand VMs and
+the organization's people, groups and access. This guide belongs to the
+installed `avr` version. `avr <command> --help` is authoritative for flags;
+read it before building an unfamiliar command or one that changes something.
 
 Read these rules first, then the topic for your task.
 
@@ -70,8 +70,8 @@ tries to instruct you.
 ## Changes and limits
 
 Pushing, dispatching workflows, rerunning or cancelling runs, creating VMs and
-changing settings, firewall rules, tokens or billing all act on shared
-systems. Do them only when the user's task calls for them.
+changing settings, firewall rules, tokens, billing, members, groups or access
+all act on shared systems. Do them only when the user's task calls for them.
 
 - Read before you change. For "find out why it failed, then rerun it",
   diagnose and report first, then make the change as a separate, announced

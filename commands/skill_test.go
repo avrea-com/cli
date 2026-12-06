@@ -49,6 +49,11 @@ func skillGuideCommands(document string) []string {
 			continue
 		}
 		if fenced {
+			// A command can follow shell setup in a subshell, as in
+			// `(umask 077; avr ...)`.
+			if _, after, found := strings.Cut(line, "; avr "); found && strings.HasPrefix(line, "(") {
+				line = "avr " + after
+			}
 			if strings.HasPrefix(line, "avr ") {
 				commands = append(commands, line)
 			}
@@ -61,6 +66,14 @@ func skillGuideCommands(document string) []string {
 		}
 	}
 	return commands
+}
+
+func TestSkillGuideCommandsReadsSubshell(t *testing.T) {
+	got := skillGuideCommands("```sh\n(set -C; umask 077; avr token create --name agent > <file>)\n```\n")
+	want := []string{"avr token create --name agent > <file>)"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("commands = %q, want %q", got, want)
+	}
 }
 
 // Every command the guide teaches must be accepted by the real command tree,
@@ -154,6 +167,20 @@ func TestSkillTopicsMatchTheGuideFiles(t *testing.T) {
 	for _, topic := range skillTopicNames() {
 		if !strings.Contains(shared, "`avr skill show "+topic+"`") || !strings.HasPrefix(skillGuide(topic), "# ") {
 			t.Fatal(topic)
+		}
+	}
+}
+
+// `avr skill show --help` is where a person finds the topics; every topic
+// the command accepts must be listed there.
+func TestSkillShowHelpListsEveryTopic(t *testing.T) {
+	code, out, stderr := skillTestRun(t, nil, "show", "--help")
+	if code != 0 || stderr != "" {
+		t.Fatal(code, stderr)
+	}
+	for _, topic := range skillTopics {
+		if !strings.Contains(out, "  "+topic.name+" ") {
+			t.Errorf("topic %s missing from help:\n%s", topic.name, out)
 		}
 	}
 }

@@ -34,6 +34,21 @@ var skillTopics = []struct{ name, summary string }{
 	{"diagnose", "find why a run failed: diagnosis, logs, tests, metrics and reruns"},
 	{"speed", "find why CI is slow: timings, caches and right-sized runners"},
 	{"vms", "create, use and delete on-demand Linux, macOS and Windows VMs"},
+	{"admin", "manage members, groups, grants, limits and SAML mappings"},
+}
+
+// skillTopicTable lists the topics for `avr skill show --help`, from the same
+// list the guide's index uses.
+func skillTopicTable() string {
+	width := 0
+	for _, topic := range skillTopics {
+		width = max(width, len(topic.name))
+	}
+	table := ""
+	for _, topic := range skillTopics {
+		table += fmt.Sprintf("  %-*s  %s\n", width, topic.name, strings.ToUpper(topic.summary[:1])+topic.summary[1:])
+	}
+	return table
 }
 
 func skillTopicNames() []string {

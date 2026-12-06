@@ -17,6 +17,14 @@ Inside a test job, `avr tests rank --repo owner/name` ranks tests by mean
 duration over the repository's most recent reports. Durations are test time,
 not job time, and the header says which reports were searched.
 
+Label each saving you report. It is observed when runs of the same job with
+the cause and without it exist in the history; otherwise it is a ceiling,
+the most a fix could save. Rank observed savings first, and never add
+savings up: a fix off the slowest path does not shorten the wait.
+
+Judge a fix by CI runs, not local timings: compare several successful runs on
+each side with the same workflow, runner label and event, by their median.
+
 Do not delete cache entries to experiment. Caches are shared by every run of
 the repository.
 
