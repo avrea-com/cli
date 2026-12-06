@@ -17,6 +17,8 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+var errArtifactRedirectRefused = errors.New("artifact download redirect refused")
+
 // DownloadError deliberately excludes URLs, credentials and transport internals.
 type DownloadError struct{}
 
@@ -59,23 +61,31 @@ func (b *downloadBody) Close() error {
 	return err
 }
 
-// Download streams an authenticated response, with an inactivity timeout rather
-// than a whole-file deadline. The caller must close the body. Redirects are
-// refused even if the supplied transport allows them.
-func (c *Client) Download(ctx context.Context, path string) (io.ReadCloser, error) {
-	return c.download(ctx, path, false, false)
+type downloadMode int
+
+const (
+	decodedDownload downloadMode = iota
+	invoiceDownload
+	artifactDownload
+)
+
+// DownloadArtifact accepts either the API stream or one 307 to signed HTTPS
+// storage. Only the initial API request carries the bearer token. Progress
+// resets the inactivity timeout. The caller must close the body.
+func (c *Client) DownloadArtifact(ctx context.Context, path string) (io.ReadCloser, error) {
+	return c.download(ctx, path, artifactDownload)
 }
 
 // DownloadDecoded supports opaque analysis artifacts with the same compression
 // negotiation as Python. The decoded bytes stream without the JSON size limit.
 func (c *Client) DownloadDecoded(ctx context.Context, path string) (io.ReadCloser, error) {
-	return c.download(ctx, path, true, false)
+	return c.download(ctx, path, decodedDownload)
 }
 
 // DownloadInvoice follows PDF redirects without forwarding API credentials
-// outside the original origin. Other API and artifact requests refuse redirects.
+// outside the original origin.
 func (c *Client) DownloadInvoice(ctx context.Context, path string) (io.ReadCloser, error) {
-	return c.download(ctx, path, true, true)
+	return c.download(ctx, path, invoiceDownload)
 }
 
 func invoiceRedirect(req *http.Request, via []*http.Request) error {
@@ -112,7 +122,7 @@ func invoiceRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-func (c *Client) download(ctx context.Context, path string, compressed, redirects bool) (io.ReadCloser, error) {
+func (c *Client) download(ctx context.Context, path string, mode downloadMode) (io.ReadCloser, error) {
 	if err := config.ValidateHost(c.Config.Host); err != nil {
 		return nil, err
 	}
@@ -132,6 +142,7 @@ func (c *Client) download(ctx context.Context, path string, compressed, redirect
 		return fail(errors.New("could not construct API request"))
 	}
 	req.Header.Set("Accept-Encoding", "identity")
+	compressed := mode == decodedDownload || mode == invoiceDownload
 	if compressed {
 		req.Header.Set("Accept-Encoding", "zstd, gzip")
 	}
@@ -148,9 +159,29 @@ func (c *Client) download(ctx context.Context, path string, compressed, redirect
 	transport := *c.HTTP
 	transport.Timeout = 0
 	transport.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
-	if redirects {
+	fromStorage := false
+	switch mode {
+	case invoiceDownload:
 		transport.CheckRedirect = invoiceRedirect
 		transport.Jar = nil
+	case artifactDownload:
+		req.Header.Set("Prefer", "signed-download")
+		transport.Jar = nil
+		transport.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if len(via) != 1 || next.Response.StatusCode != http.StatusTemporaryRedirect ||
+				next.URL.Scheme != "https" || next.URL.Hostname() == "" || next.URL.User != nil || next.URL.Fragment != "" {
+				return errArtifactRedirectRefused
+			}
+			// A signed URL authorizes the fetch by itself, even on the API origin.
+			next.Header = http.Header{"Accept-Encoding": {"identity"}, "User-Agent": {c.UserAgent}}
+			timer.Reset(idle)
+			fromStorage = true
+			if timing != nil {
+				// Events before this mark belong to the API request, later ones to storage.
+				timing.mark("redirect")
+			}
+			return nil
+		}
 	}
 
 	resp, err := transport.Do(req) //nolint:bodyclose // Ownership transfers to downloadBody; errors close it below.
@@ -162,15 +193,29 @@ func (c *Client) download(ctx context.Context, path string, compressed, redirect
 		if resp != nil {
 			status = fmt.Sprint(resp.StatusCode)
 		}
-		_, _ = fmt.Fprintf(c.Trace, "  → GET %s%s [%s]\n", c.Config.Host, path, status)
+		target := c.Config.Host + path
+		if fromStorage {
+			_, _ = fmt.Fprintf(c.Trace, "  → GET %s [%d]\n", target, http.StatusTemporaryRedirect)
+			target = "artifact storage"
+		}
+		_, _ = fmt.Fprintf(c.Trace, "  → GET %s [%s]\n", target, status)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return fail(ctx.Err())
 		}
+		if errors.Is(err, errArtifactRedirectRefused) {
+			// net/http wraps policy errors with the redirect URL, which may be signed.
+			return fail(errArtifactRedirectRefused)
+		}
 		return fail(&DownloadError{})
 	}
 	timer.Reset(idle)
+	if fromStorage && resp.StatusCode != http.StatusOK {
+		// Storage diagnostics may contain the signed URL or its query parameters.
+		_ = resp.Body.Close()
+		return fail(fmt.Errorf("artifact storage returned HTTP %d", resp.StatusCode))
+	}
 	body := &downloadBody{source: resp.Body, body: resp.Body, ctx: ctx, cancel: cancel, timer: timer, idle: idle, finish: finish}
 	// Python requires identity so decompression cannot buffer an unbounded chunk
 	// before the caller enforces the recorded artifact size.
