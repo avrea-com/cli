@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ import (
 )
 
 const deviceLabelMax = 64
+const noBrowserHelp = "Do not open the sign-in link in a browser on this machine; still display it."
 const omitDeviceDetailsHelp = "Omit the hostname and operating system from the sign-in request. DO_NOT_TRACK=1 does the same for every run."
 
 // doNotTrack follows the DO_NOT_TRACK convention (https://consoledonottrack.com):
@@ -50,13 +53,49 @@ const deviceExpired = "The login code expired. Run avr auth device-login again."
 
 var deviceAccessToken = lazyRegexp(`^avk_[A-Za-z0-9_-]{43}$`)
 
-// NewDeviceLogin signs in without opening a local browser or callback listener.
+// browserConfigured reports whether the environment names the browser to use.
+func browserConfigured(getenv func(string) string) bool {
+	return getenv("AVR_BROWSER") != "" || getenv("BROWSER") != ""
+}
+
+// automationMarkers are set by CI systems and by automation that runs avr.
+// Jenkins, TeamCity and Azure Pipelines do not set CI.
+var automationMarkers = []string{"CI", "AVR_IN_AUTOMATION", "JENKINS_URL", "TEAMCITY_VERSION", "TF_BUILD"}
+
+// deviceHasBrowser reports whether a browser opened here would reach the
+// person signing in. Never in CI or automation. AVR_BROWSER says one does.
+// Otherwise not over SSH, where BROWSER usually comes from the remote
+// account's own settings; and on Linux and the BSDs only with BROWSER set or
+// a graphical session.
+func deviceHasBrowser(goos string, getenv func(string) string) bool {
+	if slices.ContainsFunc(automationMarkers, func(key string) bool { return getenv(key) != "" }) {
+		return false
+	}
+	if getenv("AVR_BROWSER") != "" {
+		return true
+	}
+	if getenv("SSH_CONNECTION") != "" || getenv("SSH_TTY") != "" || getenv("SSH_CLIENT") != "" {
+		return false
+	}
+	if getenv("BROWSER") != "" {
+		return true
+	}
+	switch goos {
+	case "darwin", "windows":
+		return true
+	default:
+		return getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+	}
+}
+
+// NewDeviceLogin signs in without a local callback listener.
 func NewDeviceLogin(deps Dependencies) *cobra.Command {
 	d := deps.defaults()
-	var noQR, noDeviceDetails bool
+	var noQR, noDeviceDetails, noBrowser bool
 	cmd := &cobra.Command{Use: "device-login", Short: "Sign in by approving this machine from any device.", Args: cobra.NoArgs}
 	cmd.Flags().BoolVar(&noQR, "no-qr", false, "Hide the terminal QR code; still display the sign-in link.")
 	cmd.Flags().BoolVar(&noDeviceDetails, "no-device-details", false, omitDeviceDetailsHelp)
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, noBrowserHelp)
 	cmd.RunE = run(func(cmd *cobra.Command, _ []string) error {
 		cfg, store, api, err := d.load()
 		if err != nil {
@@ -65,7 +104,7 @@ func NewDeviceLogin(deps Dependencies) *cobra.Command {
 		if err := store.ValidateMutation(); err != nil {
 			return err
 		}
-		key, err := deviceLogin(cmd.Context(), d, api, !noQR, !noDeviceDetails && !doNotTrack(d.Getenv))
+		key, err := deviceLogin(cmd.Context(), d, api, !noQR, !noDeviceDetails && !doNotTrack(d.Getenv), !noBrowser && deviceHasBrowser(runtime.GOOS, d.Getenv))
 		if err != nil {
 			if cmd.Context().Err() != nil {
 				return &ExitError{130, "\nAborted!"}
@@ -221,7 +260,7 @@ func deviceTransportError(err error) error {
 	return &client.TransportError{Message: message, Reason: deviceTransportReason(err)}
 }
 
-func deviceLogin(ctx context.Context, d Dependencies, api *client.Client, showQR, sendDeviceDetails bool) (string, error) {
+func deviceLogin(ctx context.Context, d Dependencies, api *client.Client, showQR, sendDeviceDetails, open bool) (string, error) {
 	base, err := deviceSafeURL(api.Config.Host, true)
 	if err != nil {
 		return "", err
@@ -231,10 +270,10 @@ func deviceLogin(ctx context.Context, d Dependencies, api *client.Client, showQR
 	h.Jar = nil
 	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	c := deviceClient{http: &h, userAgent: api.UserAgent}
-	return deviceAuthorize(ctx, d, c, base, showQR, sendDeviceDetails)
+	return deviceAuthorize(ctx, d, c, base, showQR, sendDeviceDetails, open)
 }
 
-func deviceAuthorize(ctx context.Context, d Dependencies, c deviceClient, base *url.URL, showQR, sendDeviceDetails bool) (string, error) {
+func deviceAuthorize(ctx context.Context, d Dependencies, c deviceClient, base *url.URL, showQR, sendDeviceDetails, open bool) (string, error) {
 	r, err := c.request(ctx, base.String()+"/.well-known/oauth-authorization-server", nil)
 	if err != nil {
 		return "", err
@@ -329,10 +368,34 @@ func deviceAuthorize(ctx context.Context, d Dependencies, c deviceClient, base *
 			return "", err
 		}
 	}
+	if open {
+		if err := deviceOpenBrowser(ctx, d, link); err != nil {
+			return "", err
+		}
+	}
 	if _, err := fmt.Fprintf(d.Out, "\nWaiting for approval (expires in %d seconds). Press Ctrl+C to cancel.\n", expires); err != nil {
 		return "", err
 	}
 	return pollDevice(ctx, d, c, token, secret, started.Add(time.Duration(expires)*time.Second), time.Duration(interval)*time.Second)
+}
+
+// deviceOpenBrowser starts a browser on the sign-in link. Whether a page
+// then appears is not known here: the platform opener returns once started
+// and a configured browser can run until it is closed. The message says so,
+// and the displayed link stays the way in.
+func deviceOpenBrowser(ctx context.Context, d Dependencies, link string) error {
+	if browserConfigured(d.Getenv) {
+		// Not waited for, and its exit status says nothing about the page.
+		go func() { _ = d.OpenBrowser(context.WithoutCancel(ctx), link) }()
+	} else if err := d.OpenBrowser(ctx, link); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		_, err = fmt.Fprintln(d.Err, "Could not open a browser on this machine. Open the link above.")
+		return err
+	}
+	_, err := fmt.Fprintln(d.Out, "Opening it in the browser on this machine. If nothing opens, use the link above.")
+	return err
 }
 
 func pollDevice(ctx context.Context, d Dependencies, c deviceClient, endpoint, secret string, deadline time.Time, interval time.Duration) (string, error) {

@@ -16,6 +16,10 @@ import (
 
 var statusFields = []string{"email", "name", "created_at", "user_id", "host", "default_org", "token", "credential_type"}
 
+// apiKeyStatusFields adds when this machine signed in for the key: only a
+// sign-in stores an API key here, so the other kinds have no such time.
+var apiKeyStatusFields = append(slices.Clone(statusFields), "signed_in_at")
+
 // personalAccessTokenScope and serviceTokenScope say what each token reaches.
 const personalAccessTokenScope = "A personal access token can read the repositories you grant and administer VMs you grant or allow it to create."
 const serviceTokenScope = "A service token can access resources covered by its grants and the VMs it created in its organization."
@@ -39,14 +43,22 @@ func newStatus(d Dependencies) *cobra.Command {
 	cmd.Flags().StringVar(&fields, "json", "", "Output comma-separated fields, * for all, or ? to list fields.")
 	cmd.Flags().StringVarP(&expression, "jq", "q", "", "Filter JSON with an embedded jq expression.")
 	cmd.RunE = run(func(cmd *cobra.Command, _ []string) error {
-		cfg, _, err := d.configuration()
+		cfg, store, err := d.configuration()
 		if err != nil {
 			return err
 		}
 		kind := config.Kind(cfg.Token)
-		available := statusFields
-		if kind == config.ServiceToken {
+		signedIn := signedInAt(store.Read(), cfg)
+		var available []string
+		switch kind {
+		case config.APIKey:
+			available = apiKeyStatusFields
+		case config.PersonalAccessToken:
+			available = statusFields
+		case config.ServiceToken:
 			available = serviceStatusFields
+		default:
+			return fmt.Errorf("unsupported credential: %s", kind)
 		}
 		hasJSON := cmd.Flags().Changed("json")
 		if expression != "" && !hasJSON {
@@ -108,6 +120,12 @@ func newStatus(d Dependencies) *cobra.Command {
 				result["default_org"] = cfg.Org
 			}
 			result["credential_type"] = kind.ID()
+			if kind == config.APIKey {
+				result["signed_in_at"] = nil
+				if signedIn != "" {
+					result["signed_in_at"] = signedIn
+				}
+			}
 			delete(result, "token")
 			if show {
 				result["token"] = cfg.Token
@@ -186,6 +204,9 @@ func newStatus(d Dependencies) *cobra.Command {
 			row("Host", cfg.Host)
 			row("Default org", fallback(cfg.Org, "(not set)"))
 			row("Created", fallback(result["created_at"], "-"))
+			if signedIn != "" {
+				row("Signed in", relativeAge(signedIn, d.Now())+" ("+signedIn+")")
+			}
 			row("Token", maskToken(cfg.Token, show))
 			b.WriteString("\n" + d.paint("  Switch host:        avr auth switch <host>", "2") + "\n" + d.paint("  Switch default org: avr config set org <slug>", "2") + "\n")
 		}

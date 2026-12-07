@@ -12,8 +12,13 @@ func authDescription(path string) docgen.Description {
 				"Works anywhere: a laptop, an SSH session, a VM, a container or a coding\n" +
 				"agent's terminal. Open the displayed link or scan the QR code, confirm\n" +
 				"the code, and approve access. The CLI waits for approval and saves your\n" +
-				"credentials. No browser is opened on this machine. QR codes appear only\n" +
-				"in compatible terminals wide enough to display them.\n" +
+				"credentials. QR codes appear only in compatible terminals wide enough\n" +
+				"to display them.\n" +
+				"\n" +
+				"The link also opens in a browser on this machine when it has a desktop\n" +
+				"session or BROWSER is set. It does not open with --no-browser, in CI or\n" +
+				"with AVR_IN_AUTOMATION set, or over SSH. Set AVR_BROWSER to the browser\n" +
+				"command to open it over SSH too.\n" +
 				"\n" +
 				"The CLI sends this machine's short hostname and operating system\n" +
 				"version before you approve. Use --no-device-details, or set\n" +
@@ -22,6 +27,7 @@ func authDescription(path string) docgen.Description {
 			Short:          "Sign in by approving this machine from any device.",
 			CompletionHelp: "Sign in by approving this machine from...",
 			Parameters: []docgen.Parameter{
+				{Param: docgen.Param{Name: "no_browser", Kind: "option", Opts: []string{"--no-browser"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText(noBrowserHelp)}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "no_device_details", Kind: "option", Opts: []string{"--no-device-details"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText(omitDeviceDetailsHelp)}, CompletionKind: "Bool"},
 				{Param: docgen.Param{Name: "no_qr", Kind: "option", Opts: []string{"--no-qr"}, Type: "boolean", Nargs: 1, IsFlag: true, Help: descriptionText("Hide the terminal QR code; still display the sign-in link.")}, CompletionKind: "Bool"},
 			},

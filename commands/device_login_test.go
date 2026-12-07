@@ -41,6 +41,8 @@ type deviceTestFlow struct {
 	startDuration, pollDuration time.Duration
 	requests                    []string
 	host                        string
+	opened                      chan string
+	wantKey                     string
 }
 
 func newDeviceTestFlow(t *testing.T) *deviceTestFlow {
@@ -48,7 +50,7 @@ func newDeviceTestFlow(t *testing.T) *deviceTestFlow {
 	d, _, _ := testDeps(t)
 	d.Hostname = func() (string, error) { return "", nil }
 	d.DeviceOS = func() (string, error) { return "", nil }
-	f := &deviceTestFlow{d: d, now: time.Unix(0, 0)}
+	f := &deviceTestFlow{d: d, now: time.Unix(0, 0), wantKey: deviceTestKey}
 	f.wantStartForm = url.Values{"client_id": {"avr-cli"}, "scope": {"avrea"}}
 	f.start = map[string]any{"device_code": deviceTestSecret, "user_code": "BCDF-GHJK", "verification_uri": "https://console.example.com/device", "verification_uri_complete": "https://console.example.com/device?user_code=BCDF-GHJK", "expires_in": 600, "interval": 5}
 	f.replies = []deviceTestReply{{200, map[string]any{"access_token": deviceTestKey, "token_type": "Bearer", "expires_in": 7776000, "scope": "avrea"}, ""}}
@@ -114,7 +116,7 @@ func newDeviceTestFlow(t *testing.T) *deviceTestFlow {
 			w.WriteHeader(reply.status)
 			data = reply.data
 		case "/users/me":
-			if r.Header.Get("Authorization") != "Bearer "+deviceTestKey {
+			if r.Header.Get("Authorization") != "Bearer "+f.wantKey {
 				t.Error("new key not used")
 			}
 			data = map[string]any{"email": "fixture@example.test"}
@@ -142,8 +144,187 @@ func newDeviceTestFlow(t *testing.T) *deviceTestFlow {
 		f.now = f.now.Add(delay)
 		return ctx.Err()
 	}
-	f.d.OpenBrowser = func(context.Context, string) error { t.Error("device login opened browser"); return nil }
+	f.opened = make(chan string, 1)
+	f.d.OpenBrowser = func(_ context.Context, target string) error { f.opened <- target; return nil }
 	return f
+}
+
+func TestDeviceLoginOpensTheLinkOnlyWhereABrowserReachesThePerson(t *testing.T) {
+	const link = "https://console.example.com/device?user_code=BCDF-GHJK"
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		args []string
+		open bool
+	}{
+		// DISPLAY makes a desktop session of every platform the tests run on.
+		{"desktop session", map[string]string{"DISPLAY": ":0"}, nil, true},
+		{"opted out", map[string]string{"DISPLAY": ":0"}, []string{"--no-browser"}, false},
+		{"over SSH", map[string]string{"DISPLAY": ":0", "SSH_CONNECTION": "192.0.2.1 50000 192.0.2.2 22"}, nil, false},
+		{"in CI", map[string]string{"DISPLAY": ":0", "CI": "true"}, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDeviceTestFlow(t)
+			f.d.Getenv = func(key string) string { return tc.env[key] }
+			if code := Execute(t.Context(), append([]string{"auth", "device-login", "--no-qr"}, tc.args...), f.d); code != 0 {
+				t.Fatal(code, f.d.Err)
+			}
+			text := fmt.Sprint(f.d.Out)
+			if !strings.Contains(text, link) {
+				t.Fatal("link not displayed", text)
+			}
+			if said := strings.Contains(text, "Opening it in the browser on this machine. If nothing opens, use the link above."); said != tc.open {
+				t.Fatal(text)
+			}
+			if !tc.open {
+				if len(f.opened) != 0 {
+					t.Fatal("opened a browser")
+				}
+				return
+			}
+			if got := <-f.opened; got != link {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestDeviceLoginSaysWhenNoBrowserOpened(t *testing.T) {
+	f := newDeviceTestFlow(t)
+	f.d.Getenv = func(key string) string { return map[string]string{"DISPLAY": ":0"}[key] }
+	f.d.OpenBrowser = func(context.Context, string) error { return errors.New("no opener") }
+	if code := Execute(t.Context(), []string{"auth", "device-login", "--no-qr"}, f.d); code != 0 {
+		t.Fatal(code, f.d.Err)
+	}
+	if out := fmt.Sprint(f.d.Out); strings.Contains(out, "Opening it") {
+		t.Fatal(out)
+	}
+	if stderr := fmt.Sprint(f.d.Err); !strings.Contains(stderr, "Could not open a browser on this machine. Open the link above.") {
+		t.Fatal(stderr)
+	}
+	if got := f.d.Store.Read().Value(f.host, "token"); got != deviceTestKey {
+		t.Fatal("key not saved")
+	}
+}
+
+// A configured browser may run until it is closed, so the login must finish
+// while it is still running.
+func TestDeviceLoginDoesNotWaitForAConfiguredBrowser(t *testing.T) {
+	f := newDeviceTestFlow(t)
+	f.d.Getenv = func(key string) string { return map[string]string{"AVR_BROWSER": "w3m", "SSH_TTY": "/dev/pts/0"}[key] }
+	started, release := make(chan string, 1), make(chan struct{})
+	// It exits with a failure once the login is over, as a browser the person
+	// closes can: that is not reported as a browser that did not open.
+	f.d.OpenBrowser = func(_ context.Context, target string) error {
+		started <- target
+		<-release
+		return errors.New("exit status 1")
+	}
+	defer close(release)
+	if code := Execute(t.Context(), []string{"auth", "device-login", "--no-qr"}, f.d); code != 0 {
+		t.Fatal(code, f.d.Err)
+	}
+	if got := <-started; got != "https://console.example.com/device?user_code=BCDF-GHJK" {
+		t.Fatal(got)
+	}
+	if stderr := fmt.Sprint(f.d.Err); strings.Contains(stderr, "Could not open") {
+		t.Fatal(stderr)
+	}
+	if got := f.d.Store.Read().Value(f.host, "token"); got != deviceTestKey {
+		t.Fatal("key not saved")
+	}
+}
+
+func TestDeviceHasBrowser(t *testing.T) {
+	ssh := "192.0.2.1 50000 192.0.2.2 22"
+	for _, tc := range []struct {
+		goos string
+		env  map[string]string
+		want bool
+	}{
+		{"darwin", nil, true},
+		{"windows", nil, true},
+		{"linux", nil, false},
+		{"linux", map[string]string{"DISPLAY": ":0"}, true},
+		{"linux", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, true},
+		{"freebsd", nil, false},
+		{"darwin", map[string]string{"SSH_CONNECTION": ssh}, false},
+		{"darwin", map[string]string{"SSH_TTY": "/dev/ttys001"}, false},
+		{"darwin", map[string]string{"SSH_CLIENT": "192.0.2.1 50000 22"}, false},
+		{"linux", map[string]string{"DISPLAY": "localhost:10.0", "SSH_TTY": "/dev/pts/0"}, false},
+		// BROWSER stands in for a graphical session, as in WSL or a container.
+		{"linux", map[string]string{"BROWSER": "helper"}, true},
+		// Over SSH it usually comes from the remote account's own settings.
+		{"linux", map[string]string{"BROWSER": "w3m", "SSH_CONNECTION": ssh}, false},
+		{"darwin", map[string]string{"BROWSER": "w3m", "SSH_TTY": "/dev/ttys001"}, false},
+		{"linux", map[string]string{"AVR_BROWSER": "helper"}, true},
+		{"linux", map[string]string{"AVR_BROWSER": "helper", "SSH_CONNECTION": ssh}, true},
+		{"darwin", map[string]string{"CI": "true"}, false},
+		{"linux", map[string]string{"CI": "true", "AVR_BROWSER": "helper", "DISPLAY": ":0"}, false},
+		{"darwin", map[string]string{"AVR_IN_AUTOMATION": "1"}, false},
+		{"windows", map[string]string{"JENKINS_URL": "https://jenkins.example.test/"}, false},
+		{"darwin", map[string]string{"TEAMCITY_VERSION": "2026.1"}, false},
+		{"windows", map[string]string{"TF_BUILD": "True"}, false},
+	} {
+		if got := deviceHasBrowser(tc.goos, func(key string) string { return tc.env[key] }); got != tc.want {
+			t.Errorf("%s %v: %v", tc.goos, tc.env, got)
+		}
+	}
+}
+
+func TestAuthStatusShowsWhenTheStoredKeySignedIn(t *testing.T) {
+	f := newDeviceTestFlow(t)
+	if code := Execute(t.Context(), []string{"auth", "device-login", "--no-qr", "--no-browser"}, f.d); code != 0 {
+		t.Fatal(code, f.d.Err)
+	}
+	f.d.LoadConfig = func() (config.Config, error) { return config.Config{Host: f.host, Token: deviceTestKey}, nil }
+	status := func(args ...string) string {
+		t.Helper()
+		d, out, stderr := testDeps(t)
+		d.Store, d.HTTP, d.LoadConfig, d.Now = f.d.Store, f.d.HTTP, f.d.LoadConfig, f.d.Now
+		if code := Execute(t.Context(), append([]string{"auth", "status"}, args...), d); code != 0 {
+			t.Fatal(code, stderr)
+		}
+		return out.String()
+	}
+	f.mu.Lock()
+	signedIn := f.now.UTC().Format(time.RFC3339)
+	f.now = f.now.Add(3 * time.Hour)
+	f.mu.Unlock()
+	if text := status(); !strings.Contains(text, "Signed in    3h ago ("+signedIn+")") {
+		t.Fatal(text)
+	}
+	var record map[string]any
+	if err := json.Unmarshal([]byte(status("--json", "signed_in_at")), &record); err != nil || record["signed_in_at"] != signedIn {
+		t.Fatal(record, err)
+	}
+	absent := func(reason string) {
+		t.Helper()
+		if text := status(); strings.Contains(text, "Signed in") {
+			t.Fatal(reason, text)
+		}
+		if err := json.Unmarshal([]byte(status("--json", "signed_in_at")), &record); err != nil || record["signed_in_at"] != nil {
+			t.Fatal(reason, record, err)
+		}
+	}
+	if err := f.d.Store.Set(f.host, "signed_in_at", "yesterday"); err != nil {
+		t.Fatal(err)
+	}
+	absent("a time that is not a timestamp")
+	if err := f.d.Store.Set(f.host, "signed_in_at", signedIn); err != nil {
+		t.Fatal(err)
+	}
+	// A CLI that records no sign-in time replaces the key and keeps the
+	// fields it does not know, as does a key from AVR_TOKEN.
+	other := "avk_" + strings.Repeat("b", 43)
+	if err := f.d.Store.Set(f.host, "token", other); err != nil {
+		t.Fatal(err)
+	}
+	f.d.LoadConfig = func() (config.Config, error) { return config.Config{Host: f.host, Token: other}, nil }
+	f.mu.Lock()
+	f.wantKey = other
+	f.mu.Unlock()
+	absent("a time recorded for another key")
 }
 
 func TestDeviceLoginStoresCredentialAndPinsOnlyOrganization(t *testing.T) {
@@ -200,7 +381,7 @@ func TestDevicePollingBackoffAndDeadline(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			key, err := deviceLogin(t.Context(), f.d.defaults(), api, false, true)
+			key, err := deviceLogin(t.Context(), f.d.defaults(), api, false, true, false)
 			if tc.errorText == "" {
 				if err != nil || key != deviceTestKey {
 					t.Fatal(key, err)
@@ -294,7 +475,7 @@ func TestDeviceCancellationDoesNotPollOrSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = deviceLogin(ctx, f.d.defaults(), api, false, true)
+	_, err = deviceLogin(ctx, f.d.defaults(), api, false, true, false)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !errors.Is(err, context.Canceled) || len(f.polls) != 0 {

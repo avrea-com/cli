@@ -2370,8 +2370,13 @@ Sign in by approving this machine from a browser on any device.
 Works anywhere: a laptop, an SSH session, a VM, a container or a coding
 agent's terminal. Open the displayed link or scan the QR code, confirm
 the code, and approve access. The CLI waits for approval and saves your
-credentials. No browser is opened on this machine. QR codes appear only
-in compatible terminals wide enough to display them.
+credentials. QR codes appear only in compatible terminals wide enough
+to display them.
+
+The link also opens in a browser on this machine when it has a desktop
+session or BROWSER is set. It does not open with --no-browser, in CI or
+with AVR_IN_AUTOMATION set, or over SSH. Set AVR_BROWSER to the browser
+command to open it over SSH too.
 
 The CLI sends this machine's short hostname and operating system
 version before you approve. Use --no-device-details, or set
@@ -2380,6 +2385,7 @@ approved key is named after this machine in the key list.
 
 **Options**
 
+- `--no-browser` — Do not open the sign-in link in a browser on this machine; still display it.
 - `--no-device-details` — Omit the hostname and operating system from the sign-in request. DO_NOT_TRACK=1 does the same for every run.
 - `--no-qr` — Hide the terminal QR code; still display the sign-in link.
 

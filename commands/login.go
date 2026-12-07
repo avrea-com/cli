@@ -3,6 +3,8 @@ package commands
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html"
@@ -49,8 +51,28 @@ func NewLogin(deps Dependencies) *cobra.Command {
 	return cmd
 }
 
+func tokenDigest(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// signedInAt is when this machine signed in for the token in use, or empty:
+// a token from AVR_TOKEN, or one a CLI without this record stored, has none.
+func signedInAt(hosts config.Hosts, cfg config.Config) string {
+	at := hosts.Value(cfg.Host, "signed_in_at")
+	if cfg.Token == "" || hosts.Value(cfg.Host, "signed_in_token_sha256") != tokenDigest(cfg.Token) {
+		return ""
+	}
+	if _, err := time.Parse(time.RFC3339, at); err != nil {
+		return ""
+	}
+	return at
+}
+
 func completeLogin(parent context.Context, d Dependencies, cfg config.Config, store *config.Store, api *client.Client, key string) error {
-	if err := store.Set(cfg.Host, "token", key); err != nil {
+	// The digest ties the time to this key: a CLI that does not record a
+	// sign-in time replaces the key and leaves both fields behind.
+	if err := store.SetFields(cfg.Host, map[string]string{"token": key, "signed_in_at": d.Now().UTC().Format(time.RFC3339), "signed_in_token_sha256": tokenDigest(key)}); err != nil {
 		return fmt.Errorf("Could not save credentials to %s. Fix the file permissions or available disk space, then run avr auth device-login or avr auth login again.", store.Path) //nolint:staticcheck // Match the Python CLI diagnostic.
 	}
 	api.Config.Token = key

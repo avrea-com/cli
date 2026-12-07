@@ -177,7 +177,7 @@ Cloud agents such as Devin or Codex cloud read skills from the repository: run `
 
 What the agent needs to know:
 
-- **Sign in:** start `avr auth device-login --no-qr` in the background; it prints a link and code, then waits until the user approves them in a browser. For unattended agents, create a [personal access token](#tokens-for-ci-scripts-and-agents) and set `AVR_TOKEN` and `AVR_ORG`.
+- **Sign in:** start `avr auth device-login --no-qr` in the background; it prints a link and code, then waits until the user approves them in a browser. On the user's own machine it also opens the link. For unattended agents, create a [personal access token](#tokens-for-ci-scripts-and-agents) and set `AVR_TOKEN` and `AVR_ORG`.
 - **No prompts:** set `AVR_PROMPT_DISABLED=1` so a command fails instead of waiting for input, and pass `--yes` only where the action is intended.
 - **Structured output:** `--json '?'` lists a command's fields, `--json a,b` selects them, and `--jq` filters them without a separate `jq`.
 - **Exit codes:** `0` success, `1` failure, `2` usage error, `4` sign-in required, `130` interrupted. A run at local state adds `5` snapshot failed, `6` push failed and `7` refused.
