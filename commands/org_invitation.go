@@ -124,6 +124,10 @@ func newInvitationList(d Dependencies) *cobra.Command {
 		if cmd.Flags().Changed("json") {
 			return o.list(cmd, d, rows, invitationFields)
 		}
+		if !d.IsTerminal() {
+			headers := []string{"invitation_id", "invited_email", "invited_github_username", "role", "status", "expires_at"}
+			return output.Table(d.Out, headers, fieldCells(rows, headers), true)
+		}
 		if len(rows) == 0 {
 			_, err = fmt.Fprintln(d.Out, "No invitations found.")
 			return err
@@ -397,6 +401,9 @@ func newInvitationCollaborators(d Dependencies) *cobra.Command {
 		}
 		if cmd.Flags().Changed("json") {
 			err = o.list(cmd, d, rows, collaboratorFields)
+		} else if !d.IsTerminal() {
+			headers := []string{"login", "github_user_id", "highest_permission", "repository_count", "pending_invitation_id"}
+			err = output.Table(d.Out, headers, fieldCells(rows, headers), true)
 		} else if len(rows) == 0 {
 			_, err = fmt.Fprintln(d.Out, "No collaborators found.")
 		} else {
@@ -489,6 +496,10 @@ func newInvitationReceived(d Dependencies) *cobra.Command {
 		}
 		if cmd.Flags().Changed("json") {
 			return o.list(cmd, d, rows, receivedInvitationFields)
+		}
+		if !d.IsTerminal() {
+			headers := []string{"invitation_id", "organization_id", "organization_name", "organization_slug", "role", "expires_at"}
+			return output.Table(d.Out, headers, fieldCells(rows, headers), true)
 		}
 		if len(rows) == 0 {
 			_, err = fmt.Fprintln(d.Out, "No invitations found.")

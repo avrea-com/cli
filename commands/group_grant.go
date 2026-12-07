@@ -913,9 +913,9 @@ func renderGroupGrantResults(d Dependencies, group groupRef, items []groupGrantI
 			if result == "refused" || result == "unknown" {
 				result += ": " + fieldText(row, "detail")
 			}
-			cells = append(cells, []string{fieldText(row, "group_id"), fieldText(row, "resource_type"), fieldText(row, "resource_id"), fieldText(row, "access_level"), result})
+			cells = append(cells, []string{fieldText(row, "group_id"), fieldText(row, "group_path"), fieldText(row, "resource_type"), fieldText(row, "resource_id"), fieldText(row, "access_level"), result})
 		}
-		return output.Table(d.Out, []string{"group_id", "resource_type", "resource_id", "access_level", "result"}, cells, true)
+		return output.Table(d.Out, []string{"group_id", "group_path", "resource_type", "resource_id", "access_level", "result"}, cells, true)
 	}
 	if _, err := fmt.Fprintln(d.Out, "Group "+output.CellText(group.display())); err != nil {
 		return err

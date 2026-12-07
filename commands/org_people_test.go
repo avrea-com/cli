@@ -425,7 +425,25 @@ func TestOrgInvitationWriteFailures(t *testing.T) {
 
 func TestOrgInvitationListFiltersByStatus(t *testing.T) {
 	h := newManageHarness(t, managePersonal, invitationAPI(t, nil))
-	if code := h.run(t, "org", "invitation", "list"); code != 0 || !strings.Contains(h.out.String(), invitationA) || !strings.Contains(h.out.String(), invitationB) || !strings.Contains(h.out.String(), "accepted") {
+	h.d.IsTerminal = func() bool { return true }
+	if code := h.run(t, "org", "invitation", "list"); code != 0 || !strings.Contains(h.out.String(), "| "+invitationA) || !strings.Contains(h.out.String(), invitationB) || !strings.Contains(h.out.String(), "accepted") {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	// Off a terminal the list is tab-separated rows of the API's fields.
+	h = newManageHarness(t, managePersonal, invitationAPI(t, nil))
+	piped := "invitation_id\tinvited_email\tinvited_github_username\trole\tstatus\texpires_at\n" +
+		invitationA + "\tada@example.test\t\tuser\tPENDING\t2026-11-27T10:00:00Z\n" +
+		invitationB + "\told@example.test\t\tadmin\tACCEPTED\t2026-11-27T10:00:00Z\n"
+	if code := h.run(t, "org", "invitation", "list"); code != 0 || h.out.String() != piped {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	// With nothing to list, the rows are the header alone.
+	h = newManageHarness(t, managePersonal, invitationAPI(t, nil))
+	if code := h.run(t, "org", "invitation", "list", "--status", "revoked"); code != 0 || h.out.String() != "invitation_id\tinvited_email\tinvited_github_username\trole\tstatus\texpires_at\n" {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	h = newInviteeHarness(t, receivedAPI(t, nil, nil))
+	if code := h.run(t, "org", "invitation", "received"); code != 0 || h.out.String() != "invitation_id\torganization_id\torganization_name\torganization_slug\trole\texpires_at\n" {
 		t.Fatal(code, h.out, h.stderr)
 	}
 	h = newManageHarness(t, managePersonal, invitationAPI(t, nil))
@@ -516,7 +534,15 @@ func TestOrgInvitationCollaboratorsFollowsPages(t *testing.T) {
 	if code := h.run(t, "org", "invitation", "collaborators", "-L", "2"); code != 0 || len(requestsTo(h, "GET", collaboratorPath)) != 1 || !strings.Contains(h.stderr.String(), "Showing the first 2 collaborators. Raise --limit to see more.") {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
+	if h.out.String() != "login\tgithub_user_id\thighest_permission\trepository_count\tpending_invitation_id\noctocat\t583231\twrite\t3\t\noctodog\t583231\twrite\t3\t\n" {
+		t.Fatal(h.out)
+	}
 	h = newManageHarness(t, managePersonal, api(false))
+	if code := h.run(t, "org", "invitation", "collaborators"); code != 0 || h.out.String() != "login\tgithub_user_id\thighest_permission\trepository_count\tpending_invitation_id\n" || !strings.Contains(h.stderr.String(), "No GitHub account is linked to your Avrea account") {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, api(false))
+	h.d.IsTerminal = func() bool { return true }
 	if code := h.run(t, "org", "invitation", "collaborators"); code != 0 || !strings.Contains(h.out.String(), "No collaborators found.") || !strings.Contains(h.stderr.String(), "No GitHub account is linked to your Avrea account") {
 		t.Fatal(code, h.out, h.stderr)
 	}
@@ -559,11 +585,16 @@ func newInviteeHarness(t *testing.T, handler func(manageRequest) manageReply) *m
 // invitation reaches the API and nothing else.
 func TestOrgInvitationAnswersWithoutAnOrganization(t *testing.T) {
 	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}
+	h := newInviteeHarness(t, receivedAPI(t, rows, nil))
+	h.d.IsTerminal = func() bool { return true }
+	if code := h.run(t, "org", "invitation", "received"); code != 0 || !strings.Contains(h.out.String(), "| Acme (acme)") {
+		t.Fatal(code, h.out, h.stderr)
+	}
 	for _, tt := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"received"}, "Acme (acme)"},
+		{[]string{"received"}, "invitation_id\torganization_id\torganization_name\torganization_slug\trole\texpires_at\n" + invitationA + "\t" + otherOrg + "\tAcme\tacme\tuser\t2026-11-27T10:00:00Z\n"},
 		{[]string{"received", "--json", "*"}, `"organization_slug": "acme"`},
 		{[]string{"accept", "acme"}, "Joined Acme (acme) as user.\nRun `avr config set org acme` to make it your default organization."},
 		{[]string{"accept", invitationA, "--json", "*"}, `"invitation_id": "` + invitationA + `"`},
@@ -756,6 +787,33 @@ func TestOrgInvitationAnswerRefusesAnIDInAnotherCase(t *testing.T) {
 	h := newInviteeHarness(t, receivedAPI(t, []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}, nil))
 	if code := h.run(t, "org", "invitation", "accept", "ACME"); code != 0 || fmt.Sprint(writes(h)) != "[POST "+receivedPath+"/"+invitationA+"/accept]" {
 		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
+// A reader that stops early, such as head, ends a listing without an error.
+func TestListingsEndQuietlyWhenTheReaderCloses(t *testing.T) {
+	collaborators := governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		if r.method != "GET" || r.path != collaboratorPath {
+			return manageReply{}, false
+		}
+		row := map[string]any{"login": "octocat", "github_user_id": "583231", "highest_permission": "write", "repository_count": 3, "pending_invitation_id": nil}
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": []map[string]any{row}, "pagination": map[string]any{"next_cursor": nil},
+			"completeness": map[string]any{"viewer_github_linked": true, "unsynced_repository_count": 0}})}, true
+	})
+	held := []map[string]any{storedGrant(1, groupPlatform, "repository", nil, "read")}
+	for _, c := range []struct {
+		h    *manageHarness
+		args []string
+	}{
+		{newManageHarness(t, managePersonal, invitationAPI(t, nil)), []string{"org", "invitation", "list"}},
+		{newManageHarness(t, managePersonal, collaborators), []string{"org", "invitation", "collaborators"}},
+		{newInviteeHarness(t, receivedAPI(t, []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}, nil)), []string{"org", "invitation", "received"}},
+		{newManageHarness(t, managePersonal, grantFixture{held: held}.api(t)), []string{"group", "grant", "list", "Acme/Platform"}},
+	} {
+		c.h.d.Out = apiClosedOutput{}
+		if code := c.h.run(t, c.args...); code != 0 || c.h.stderr.Len() != 0 {
+			t.Fatal(c.args, code, c.h.stderr)
+		}
 	}
 }
 
