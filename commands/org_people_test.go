@@ -737,6 +737,28 @@ func TestOrgInvitationAnswerReadsAnOrganizationIDAsAnID(t *testing.T) {
 	}
 }
 
+// An ID in another letter case is not an ID, and must not fall through to
+// an organization that took the ID as its slug.
+func TestOrgInvitationAnswerRefusesAnIDInAnotherCase(t *testing.T) {
+	for _, row := range []map[string]any{
+		received(invitationA, otherOrg, invitationB, "Lookalike"),
+		received(invitationB, inspectionOrg, otherOrg, "Lookalike"),
+	} {
+		value := strings.ToUpper(fieldText(row, "organization_slug"))
+		for _, verb := range [][]string{{"accept", value}, {"decline", value, "--yes"}} {
+			h := newInviteeHarness(t, receivedAPI(t, []map[string]any{row}, nil))
+			if code := h.run(t, append([]string{"org", "invitation"}, verb...)...); code != 2 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "IDs are lowercase") || strings.Contains(h.stderr.String(), value) {
+				t.Fatal(verb, code, h.operations(), h.stderr)
+			}
+		}
+	}
+	// A slug that is no ID still matches in any case.
+	h := newInviteeHarness(t, receivedAPI(t, []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}, nil))
+	if code := h.run(t, "org", "invitation", "accept", "ACME"); code != 0 || fmt.Sprint(writes(h)) != "[POST "+receivedPath+"/"+invitationA+"/accept]" {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
 // A user ID is found in the member list; a verified email needs no list.
 func TestOrgMembersChangeReadsTheListOnlyForAUserID(t *testing.T) {
 	for value, lists := range map[string]int{memberAda: 1, "ada@example.test": 0} {

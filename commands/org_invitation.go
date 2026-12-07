@@ -513,8 +513,13 @@ func receivedInvitation(rows []map[string]any, value string) (map[string]any, er
 		return nil, &ExitError{2, "Error: Invalid value for 'INVITATION': expected an invitation ID or the organization's slug."}
 	}
 	// A value shaped like an invitation or organization ID names only what
-	// that ID names, even when an organization has taken it as its slug.
+	// that ID names, even when an organization has taken it as its slug. In
+	// another letter case it is no ID, and a slug matches in any case, so it
+	// is refused rather than matched against slugs.
 	byInvitation, byOrganization := invitationIDPattern().MatchString(value), organizationIDPattern().MatchString(value)
+	if miscasedID(value, invitationIDPattern, organizationIDPattern) {
+		return nil, &ExitError{2, "Error: Invalid value for 'INVITATION': IDs are lowercase. Pass the ID as " + receivedInvitationsCommand + " shows it."}
+	}
 	var matches []map[string]any
 	for _, row := range rows {
 		if fieldText(row, "invitation_id") == value || (!byInvitation && fieldText(row, "organization_id") == value) ||
