@@ -138,3 +138,154 @@ func TestDiagnosticsAvreaCIRunUsesWorkflowIDBaseline(t *testing.T) {
 		t.Fatal(baseline, report["warnings"])
 	}
 }
+
+func diagnosticsJobsServer(t *testing.T, jobs []any) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		response := map[string]any{"data": []any{}}
+		switch {
+		case strings.HasSuffix(r.URL.Path, inspectionRun):
+			response["data"] = map[string]any{"run_id": inspectionRun, "created_at": "2026-01-01T00:00:00Z", "status": "in_progress"}
+		case strings.HasSuffix(r.URL.Path, "/jobs"):
+			response["data"] = jobs
+		}
+		_ = json.NewEncoder(w).Encode(response)
+	}))
+}
+
+func diagnosticsStepServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	step := func(name, status string, conclusion any) map[string]any {
+		return map[string]any{"name": name, "status": status, "conclusion": conclusion}
+	}
+	passed := func(name string, seconds int) map[string]any {
+		s := step(name, "completed", "success")
+		s["started_at"], s["completed_at"] = "2026-01-01T00:00:00Z", time.Date(2026, 1, 1, 0, 0, seconds, 0, time.UTC).Format(time.RFC3339)
+		return s
+	}
+	return diagnosticsJobsServer(t, []any{
+		map[string]any{
+			"job_id": inspectionJob, "job_name": "build", "state": "completed", "conclusion": "failure", "running_on_avrea": false,
+			"steps": []any{
+				step("Set up job", "completed", "success"),
+				step("Lint", "completed", "skipped"),
+				step("Compile", "completed", "failure"),
+				step("Upload", "completed", "cancelled"),
+			},
+		},
+		map[string]any{
+			"job_id": "job-019a0000000070008000000000000006", "job_name": "test", "state": "in_progress", "conclusion": nil, "running_on_avrea": false,
+			"steps": []any{
+				step("Set up job", "completed", "success"),
+				step("Run tests", "in_progress", nil),
+				step("Report", "queued", nil),
+			},
+		},
+		map[string]any{
+			"job_id": "job-019a0000000070008000000000000007", "job_name": "package", "state": "completed", "conclusion": "success", "running_on_avrea": false,
+			"started_at": "2026-01-01T00:00:00Z", "completed_at": "2026-01-01T00:06:40Z",
+			"steps": []any{
+				passed("Checkout", 2),
+				passed("Restore cache", 40),
+				passed("Build", 300),
+				passed("Sign", 1),
+				passed("Upload", 20),
+			},
+		},
+		map[string]any{
+			"job_id": "job-019a0000000070008000000000000008", "job_name": "shards", "state": "completed", "conclusion": "success", "running_on_avrea": false,
+			"started_at": "2026-01-01T00:00:00Z", "completed_at": "2026-01-01T00:01:40Z",
+			"steps": []any{
+				passed("Shard 1", 20),
+				passed("Shard 2", 30),
+				passed("Shard 3", 25),
+				passed("Shard 4", 15),
+			},
+		},
+	})
+}
+
+func TestDiagnosticsReportOmitsStepsThatDoNotExplainTheRun(t *testing.T) {
+	d, stdout, stderr := testDeps(t)
+	server := diagnosticsStepServer(t)
+	defer server.Close()
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: server.URL, Token: "avr_fixture", Org: inspectionOrg}, nil
+	}
+	if code := Execute(t.Context(), []string{"run", "diagnose", inspectionRun, "--json"}, d); code != 0 {
+		t.Fatal(code, stderr)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if bounds := diagnosticObject(report["bounds"]); bounds["max_slow_steps"] != float64(3) || bounds["slow_step_share"] != 0.1 {
+		t.Fatal(bounds)
+	}
+	jobs := objectList(report["jobs"])
+	if len(jobs) != 4 {
+		t.Fatal(jobs)
+	}
+	for i, want := range []struct {
+		names   []string
+		omitted float64
+	}{{[]string{"Compile", "Upload"}, 2}, {[]string{"Run tests"}, 2}, {[]string{"Restore cache", "Build"}, 3}, {[]string{"Shard 1", "Shard 2", "Shard 3"}, 1}} {
+		names := []string{}
+		for _, entry := range objectList(jobs[i]["steps"]) {
+			names = append(names, fieldText(diagnosticObject(entry["step"]), "name"))
+		}
+		if strings.Join(names, ",") != strings.Join(want.names, ",") || jobs[i]["steps_omitted"] != want.omitted || jobs[i]["steps_truncated"] != false {
+			t.Fatal(i, names, jobs[i]["steps_omitted"], jobs[i]["steps_truncated"])
+		}
+	}
+}
+
+func TestDiagnosticsTextNamesOnlyFailedSteps(t *testing.T) {
+	d, stdout, stderr := testDeps(t)
+	server := diagnosticsStepServer(t)
+	defer server.Close()
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: server.URL, Token: "avr_fixture", Org: inspectionOrg}, nil
+	}
+	if code := Execute(t.Context(), []string{"run", "diagnose", inspectionRun}, d); code != 0 {
+		t.Fatal(code, stderr)
+	}
+	out := stdout.String()
+	for _, want := range []string{"Failed step: Compile", "Failed step: Upload", "Slow step: Restore cache", "Slow step: Build", "Slow step: Shard 2"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, unwanted := range []string{"Set up job", "Lint", "Run tests", "Report", "Checkout", "Sign", "Slow step: Upload", "Shard 4"} {
+		if strings.Contains(out, unwanted) {
+			t.Fatalf("unexpected %q in:\n%s", unwanted, out)
+		}
+	}
+}
+
+func TestDiagnosticsCountsOmittedStepsPastTheStepBound(t *testing.T) {
+	d, stdout, stderr := testDeps(t)
+	steps := []any{}
+	for range diagnosticMaxSteps + 1 {
+		steps = append(steps, map[string]any{"name": "Cancelled", "status": "completed", "conclusion": "cancelled"})
+	}
+	steps = append(steps, map[string]any{"name": "Cleanup", "status": "completed", "conclusion": "skipped"})
+	server := diagnosticsJobsServer(t, []any{map[string]any{
+		"job_id": inspectionJob, "job_name": "build", "state": "completed", "conclusion": "cancelled", "running_on_avrea": false, "steps": steps,
+	}})
+	defer server.Close()
+	d.LoadConfig = func() (config.Config, error) {
+		return config.Config{Host: server.URL, Token: "avr_fixture", Org: inspectionOrg}, nil
+	}
+	if code := Execute(t.Context(), []string{"run", "diagnose", inspectionRun, "--json"}, d); code != 0 {
+		t.Fatal(code, stderr)
+	}
+	var report map[string]any
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	job := objectList(report["jobs"])[0]
+	if len(objectList(job["steps"])) != diagnosticMaxSteps || job["steps_truncated"] != true || job["steps_omitted"] != float64(1) {
+		t.Fatal(len(objectList(job["steps"])), job["steps_truncated"], job["steps_omitted"])
+	}
+}

@@ -184,7 +184,7 @@ What the agent needs to know:
 - **Discovery:** `avr --help`, `avr <command> --help`, the [command reference](https://docs.avrea.com/cli/reference/) and its machine-readable form, [`docs/reference.json`](https://github.com/avrea-com/cli/blob/main/docs/reference.json). `avr api <endpoint>` calls any Avrea API endpoint the CLI does not cover yet.
 
 ```sh
-avr run diagnose <run> --json                         # start here for a failed or slow run
+avr run diagnose <run>                                # start here for a failed or slow run
 avr run view <run> --log-failed                       # failed steps only
 avr tests <run> --all-jobs --status failed            # failed tests across the run's jobs
 avr run watch <run> --exit-status                     # wait for a run; its result becomes the exit code

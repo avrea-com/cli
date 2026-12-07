@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,8 @@ import (
 
 const diagnosticMaxJobs = 100
 const diagnosticMaxSteps = 1000
+const diagnosticMaxSlowSteps = 3
+const diagnosticSlowStepShare = 0.1
 const diagnosticMaxLogJobs = 10
 const diagnosticMaxLogLines = 100
 const diagnosticMaxLogBytes = 25 * 1024
@@ -353,6 +356,48 @@ func diagnosticBaseline(future <-chan diagnosticResult, start, end time.Time, wa
 	return data
 }
 
+// A report carries the steps that explain a run: the one still running, those
+// that did not pass, and the passed steps that ran longest. The other passed
+// steps and the skipped and not yet started ones are counted in
+// steps_omitted; `avr job view` lists every step.
+func diagnosticStepReported(step map[string]any) bool {
+	switch step["conclusion"] {
+	case nil:
+		return step["status"] == "in_progress"
+	case "success", "skipped":
+		return false
+	default:
+		return true
+	}
+}
+
+// diagnosticSlowestSteps returns the indexes of the passed steps that took at
+// least diagnosticSlowStepShare of the job's run time, longest first and at
+// most diagnosticMaxSlowSteps of them.
+func diagnosticSlowestSteps(steps []any, jobRun time.Duration) map[int]bool {
+	type candidate struct {
+		index   int
+		elapsed time.Duration
+	}
+	candidates := []candidate{}
+	for i, raw := range steps {
+		step := diagnosticObject(raw)
+		started, completed := diagnosticTime(step["started_at"]), diagnosticTime(step["completed_at"])
+		if step["conclusion"] != "success" || started == nil || completed == nil || jobRun <= 0 {
+			continue
+		}
+		if elapsed := completed.Sub(*started); float64(elapsed) >= diagnosticSlowStepShare*float64(jobRun) {
+			candidates = append(candidates, candidate{i, elapsed})
+		}
+	}
+	slices.SortStableFunc(candidates, func(a, b candidate) int { return cmp.Compare(b.elapsed, a.elapsed) })
+	slowest := map[int]bool{}
+	for _, c := range candidates[:min(len(candidates), diagnosticMaxSlowSteps)] {
+		slowest[c.index] = true
+	}
+	return slowest
+}
+
 func buildRunDiagnostics(ctx context.Context, d Dependencies, api *client.Client, org string, run map[string]any) (map[string]any, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -487,15 +532,28 @@ func buildRunDiagnostics(ctx context.Context, d Dependencies, api *client.Client
 			diagnosticWarning(&warnings, "job_clock_skew", "jobs", "A job timestamp regression prevented one or more timing calculations.", jobID)
 		}
 		rawSteps, _ := job["steps"].([]any)
-		selected := rawSteps[:min(remaining, len(rawSteps))]
-		stepsTruncated := len(selected) < len(rawSteps)
-		remaining -= len(selected)
 		steps := []any{}
-		for _, raw := range selected {
+		stepsTruncated, stepsOmitted := false, 0
+		var jobRun time.Duration
+		if seconds, ok := timing["execution_seconds"].(json.Number); ok {
+			f, _ := seconds.Float64()
+			jobRun = time.Duration(f * float64(time.Second))
+		}
+		slowest := diagnosticSlowestSteps(rawSteps, jobRun)
+		for i, raw := range rawSteps {
 			step, ok := raw.(map[string]any)
 			if !ok {
 				continue
 			}
+			if !diagnosticStepReported(step) && !slowest[i] {
+				stepsOmitted++
+				continue
+			}
+			if remaining == 0 {
+				stepsTruncated = true
+				continue
+			}
+			remaining--
 			timing, skew := diagnosticTiming(nil, step["started_at"], step["completed_at"], run["started_at"], generated, step["status"] == "completed", "completed_at")
 			if skew {
 				diagnosticWarning(&warnings, "step_clock_skew", "steps", "A step timestamp regression prevented one or more timing calculations.", jobID)
@@ -511,11 +569,11 @@ func buildRunDiagnostics(ctx context.Context, d Dependencies, api *client.Client
 				withoutSteps[key] = value
 			}
 		}
-		entries = append(entries, map[string]any{"job": withoutSteps, "timing": timing, "steps": steps, "steps_truncated": stepsTruncated, "metrics": metrics[jobID], "failed_logs": logs[jobID]})
+		entries = append(entries, map[string]any{"job": withoutSteps, "timing": timing, "steps": steps, "steps_omitted": stepsOmitted, "steps_truncated": stepsTruncated, "metrics": metrics[jobID], "failed_logs": logs[jobID]})
 	}
 	return map[string]any{
 		"generated_at": diagnosticISO(generated), "complete": len(warnings) == 0,
-		"bounds": map[string]any{"max_jobs": diagnosticMaxJobs, "max_steps": diagnosticMaxSteps, "max_log_jobs": diagnosticMaxLogJobs, "max_log_lines_per_job": diagnosticMaxLogLines, "max_log_bytes_per_job": diagnosticMaxLogBytes, "baseline_days": diagnosticBaselineDays},
+		"bounds": map[string]any{"max_jobs": diagnosticMaxJobs, "max_steps": diagnosticMaxSteps, "max_slow_steps": diagnosticMaxSlowSteps, "slow_step_share": diagnosticSlowStepShare, "max_log_jobs": diagnosticMaxLogJobs, "max_log_lines_per_job": diagnosticMaxLogLines, "max_log_bytes_per_job": diagnosticMaxLogBytes, "baseline_days": diagnosticBaselineDays},
 		"run":    run, "timing": runTiming, "jobs": entries, "jobs_truncated": truncated, "baseline": baseline, "warnings": warnings,
 	}, nil
 }

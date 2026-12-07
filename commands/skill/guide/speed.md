@@ -4,7 +4,7 @@
 avr status --repo owner/name --since 7d
 avr workflow list --repo owner/name
 avr workflow view <workflow> --repo owner/name
-avr run diagnose <run> --json
+avr run diagnose <run>
 avr cache usage --repo owner/name
 ```
 
