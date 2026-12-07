@@ -129,18 +129,35 @@ func undeterminedRepository() error {
 	return &ExitError{1, "Error: Could not determine repository. Run from a git directory, pass --repo <org/name>, or set AVR_REPO."}
 }
 
+// miscasedWorkflowID refuses an identifier that is a workflow ID once
+// lowercased. IDs are lowercase and names match in any case, so such a value
+// would otherwise be matched against display and file names.
+func miscasedWorkflowID(identifier string) error {
+	if miscasedID(identifier, workflowIDPattern) {
+		return &ExitError{2, "Error: Invalid value for 'WORKFLOW': IDs are lowercase. Pass the ID as `avr workflow list --json workflow_id` shows it."}
+	}
+	return nil
+}
+
 func lookupWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier string) (map[string]any, error) {
-	return findWorkflow(ctx, cfg, api, org, repo, identifier, false)
+	return findWorkflow(ctx, cfg, api, org, repo, identifier, "", false)
 }
 
 // findWorkflow returns the repository's workflow identifier names: by ID,
 // GitHub ID or whole path, else by display name, else by file name. With
 // exact, an identifier that is one workflow's display name and another's file
 // name is ambiguous, where a read takes the display name: a change must not
-// guess between them.
-func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier string, exact bool) (map[string]any, error) {
+// guess between them. A provider limits the search to that CI provider's
+// workflows.
+func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, org, repo, identifier, provider string, exact bool) (map[string]any, error) {
+	if err := miscasedWorkflowID(identifier); err != nil {
+		return nil, err
+	}
 	var rows []map[string]any
 	query := url.Values{}
+	if provider != "" {
+		query.Set("ci_provider", provider)
+	}
 	for range 50 {
 		page, err := api.RepositoryWorkflows(ctx, org, repo, query)
 		if err != nil {
@@ -158,7 +175,7 @@ func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, or
 		query.Set("cursor", page.NextCursor)
 	}
 	safe := output.CellText(identifier)
-	if strings.HasPrefix(identifier, "wfl-") {
+	if workflowIDPattern().MatchString(identifier) {
 		for _, wf := range rows {
 			if fieldText(wf, "workflow_id") == identifier {
 				return wf, nil
@@ -205,6 +222,11 @@ func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, or
 		}
 	}
 	if len(matches) == 0 {
+		if provider != "" {
+			// The listing shows every provider's workflows that have run, so
+			// say which were searched.
+			return nil, &ExitError{1, fmt.Sprintf("Error: Workflow '%s' not found among the repository's %s workflows. Run 'avr workflow list --repo <repo> --since all --limit 1000 --json name,path,ci_provider' to see the provider of each workflow that has run.", safe, provider)}
+		}
 		return nil, &ExitError{1, fmt.Sprintf("Error: Workflow '%s' not found. Run 'avr workflow list --repo <repo>' to see available workflows.", safe)}
 	}
 	if len(matches) > 1 {
@@ -218,18 +240,21 @@ func findWorkflow(ctx context.Context, cfg config.Config, api *client.Client, or
 }
 
 // resolveWorkflow returns the ID of the workflow identifier names. A workflow
-// ID (wfl-...) is used as is and needs no repository; any other identifier is
-// looked up in repo, or in the repository of the Git checkout, as findWorkflow
-// does with exact.
-func resolveWorkflow(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, identifier string, exact bool) (string, error) {
-	if strings.HasPrefix(identifier, "wfl-") {
+// ID is used as is and needs no repository; any other identifier is looked up
+// in repo, or in the repository of the Git checkout, as findWorkflow does
+// with provider and exact.
+func resolveWorkflow(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org, repo, identifier, provider string, exact bool) (string, error) {
+	if workflowIDPattern().MatchString(identifier) {
 		return identifier, nil
+	}
+	if err := miscasedWorkflowID(identifier); err != nil {
+		return "", err
 	}
 	repository, err := requiredWorkflowRepo(ctx, d, cfg, api, org, repo)
 	if err != nil {
 		return "", err
 	}
-	wf, err := findWorkflow(ctx, cfg, api, org, repository, identifier, exact)
+	wf, err := findWorkflow(ctx, cfg, api, org, repository, identifier, provider, exact)
 	if err != nil {
 		return "", err
 	}
@@ -265,7 +290,7 @@ func newWorkflowView(d Dependencies) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		workflow, err := resolveWorkflow(cmd.Context(), d, cfg, api, id, repo, args[0], false)
+		workflow, err := resolveWorkflow(cmd.Context(), d, cfg, api, id, repo, args[0], "", false)
 		if err != nil {
 			return err
 		}

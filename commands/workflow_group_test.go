@@ -347,3 +347,79 @@ func TestWorkflowGroupRefusesANameThatIsAnotherWorkflowsFile(t *testing.T) {
 		}
 	}
 }
+
+// Only a GitHub Actions workflow takes a group, so a file both providers
+// have names the GitHub one, and the lookup asks for that provider alone.
+func TestWorkflowGroupResolvesAmongGitHubActionsWorkflows(t *testing.T) {
+	otherRoute := "/orgs/" + inspectionOrg + "/workflows/" + workflowOther + "/attribution-context"
+	api := governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		switch {
+		case r.method == "GET" && r.path == repoWorkflows:
+			rows := []any{
+				map[string]any{"ci_provider": "github_actions", "workflow_id": workflowCI, "name": "Platform", "path": ".github/workflows/actions-platform.yml", "repository_full_name": "acme/web"},
+				map[string]any{"ci_provider": "github_actions", "workflow_id": workflowOther, "name": "Nightly", "path": ".github/workflows/wfl-nightly.yml", "repository_full_name": "acme/web"},
+			}
+			if r.query.Get("ci_provider") != "github_actions" {
+				rows = append(rows,
+					map[string]any{"ci_provider": "avrea_ci", "workflow_id": "wfl-019a0000000070008000000000000049", "name": "Platform", "path": ".avrea/workflows/actions-platform.yml", "repository_full_name": "acme/web"},
+					map[string]any{"ci_provider": "avrea_ci", "workflow_id": "wfl-019a000000007000800000000000004a", "name": "Deploy", "path": ".avrea/workflows/deploy.yml", "repository_full_name": "acme/web"})
+			}
+			return manageReply{200, nil, manageJSON(t, map[string]any{"data": rows, "pagination": map[string]any{"next_cursor": nil}})}, true
+		case r.method == "PUT" && (r.path == workflowGroupRoute || r.path == otherRoute):
+			id := workflowCI
+			if r.path == otherRoute {
+				id = workflowOther
+			}
+			return manageReply{200, nil, manageJSON(t, map[string]any{"data": workflowAnswer(id, r.body["group_id"])})}, true
+		}
+		return manageReply{}, false
+	})
+	for _, verb := range [][]string{{"set", "actions-platform.yml", groupPlatform}, {"clear", "actions-platform.yml"}, {"clear", "Platform"}} {
+		h := newManageHarness(t, managePersonal, api)
+		code := h.run(t, append(append([]string{"workflow", "group"}, verb...), "--repo", manageRepoA)...)
+		if code != 0 || fmt.Sprint(writes(h)) != "[PUT "+workflowGroupRoute+"]" {
+			t.Fatal(verb, code, h.operations(), h.stderr)
+		}
+	}
+	// A file name that starts like a workflow ID is still a file name.
+	h := newManageHarness(t, managePersonal, api)
+	if code := h.run(t, "workflow", "group", "clear", "wfl-nightly.yml", "--repo", manageRepoA); code != 0 || fmt.Sprint(writes(h)) != "[PUT "+otherRoute+"]" {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	// A workflow only another provider has is not found, in one lookup of
+	// GitHub Actions workflows, and the refusal says which were searched.
+	h = newManageHarness(t, managePersonal, api)
+	code := h.run(t, "workflow", "group", "clear", "Deploy", "--repo", manageRepoA)
+	lookups := requestsTo(h, "GET", repoWorkflows)
+	if code != 1 || len(writes(h)) != 0 || len(lookups) != 1 || lookups[0].query.Get("ci_provider") != "github_actions" ||
+		!strings.Contains(h.stderr.String(), "not found among the repository's github_actions workflows") {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
+// A workflow ID in another letter case is not an ID, and must not fall
+// through to a workflow that has the ID as its name.
+func TestWorkflowGroupRefusesAnIDInAnotherCase(t *testing.T) {
+	otherRoute := "/orgs/" + inspectionOrg + "/workflows/" + workflowOther + "/attribution-context"
+	api := governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		switch {
+		case r.method == "GET" && r.path == repoWorkflows:
+			rows := []any{
+				map[string]any{"ci_provider": "github_actions", "workflow_id": workflowCI, "name": "CI", "path": ".github/workflows/ci.yml", "repository_full_name": "acme/web"},
+				map[string]any{"ci_provider": "github_actions", "workflow_id": workflowOther, "name": workflowCI, "path": ".github/workflows/lookalike.yml", "repository_full_name": "acme/web"},
+			}
+			return manageReply{200, nil, manageJSON(t, map[string]any{"data": rows, "pagination": map[string]any{"next_cursor": nil}})}, true
+		case r.method == "PUT" && (r.path == workflowGroupRoute || r.path == otherRoute):
+			return manageReply{200, nil, manageJSON(t, map[string]any{"data": workflowAnswer(workflowOther, r.body["group_id"])})}, true
+		}
+		return manageReply{}, false
+	})
+	value := "wfl-" + strings.ToUpper(strings.TrimPrefix(workflowCI, "wfl-"))
+	for _, verb := range [][]string{{"set", value, groupPlatform}, {"clear", value}} {
+		h := newManageHarness(t, managePersonal, api)
+		code := h.run(t, append(append([]string{"workflow", "group"}, verb...), "--repo", manageRepoA)...)
+		if code != 2 || len(writes(h)) != 0 || !strings.Contains(h.stderr.String(), "IDs are lowercase") {
+			t.Fatal(verb, code, h.operations(), h.stderr)
+		}
+	}
+}
