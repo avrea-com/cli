@@ -178,6 +178,12 @@ func (s *Store) Write(h Hosts) error {
 }
 
 func (s *Store) Set(host, key, value string) error {
+	return s.SetFields(host, map[string]string{key: value})
+}
+
+// SetFields stores several fields of one host in a single write, so that
+// fields describing each other cannot be saved one without the other.
+func (s *Store) SetFields(host string, fields map[string]string) error {
 	h, err := s.readForMutation()
 	if err != nil {
 		return err
@@ -190,8 +196,10 @@ func (s *Store) Set(host, key, value string) error {
 		entry = make(map[string]any)
 		h.Entries[host] = entry
 	}
-	entry[key] = value
-	if key == "token" && h.DefaultHost == "" {
+	for key, value := range fields {
+		entry[key] = value
+	}
+	if _, ok := fields["token"]; ok && h.DefaultHost == "" {
 		h.DefaultHost = host
 	}
 	return s.Write(h)

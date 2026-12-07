@@ -31,7 +31,8 @@ If a command exits with status 4 and `AVR_TOKEN` is set, signing in does not
 help, because the token takes precedence: report the error and stop.
 Otherwise start `avr auth device-login --no-qr` in the background (it waits
 for approval), read the link and code from its output, ask the user to open
-the link and approve, then wait for the command to exit. When no user can
+the link and approve (on their own machine it may already be open in their
+browser), then wait for the command to exit. When no user can
 approve, as in a scheduled or cloud session, report that `AVR_TOKEN` must be
 set to a personal access token or service token in the environment.
 

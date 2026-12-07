@@ -277,6 +277,10 @@ func TestAuthStatusFieldDiscoveryByCredential(t *testing.T) {
 				t.Errorf("%s: field %s listed=%v", token, field, listed)
 			}
 		}
+		// Only a sign-in on this machine stores an API key with its time.
+		if listed := strings.Contains(out.String(), "  signed_in_at\n"); listed != (config.Kind(token) == config.APIKey) {
+			t.Errorf("%s: field signed_in_at listed=%v", token, listed)
+		}
 	}
 }
 

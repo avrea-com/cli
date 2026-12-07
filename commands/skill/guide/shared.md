@@ -20,7 +20,8 @@ Once per session, before any other command:
    - Otherwise start `avr auth device-login --no-qr` in the background or with
      a timeout of several minutes. It prints a link and a code, then waits.
      Give both to the user to approve on any device, and wait for the command
-     to exit; it saves the credential itself. Never ask for a password or
+     to exit; it saves the credential itself. On the user's own machine the
+     link may already be open in their browser. Never ask for a password or
      token in the conversation.
 3. Run `avr config list` to see the host, organization and default repository,
    with where each comes from.
