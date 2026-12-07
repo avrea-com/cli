@@ -278,7 +278,12 @@ func serviceTokenDescription(path string) docgen.Description {
 				"minute, or 31 per VM it may own when that is more, up to 600. Commands\n" +
 				"that need a person, such as avr feedback, refuse it, and avr auth logout\n" +
 				"does not revoke it: unset AVR_TOKEN instead. After a suspected leak,\n" +
-				"revoke-all revokes every service token of the organization.\n",
+				"revoke-all revokes every service token of the organization.\n" +
+				"\n" +
+				"With token-authenticated builds enabled, --max-owned-vms also permits\n" +
+				"avr build. Customer VMs and active builder sessions share the same\n" +
+				"limit. Revoking the token stops its builders. Rotating its secret\n" +
+				"preserves them.\n",
 			Short:    "Create and manage the organization's service tokens.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,

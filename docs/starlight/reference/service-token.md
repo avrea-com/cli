@@ -32,6 +32,11 @@ that need a person, such as avr feedback, refuse it, and avr auth logout
 does not revoke it: unset AVR_TOKEN instead. After a suspected leak,
 revoke-all revokes every service token of the organization.
 
+With token-authenticated builds enabled, --max-owned-vms also permits
+avr build. Customer VMs and active builder sessions share the same
+limit. Revoking the token stops its builders. Rotating its secret
+preserves them.
+
 ## Subcommands
 
 ### `avr service-token create`

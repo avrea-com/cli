@@ -32,6 +32,8 @@ Like `docker build`, a single-platform build without --push or --output is loade
 Multi-platform builds create one builder session per architecture and require --push or --output (a manifest list cannot be loaded into the local docker daemon).
 .PP
 The builder sessions are deleted when the build exits, also on Ctrl-C. `avr builder list` shows sessions a killed client left behind.
+.PP
+When token-authenticated builds are enabled for your organization, a token with VM creation permission can run `avr build`. Each requested platform uses one VM creation or active VM slot under the token's existing limit. The token can list, inspect, and stop its own builder sessions. Attaching a repository requires read access to that repository. The build inherits the token's cache and package restrictions.
 .SH ARGUMENTS
 .TP
 [\fIBUILDX_ARGS...\fR]

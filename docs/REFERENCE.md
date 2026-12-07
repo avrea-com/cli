@@ -1352,6 +1352,14 @@ local docker daemon).
 The builder sessions are deleted when the build exits, also on Ctrl-C.
 `avr builder list` shows sessions a killed client left behind.
 
+When token-authenticated builds are enabled for your organization, a
+token with VM creation permission can run `avr build`. Each requested
+platform uses one VM creation or active VM slot under the token's
+existing limit. The token can list, inspect, and stop its own builder
+sessions. Attaching a repository requires read access to that
+repository. The build inherits the token's cache and package
+restrictions.
+
 **Arguments**
 
 - `[BUILDX_ARGS...]`
@@ -2469,6 +2477,9 @@ It acts as you and stops working when you leave the organization. For
 automation that must outlive a person, use a service token, which
 belongs to a group: see avr service-token.
 
+With token-authenticated builds enabled, --allow-vm-create also permits
+avr build. Each platform counts toward the token's VM limit.
+
 #### `avr token create`
 
 Create a personal access token and print its credential.
@@ -2634,6 +2645,11 @@ minute, or 31 per VM it may own when that is more, up to 600. Commands
 that need a person, such as avr feedback, refuse it, and avr auth logout
 does not revoke it: unset AVR_TOKEN instead. After a suspected leak,
 revoke-all revokes every service token of the organization.
+
+With token-authenticated builds enabled, --max-owned-vms also permits
+avr build. Customer VMs and active builder sessions share the same
+limit. Revoking the token stops its builders. Rotating its secret
+preserves them.
 
 #### `avr service-token create`
 
