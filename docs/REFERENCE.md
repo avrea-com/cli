@@ -248,6 +248,11 @@ failed-job log tails, queue/execution timings, runner metrics, and a
 prior-success workflow baseline. RUN already selects the run; --repo only
 checks that the run belongs to that repository.
 
+For each job the report names the steps that did not pass and up to three
+passed steps that each took at least a tenth of the job's run time. With
+--json it also has the running step, and `steps_omitted` counts the rest;
+`avr job view` lists every step.
+
 **Examples**
 
 ```sh

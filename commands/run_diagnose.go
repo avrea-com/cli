@@ -145,10 +145,14 @@ func renderRunDiagnostics(d Dependencies, report map[string]any) string {
 		lines = append(lines, "  "+d.indicator(job, "state")+" "+d.paint(diagnosticDefaultText(job, "job_name", "?"), "1")+suffix(entry["timing"]))
 		for _, stepEntry := range objectList(entry["steps"]) {
 			step := diagnosticObject(stepEntry["step"])
-			if step["conclusion"] == nil || step["conclusion"] == "success" || step["conclusion"] == "skipped" {
+			label := "Failed step: "
+			switch step["conclusion"] {
+			case nil:
 				continue
+			case "success":
+				label = "Slow step: "
 			}
-			lines = append(lines, "    Failed step: "+diagnosticDefaultText(step, "name", "?")+suffix(stepEntry["timing"]))
+			lines = append(lines, "    "+label+diagnosticDefaultText(step, "name", "?")+suffix(stepEntry["timing"]))
 		}
 		sources := diagnosticObject(diagnosticObject(entry["metrics"])["sources"])
 		for _, source := range diagnosticSources {

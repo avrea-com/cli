@@ -35,6 +35,11 @@ func runDescription(path string) docgen.Description {
 				"prior-success workflow baseline. RUN already selects the run; --repo only\n" +
 				"checks that the run belongs to that repository.\n" +
 				"\n" +
+				"For each job the report names the steps that did not pass and up to three\n" +
+				"passed steps that each took at least a tenth of the job's run time. With\n" +
+				"--json it also has the running step, and `steps_omitted` counts the rest;\n" +
+				"`avr job view` lists every step.\n" +
+				"\n" +
 				"\b\n" +
 				"Examples:\n" +
 				"    avr run diagnose run-019e5a2e474e71c297e452279d4bcdea\n" +

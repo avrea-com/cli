@@ -24,10 +24,10 @@ avr log search --repo owner/name --query "<error text>" --level error
 avr artifact list owner/name --run-id <run>
 ```
 
-- `run diagnose` combines failed steps, log tails, queue and execution
-  timings, runner metrics and a baseline from earlier successful runs. Start
-  there. `--json` adds every step of every job and is many times larger; use
-  it only for a field the text leaves out.
+- `run diagnose` combines failed steps, each job's slowest steps, log tails,
+  queue and execution timings, runner metrics and a baseline from earlier
+  successful runs. Start there. `--json` adds each job's details and is many
+  times larger; use it only for a field the text leaves out.
 - `tests list <run> --all-jobs` reads every job of the run; `--job <name>`
   reads one. A failed test is data, not a command error. A listing returns at
   most `--limit` results; when it reports a continuation cursor, continue with
