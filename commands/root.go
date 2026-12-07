@@ -274,6 +274,8 @@ func closedPipeDisplay(c *cobra.Command) bool {
 		"avr sbom packages", "avr sbom vulnerabilities", "avr log search",
 		"avr audit events list", "avr org install list", "avr org saml show",
 		"avr org domain list", "avr billing invoice list", "avr billing invoice show",
+		"avr org invitation list", "avr org invitation collaborators", "avr org invitation received",
+		"avr group grant list",
 		"avr skill show":
 		return true
 	}

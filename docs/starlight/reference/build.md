@@ -60,6 +60,14 @@ local docker daemon).
 The builder sessions are deleted when the build exits, also on Ctrl-C.
 `avr builder list` shows sessions a killed client left behind.
 
+When token-authenticated builds are enabled for your organization, a
+token with VM creation permission can run `avr build`. Each requested
+platform uses one VM creation or active VM slot under the token's
+existing limit. The token can list, inspect, and stop its own builder
+sessions. Attaching a repository requires read access to that
+repository. The build inherits the token's cache and package
+restrictions.
+
 **Arguments**
 
 - <code class="cli-arg">[BUILDX_ARGS...]</code>

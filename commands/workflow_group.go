@@ -47,7 +47,9 @@ func newWorkflowGroupChange(d Dependencies, set bool) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		workflow, err := resolveWorkflow(cmd.Context(), d, cfg, api, id, repo, args[0], true)
+		// Only a GitHub Actions workflow takes a group, so another
+		// provider's workflow of the same name is not a candidate.
+		workflow, err := resolveWorkflow(cmd.Context(), d, cfg, api, id, repo, args[0], "github_actions", true)
 		if err != nil {
 			return err
 		}

@@ -19,6 +19,9 @@ It acts as you and stops working when you leave the organization. For
 automation that must outlive a person, use a service token, which
 belongs to a group: see avr service-token.
 
+With token-authenticated builds enabled, --allow-vm-create also permits
+avr build. Each platform counts toward the token's VM limit.
+
 ## Subcommands
 
 ### `avr token create`

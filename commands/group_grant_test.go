@@ -908,3 +908,21 @@ func TestGroupGrantAddCompletesTheLevelsATypeTakes(t *testing.T) {
 		}
 	}
 }
+
+// Off a terminal a change names the group by ID and by the path it resolved.
+func TestGroupGrantChangePipedNamesTheGroupPath(t *testing.T) {
+	for _, verb := range []string{"add", "remove"} {
+		value := grantVM
+		if verb == "add" {
+			value += ":write"
+		}
+		h := newManageHarness(t, managePersonal, grantFixture{}.api(t))
+		if code := h.run(t, "group", "grant", verb, "Acme/Platform", "--vm", value, "--yes"); code != 0 {
+			t.Fatal(verb, code, h.stderr)
+		}
+		lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
+		if len(lines) != 2 || lines[0] != "group_id\tgroup_path\tresource_type\tresource_id\taccess_level\tresult" || !strings.HasPrefix(lines[1], groupPlatform+"\tAcme/Platform\tcustomer_vm\t"+grantVM+"\t") {
+			t.Fatal(verb, h.out)
+		}
+	}
+}

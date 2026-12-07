@@ -57,7 +57,15 @@ func buildDescription(path string) docgen.Description {
 			"local docker daemon).\n" +
 			"\n" +
 			"The builder sessions are deleted when the build exits, also on Ctrl-C.\n" +
-			"`avr builder list` shows sessions a killed client left behind.\n",
+			"`avr builder list` shows sessions a killed client left behind.\n" +
+			"\n" +
+			"When token-authenticated builds are enabled for your organization, a\n" +
+			"token with VM creation permission can run `avr build`. Each requested\n" +
+			"platform uses one VM creation or active VM slot under the token's\n" +
+			"existing limit. The token can list, inspect, and stop its own builder\n" +
+			"sessions. Attaching a repository requires read access to that\n" +
+			"repository. The build inherits the token's cache and package\n" +
+			"restrictions.\n",
 		Short:          "Build container images remotely with docker buildx on Avrea builders.",
 		CompletionHelp: "Build container images remotely with...",
 		Usage:          []string{"[OPTIONS]", "[BUILDX_ARGS]..."},

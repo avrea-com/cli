@@ -132,7 +132,10 @@ func tokenDescription(path string) docgen.Description {
 				"\n" +
 				"It acts as you and stops working when you leave the organization. For\n" +
 				"automation that must outlive a person, use a service token, which\n" +
-				"belongs to a group: see avr service-token.\n",
+				"belongs to a group: see avr service-token.\n" +
+				"\n" +
+				"With token-authenticated builds enabled, --allow-vm-create also permits\n" +
+				"avr build. Each platform counts toward the token's VM limit.\n",
 			Short:    "Create and manage personal access tokens.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
