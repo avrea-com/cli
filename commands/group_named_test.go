@@ -2,6 +2,7 @@ package commands
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -136,5 +137,60 @@ func TestServiceTokenCreateNamesTheResolvedGroup(t *testing.T) {
 	h := create(groupPlatCI, "--json", "*")
 	if got := record(h); got["group_path"] != nil || got["group_id"] != groupPlatCI || groupLookups(h) != 0 {
 		t.Fatal(got, h.operations())
+	}
+}
+
+// A token the API reports under another group is not named by the path of
+// the group that was asked for.
+func TestServiceTokenCreateDoesNotNameAnotherOwner(t *testing.T) {
+	pages := groupPages(t, groupTree())
+	h := newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
+		if r.method == "POST" && r.path == manageBase {
+			return manageReply{201, nil, manageJSON(t, manageRecord(map[string]any{"token": manageSecret, "group_id": groupData}))}
+		}
+		return pages(r)
+	})
+	h.d.IsTerminal = func() bool { return true }
+	if code := h.run(t, "service-token", "create", "--name", "ci", "--group", "platform/ci", "--repo", manageRepoA, "--json", "*"); code != 0 {
+		t.Fatal(code, h.stderr)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(h.out.Bytes(), &got); err != nil {
+		t.Fatal(err, h.out)
+	}
+	if path, ok := got["group_path"]; !ok || path != nil || got["group_id"] != groupData || got["token"] != manageSecret {
+		t.Fatal(got)
+	}
+}
+
+// An edit names the group by its path afterwards. A label change renames
+// nothing, so the path stays as it was.
+func TestGroupEditKeepsThePathWhenOnlyTheLabelChanges(t *testing.T) {
+	// The answer keeps the label the edit sent, for both outputs.
+	api := governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		if r.method != "PATCH" || r.path != groupsPath+"/"+groupPlatform {
+			return manageReply{}, false
+		}
+		record := groupRecord(groupPlatform, groupAcme, "Platform")
+		record["label"] = r.body["label"]
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": record})}, true
+	})
+	h := newManageHarness(t, managePersonal, api)
+	if code := h.run(t, "group", "edit", "platform", "--label", "infra", "--json", "*"); code != 0 {
+		t.Fatal(code, h.stderr)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(h.out.Bytes(), &got); err != nil {
+		t.Fatal(err, h.out)
+	}
+	if got["path"] != "Acme/Platform" || got["group_id"] != groupPlatform || got["display_name"] != "Platform" || got["label"] != "infra" {
+		t.Fatal(got)
+	}
+	h = newManageHarness(t, managePersonal, api)
+	h.d.IsTerminal = func() bool { return true }
+	// The name is shown as well, so the path is read from its own line.
+	pathLine := regexp.MustCompile(`(?m)^Path:?\s+Acme/Platform\s*$`)
+	if code := h.run(t, "group", "edit", "platform", "--label", "infra"); code != 0 || !pathLine.MatchString(h.out.String()) {
+		t.Fatal(code, h.out, h.stderr)
 	}
 }
