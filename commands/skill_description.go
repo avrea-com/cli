@@ -76,10 +76,7 @@ func skillDescription(path string) docgen.Description {
 				"\n" +
 				"\b\n" +
 				"Topics:\n" +
-				"  test      Push a change and follow its CI run, or dispatch a workflow\n" +
-				"  diagnose  Find why a run failed\n" +
-				"  speed     Find why CI is slow, caches and right-sized runners\n" +
-				"  vms       On-demand Linux, macOS and Windows VMs\n",
+				skillTopicTable(),
 			Short: "Print the avr guide for coding agents.",
 			Usage: []string{"[OPTIONS]", "[TOPIC]"},
 			Parameters: []docgen.Parameter{

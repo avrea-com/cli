@@ -4,6 +4,10 @@ Avrea runners have warm caches and usually more hardware than the local
 machine. Keep quick checks local (format, lint, one focused test) and let CI
 run dependency installs, full builds and broad suites.
 
+Run the formatter, linter and type checks before each push rather than
+pushing to find their errors. If CI fails twice on the same problem, stop and
+report instead of pushing again.
+
 Push only when the task allows it. Then find the run for the exact commit, not
 the latest run on the branch:
 

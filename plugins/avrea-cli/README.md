@@ -4,8 +4,9 @@ This plugin adds one skill, `avrea-cli`, that teaches Claude to work with
 GitHub Actions workflows on [Avrea](https://avrea.com) runners and with Avrea
 CI, through the Avrea CLI, `avr`. With it, Claude finds and watches the CI run
 for a commit, diagnoses failed or slow workflow runs, reads job logs, test
-results and runner metrics, inspects caches, suggests runner sizes, and creates
-on-demand Linux, macOS or Windows VMs.
+results and runner metrics, inspects caches, suggests runner sizes, creates
+on-demand Linux, macOS or Windows VMs, and manages organization members,
+groups and access.
 
 ## Install
 

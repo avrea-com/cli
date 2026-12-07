@@ -4305,13 +4305,14 @@ to the installed avr version.
 **Topics**
 
 - `test`: Push a change and follow its CI run, or dispatch a workflow
-- `diagnose`: Find why a run failed
-- `speed`: Find why CI is slow, caches and right-sized runners
-- `vms`: On-demand Linux, macOS and Windows VMs
+- `diagnose`: Find why a run failed: diagnosis, logs, tests, metrics and reruns
+- `speed`: Find why CI is slow: timings, caches and right-sized runners
+- `vms`: Create, use and delete on-demand Linux, macOS and Windows VMs
+- `admin`: Manage members, groups, grants, limits and SAML mappings
 
 **Arguments**
 
-- `[TOPIC]` _(choices: `test`, `diagnose`, `speed`, `vms`)_
+- `[TOPIC]` _(choices: `test`, `diagnose`, `speed`, `vms`, `admin`)_
 
 #### `avr skill uninstall`
 
