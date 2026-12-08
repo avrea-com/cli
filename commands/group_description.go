@@ -7,10 +7,26 @@ import (
 	"github.com/avrea-com/cli/docgen"
 )
 
+// The three ways help says how a group is named, which matchGroup decides:
+// groupNaming for a GROUP argument, groupOptionHelp as a paragraph for a
+// command whose --group option names one, and groupOptionNaming as the short
+// form inside one option's help line.
+
 // groupNaming explains GROUP and the other options that name a group.
 const groupNaming = "GROUP is a group ID (grp-...), the group's path from the root group,\n" +
 	"such as Organization/Platform/CI, or the end of a path when only one\n" +
 	"group has it, such as Platform/CI.\n"
+
+// groupOptionHelp states how --group selects a group, as a help paragraph.
+const groupOptionHelp = "--group takes a group ID or a group's path as `avr group list` shows it,\n" +
+	"such as Organization/Platform/CI. Names compare without case. A value equal to\n" +
+	"one group's whole path selects that group; otherwise the end of a path,\n" +
+	"such as Platform/CI or a group name like CI, must select exactly one\n" +
+	"group.\n"
+
+// groupOptionNaming is groupNaming in short, for one option's help line and
+// for errors about a value that names no group.
+const groupOptionNaming = "a group ID (grp-...), path, or the end of a path only one group has"
 
 // groupNamed says how a write reports the group it resolved.
 const groupNamed = "The result names the group that was resolved. Given by name or path, it\n" +
@@ -23,6 +39,10 @@ const groupChangeNaming = "A change names each MEMBER by user ID (usr-...), @me 
 	"email address the member verified. Display names are not accepted:\n" +
 	"members choose them, so one can match the wrong person. `avr auth\n" +
 	"status` shows your user ID.\n"
+
+// groupSuspensionMemberNaming says how a member suspension command names
+// the member.
+const groupSuspensionMemberNaming = "Name the MEMBER by user ID (usr-...), @me or a verified email address.\n"
 
 // groupMemberNaming says where a change reads its members from.
 const groupMemberNaming = "Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
@@ -113,7 +133,7 @@ func groupDescription(path string) docgen.Description {
 				jsonFieldsHelp(groupCreateFields),
 			Short: "Create a group below a parent group.",
 			Parameters: groupParameters(
-				groupRequired(groupTextOption("parent", "GROUP", "The group to create it below.")),
+				groupRequired(groupTextOption("parent", "GROUP", "The parent group: "+groupOptionNaming+".")),
 				groupTextOption("label", "TEXT", "A short label shown with the group."),
 				docgen.Parameter{Param: docgen.Param{Name: "idempotency_key", Kind: "option", Opts: []string{"--idempotency-key"}, Type: "uuid", Nargs: 1, Help: descriptionText("Resume an earlier create with the key it printed.")}, CompletionKind: "UUID"},
 			),
@@ -580,7 +600,7 @@ func groupDescription(path string) docgen.Description {
 				"changes in it or in the groups below it until the suspension is\n" +
 				"cleared. Running jobs finish.\n" +
 				"\n" +
-				"Name the MEMBER by user ID (usr-...), @me or a verified email address;\n" +
+				groupSuspensionMemberNaming +
 				"`avr group suspension list` shows the user IDs of suspended members.\n",
 			Short:    "List, add and clear member suspensions in a group.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
@@ -650,10 +670,10 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNamed +
 				"\n" +
-				"Name the MEMBER by user ID (usr-...) or a verified email address. Reads\n" +
-				"the group's suspensions first: a member who is not suspended in the\n" +
-				"group is left alone and counts as done. Otherwise asks first unless\n" +
-				"--yes is passed.\n" +
+				groupSuspensionMemberNaming +
+				"Reads the group's suspensions first: a member who is not suspended in\n" +
+				"the group is left alone and counts as done. Otherwise asks first\n" +
+				"unless --yes is passed.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +

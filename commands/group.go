@@ -153,14 +153,14 @@ func groupPaths(rows []map[string]any) [][]string {
 // rejects one no group can match before any request.
 func groupOption(value string) (string, error) { return groupReference(value, "--group") }
 
-// groupReference reads a group name, path or ID given as label, the option or
+// groupReference reads a group ID, path or end of a path given as label, the option or
 // argument named in errors. Surrounding spaces go, as the API drops them from
 // names. Slashes stay, since a name may hold one; matchGroup also tries the
 // value without them.
 func groupReference(value, label string) (string, error) {
 	value = strings.TrimSpace(value)
 	if bareGroupValue(value) == "" {
-		return "", &ExitError{2, "Error: Invalid value for '" + label + "': expected a group name, path or ID (grp-...)."}
+		return "", &ExitError{2, "Error: Invalid value for '" + label + "': expected " + groupOptionNaming + "."}
 	}
 	return value, nil
 }

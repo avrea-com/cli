@@ -224,7 +224,7 @@ avr group create CI --parent Organization/Platform --label runners
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The group to create it below. _(required)_
+- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The parent group: a group ID (grp-...), path, or the end of a path only one group has. _(required)_
 - <code class="cli-flag">&#x2D;&#x2D;label</code> <code class="cli-value">&lt;TEXT&gt;</code> — A short label shown with the group.
 - <code class="cli-flag">&#x2D;&#x2D;idempotency-key</code> <code class="cli-value">&lt;UUID&gt;</code> — Resume an earlier create with the key it printed.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -909,7 +909,7 @@ A member suspended in a group cannot start new work or make management
 changes in it or in the groups below it until the suspension is
 cleared. Running jobs finish.
 
-Name the MEMBER by user ID (usr-...), @me or a verified email address;
+Name the MEMBER by user ID (usr-...), @me or a verified email address.
 `avr group suspension list` shows the user IDs of suspended members.
 
 #### `avr group suspension add`
@@ -978,10 +978,10 @@ The result names the group that was resolved. Given by name or path, it
 shows the group's path beside its ID, and --json '*' holds the path in
 group_path beside group_id. Given by ID, it shows the ID alone.
 
-Name the MEMBER by user ID (usr-...) or a verified email address. Reads
-the group's suspensions first: a member who is not suspended in the
-group is left alone and counts as done. Otherwise asks first unless
---yes is passed.
+Name the MEMBER by user ID (usr-...), @me or a verified email address.
+Reads the group's suspensions first: a member who is not suspended in
+the group is left alone and counts as done. Otherwise asks first
+unless --yes is passed.
 
 **Examples**
 

@@ -226,7 +226,7 @@ func newGroupCreate(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "create NAME", Short: "Create a group below a parent group.", Args: positionalArguments("NAME")}
 	f := c.Flags()
 	orgFlag(c, &org)
-	f.StringVar(&parent, "parent", "", "The parent group: a group name, path or ID (grp-...).")
+	f.StringVar(&parent, "parent", "", "The parent group: "+groupOptionNaming+".")
 	f.StringVar(&label, "label", "", "A short label shown with the group.")
 	invocationKeyFlag(c, &key, "Resume this create after a lost response; a new key is generated and printed when omitted.")
 	o.flags(c)

@@ -2709,7 +2709,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 **Options**
 
 - `--name <TEXT>` — Token name (1-100 characters). _(required)_
-- `--group <TEXT>` — The group that owns the token: its name, path or ID (grp-xxx). _(required)_
+- `--group <TEXT>` — The group that owns the token: a group ID (grp-...), path, or the end of a path only one group has. _(required)_
 - `--repo, -R <TEXT>` — Grant read access to a repository (org/repo or rep-xxx). Repeatable. _(repeatable)_
 - `--firewall-rule <TEXT>` — Grant read access to an egress firewall rule, by rule ID (efr-xxx). Repeatable. _(repeatable)_
 - `--all-firewall-rules` — Grant read access to every egress firewall rule, including rules added later.
@@ -2757,7 +2757,7 @@ avr service-token list --json id,name,expires_at
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--group <TEXT>` — Only the tokens this group owns, by group name, path or ID (grp-xxx).
+- `--group <TEXT>` — Only the tokens this group owns: a group ID (grp-...), path, or the end of a path only one group has.
 - `--status <CHOICE>` — Only tokens with this status. _(choices: `live`, `expired`, `revoked`)_
 - `-L, --limit <INTEGER RANGE>` — Max tokens to return. _(default: `50`)_
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -3168,7 +3168,7 @@ avr group create CI --parent Organization/Platform --label runners
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--parent <TEXT>` — The group to create it below. _(required)_
+- `--parent <TEXT>` — The parent group: a group ID (grp-...), path, or the end of a path only one group has. _(required)_
 - `--label <TEXT>` — A short label shown with the group.
 - `--idempotency-key <UUID>` — Resume an earlier create with the key it printed.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -3853,7 +3853,7 @@ A member suspended in a group cannot start new work or make management
 changes in it or in the groups below it until the suspension is
 cleared. Running jobs finish.
 
-Name the MEMBER by user ID (usr-...), @me or a verified email address;
+Name the MEMBER by user ID (usr-...), @me or a verified email address.
 `avr group suspension list` shows the user IDs of suspended members.
 
 ##### `avr group suspension add`
@@ -3922,10 +3922,10 @@ The result names the group that was resolved. Given by name or path, it
 shows the group's path beside its ID, and --json '*' holds the path in
 group_path beside group_id. Given by ID, it shows the ID alone.
 
-Name the MEMBER by user ID (usr-...) or a verified email address. Reads
-the group's suspensions first: a member who is not suspended in the
-group is left alone and counts as done. Otherwise asks first unless
---yes is passed.
+Name the MEMBER by user ID (usr-...), @me or a verified email address.
+Reads the group's suspensions first: a member who is not suspended in
+the group is left alone and counts as done. Otherwise asks first
+unless --yes is passed.
 
 **Examples**
 
@@ -6337,11 +6337,13 @@ the wrong person.
 Asks first unless --yes is passed. Removal takes the member's group
 memberships, capability grants and pending invitations with it and
 cancels their queued jobs; running jobs finish, and only a new
-invitation brings the member back. Where that is not available,
-removal ends only the membership, and an invitation that is still
-pending can bring the member back: check `avr org invitation list`
-and revoke theirs. You cannot remove yourself or the last
-administrator.
+invitation brings the member back. Where this full removal is not
+available, removal ends only the membership and leaves the member's
+pending invitations, any of which brings them back when accepted.
+The command reports both outcomes alike, so afterwards run
+`avr org invitation list` and revoke, with `avr org invitation
+revoke`, any pending invitation for the member that should not bring
+them back. You cannot remove yourself or the last administrator.
 
 **Examples**
 
@@ -6485,7 +6487,9 @@ while a mapping fills it.
 
 The group must be one SAML owns: pass --group GROUP for a group
 another mapping already fills, or --new-group NAME --parent GROUP to
-create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,
+create one below the parent, with --label for its label.
+
+GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
@@ -6518,9 +6522,9 @@ avr org saml mapping add eng-oncall --group Organization/Engineering --yes
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--group <TEXT>` — A group SAML owns: a group name, path or ID (grp-...).
+- `--group <TEXT>` — A group SAML owns: a group ID (grp-...), path, or the end of a path only one group has.
 - `--new-group <TEXT>` — Create a group SAML owns with this name.
-- `--parent <TEXT>` — The new group's parent: a group name, path or ID (grp-...).
+- `--parent <TEXT>` — The new group's parent: a group ID (grp-...), path, or the end of a path only one group has.
 - `--label <TEXT>` — A short label shown with the new group.
 - `-y, --yes` — Map without asking.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -6566,11 +6570,13 @@ avr org saml mapping remove [OPTIONS] MAPPING
 
 MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched
 exactly, case included; a value that is a mapping's ID names that
-mapping. The question names the IdP group and group. Members lose the membership the mapping gave at
-once, unless another mapping of the group also names one of their IdP
-groups. When it is the group's last mapping, the group becomes an
-ordinary Avrea group without members from sign-in, which can be given
-members and deleted like any other.
+mapping. The question names the IdP group and group.
+
+Members lose the membership the mapping gave at once, unless another
+mapping of the group also names one of their IdP groups. When it is
+the group's last mapping, the group becomes an ordinary Avrea group
+without members from sign-in, which can be given members and deleted
+like any other.
 
 Asks first unless --yes is passed. If the answer is lost, the outcome
 is unknown: a removed mapping is no longer listed by `avr org saml

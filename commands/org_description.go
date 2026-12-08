@@ -574,11 +574,13 @@ func orgDescription(path string) docgen.Description {
 				"Asks first unless --yes is passed. Removal takes the member's group\n" +
 				"memberships, capability grants and pending invitations with it and\n" +
 				"cancels their queued jobs; running jobs finish, and only a new\n" +
-				"invitation brings the member back. Where that is not available,\n" +
-				"removal ends only the membership, and an invitation that is still\n" +
-				"pending can bring the member back: check `avr org invitation list`\n" +
-				"and revoke theirs. You cannot remove yourself or the last\n" +
-				"administrator.\n" +
+				"invitation brings the member back. Where this full removal is not\n" +
+				"available, removal ends only the membership and leaves the member's\n" +
+				"pending invitations, any of which brings them back when accepted.\n" +
+				"The command reports both outcomes alike, so afterwards run\n" +
+				"`avr org invitation list` and revoke, with `avr org invitation\n" +
+				"revoke`, any pending invitation for the member that should not bring\n" +
+				"them back. You cannot remove yourself or the last administrator.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -901,7 +903,9 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				"The group must be one SAML owns: pass --group GROUP for a group\n" +
 				"another mapping already fills, or --new-group NAME --parent GROUP to\n" +
-				"create one below the parent, with --label for its label. " + strings.ReplaceAll(groupNaming, "GROUP is", "A GROUP is") +
+				"create one below the parent, with --label for its label.\n" +
+				"\n" +
+				groupNaming +
 				"\n" +
 				"The result names the group, or the new group's parent, that was\n" +
 				"resolved: by path beside its ID when given by name or path, and in\n" +
@@ -922,9 +926,9 @@ func orgDescription(path string) docgen.Description {
 				jsonFieldsHelp(samlMappingAddFields),
 			Short: "Map an IdP group to an Avrea group.",
 			Parameters: groupParameters(
-				groupTextOption("group", "GROUP", "A group SAML owns: a group name, path or ID (grp-...)."),
+				groupTextOption("group", "GROUP", "A group SAML owns: "+groupOptionNaming+"."),
 				groupTextOption("new-group", "NAME", "Create a group SAML owns with this name."),
-				groupTextOption("parent", "GROUP", "The new group's parent: a group name, path or ID (grp-...)."),
+				groupTextOption("parent", "GROUP", "The new group's parent: "+groupOptionNaming+"."),
 				groupTextOption("label", "TEXT", "A short label shown with the new group."),
 				groupYesOption("Map without asking."),
 			),
@@ -935,11 +939,13 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				"MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched\n" +
 				"exactly, case included; a value that is a mapping's ID names that\n" +
-				"mapping. The question names the IdP group and group. Members lose the membership the mapping gave at\n" +
-				"once, unless another mapping of the group also names one of their IdP\n" +
-				"groups. When it is the group's last mapping, the group becomes an\n" +
-				"ordinary Avrea group without members from sign-in, which can be given\n" +
-				"members and deleted like any other.\n" +
+				"mapping. The question names the IdP group and group.\n" +
+				"\n" +
+				"Members lose the membership the mapping gave at once, unless another\n" +
+				"mapping of the group also names one of their IdP groups. When it is\n" +
+				"the group's last mapping, the group becomes an ordinary Avrea group\n" +
+				"without members from sign-in, which can be given members and deleted\n" +
+				"like any other.\n" +
 				"\n" +
 				"Asks first unless --yes is passed. If the answer is lost, the outcome\n" +
 				"is unknown: a removed mapping is no longer listed by `avr org saml\n" +
