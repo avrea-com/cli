@@ -360,7 +360,7 @@ func TestServiceTokenCreateRejectsInvalidOptionsBeforeRequests(t *testing.T) {
 		{[]string{"--group", manageGroupID, "--repo", manageRepoA}, "Missing option '--name'"},
 		{[]string{"--name", "ci", "--repo", manageRepoA}, "Missing option '--group'"},
 		{[]string{"--name", "ci", "--group", "", "--repo", manageRepoA}, "expected a group name, path or ID"},
-		{base, "at least one of --repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms or --max-owned-vms"},
+		{base, "at least one of --repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics, --billing-usage or --max-owned-vms"},
 		{append(slices.Clone(base), "--all-firewall-rules", "--firewall-rule", manageRuleA), "already grants every firewall rule"},
 		{append(slices.Clone(base), "--firewall-rule", "rule-1"), "expected a rule ID"},
 		{append(slices.Clone(base), "--repo", "acme/api:admin"), "read level"},

@@ -42,7 +42,7 @@ const (
 	serviceTokenMaxVMCap    = 1<<31 - 1
 )
 
-const serviceTokenGrantOrderHint = "grants[N] counts from 0 after repositories are resolved and duplicates removed: the --repo values first, then the --firewall-rule values in the order given or --all-firewall-rules, then the --vm values in the order given and --all-vms last."
+const serviceTokenGrantOrderHint = "grants[N] counts from 0 after repositories are resolved and duplicates removed: the --repo values first, then the --firewall-rule values in the order given or --all-firewall-rules, then the --vm values in the order given and --all-vms, then --analytics and --billing-usage last."
 
 // NewServiceToken exposes the management of an organization's group-owned
 // service tokens to a signed-in organization admin.
@@ -184,6 +184,8 @@ type serviceTokenGrantOptions struct {
 	repos, rules, vms []string
 	allRules          bool
 	allVMs            string
+	analytics         bool
+	billingUsage      bool
 	vmCap             int
 	noVMCreate        bool
 	noGrants          bool
@@ -191,8 +193,11 @@ type serviceTokenGrantOptions struct {
 
 // serviceTokenSelection is what validate accepted: the repositories still to
 // resolve, the other grants in the order the grant-order hint describes, and
-// the vm_cap change, if any. An explicit null resource_id grants every object
-// of the type in the organization, including later ones.
+// the vm_cap change, if any. On a firewall-rule or VM grant an explicit null
+// resource_id grants every object of the type in the organization, including
+// later ones. An analytics or billing usage grant names no object and always
+// carries null: analytics follows the granted repositories, billing usage is
+// the organization's.
 type serviceTokenSelection struct {
 	repos  []string
 	grants []map[string]any
@@ -208,6 +213,8 @@ func (g *serviceTokenGrantOptions) flags(c *cobra.Command) {
 	f.BoolVar(&g.allRules, "all-firewall-rules", false, "Read every egress firewall rule, including later ones.")
 	f.StringArrayVar(&g.vms, "vm", nil, "VM grant (cvm-...), read unless :write follows, repeatable.")
 	f.StringVar(&g.allVMs, "all-vms", "", "Grant every VM, including later ones: read or write.")
+	f.BoolVar(&g.analytics, "analytics", false, "Read workflow analytics, runner usage and right-sizing of the granted repositories.")
+	f.BoolVar(&g.billingUsage, "billing-usage", false, "Read the organization's usage and cost in the current billing period.")
 	f.IntVar(&g.vmCap, "max-owned-vms", 0, "Let the token create VMs and own up to this many at once.")
 }
 
@@ -232,16 +239,16 @@ func (g serviceTokenGrantOptions) validate(cmd *cobra.Command) (serviceTokenSele
 	if limited && (g.vmCap < 1 || g.vmCap > serviceTokenMaxVMCap) {
 		return s, &ExitError{2, fmt.Sprintf("Error: --max-owned-vms must be between 1 and %d.", serviceTokenMaxVMCap)}
 	}
-	granted := len(g.repos) > 0 || len(g.rules) > 0 || g.allRules || len(g.vms) > 0 || allVMs
+	granted := len(g.repos) > 0 || len(g.rules) > 0 || g.allRules || len(g.vms) > 0 || allVMs || g.analytics || g.billingUsage
 	if g.noGrants && granted {
-		return s, &ExitError{2, "Error: --no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm and --all-vms)."}
+		return s, &ExitError{2, "Error: --no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage)."}
 	}
 	s.clear = g.noGrants
 	if !granted && !g.noGrants && !limited && !g.noVMCreate {
 		if cmd.Flags().Lookup("no-vm-create") != nil {
-			return s, &ExitError{2, "Error: Pass grant options (--repo, --firewall-rule, --all-firewall-rules, --vm or --all-vms) to replace the token's grants, --no-grants to remove them all, or --max-owned-vms or --no-vm-create to change only its VM creation."}
+			return s, &ExitError{2, "Error: Pass grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics or --billing-usage) to replace the token's grants, --no-grants to remove them all, or --max-owned-vms or --no-vm-create to change only its VM creation."}
 		}
-		return s, &ExitError{2, "Error: Pass at least one of --repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms or --max-owned-vms: a service token needs a grant or permission to create VMs."}
+		return s, &ExitError{2, "Error: Pass at least one of --repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics, --billing-usage or --max-owned-vms: a service token needs a grant or permission to create VMs."}
 	}
 	if g.allRules && len(g.rules) > 0 {
 		return s, &ExitError{2, "Error: --all-firewall-rules already grants every firewall rule; drop --firewall-rule."}
@@ -305,6 +312,14 @@ func (g serviceTokenGrantOptions) validate(cmd *cobra.Command) (serviceTokenSele
 	if allVMs {
 		add("customer_vm", nil, g.allVMs)
 	}
+	// These grants name no object: analytics covers the repositories the
+	// token is granted, and billing usage the organization.
+	if g.analytics {
+		add("analytics", nil, "read")
+	}
+	if g.billingUsage {
+		add("billing_usage", nil, "read")
+	}
 	if count := len(s.repos) + len(s.grants); count > serviceTokenMaxGrants {
 		return s, &ExitError{2, fmt.Sprintf("Error: A service token takes at most %d grants (got %d).", serviceTokenMaxGrants, count)}
 	}
@@ -329,7 +344,8 @@ func (s serviceTokenSelection) grantsGiven() bool {
 }
 
 // serviceTokenHeldGrants is the token's selection as read, in the form a
-// set-access body takes; a null resource_id grants every object of its type.
+// set-access body takes; a null resource_id grants every object of its type,
+// or is the only form an analytics or billing usage grant has.
 // The body replaces the grants, so a list that cannot be read in full must
 // not be resent: a dropped entry would remove a grant, and a resource_id that
 // is absent rather than null would widen one to every object of its type.
@@ -389,8 +405,11 @@ func serviceTokenRemovals(current, body map[string]any) []string {
 			}
 		}
 		label, resource := serviceTokenGrantLabel(held)
-		if id != "" {
+		switch {
+		case id != "":
 			resource = output.CellText(label) + " " + resource
+		case kind == "analytics" || kind == "billing_usage":
+			resource = label + " (" + resource + ")"
 		}
 		// The summary is shown before the write is approved, so the stored
 		// level cannot carry terminal controls or line breaks into it.
@@ -456,6 +475,10 @@ func serviceTokenGrantLabel(grant map[string]any) (string, string) {
 		if resource == "" {
 			resource = "every VM"
 		}
+	case "analytics":
+		resource = "granted repositories"
+	case "billing_usage":
+		kind, resource = "billing usage", "organization"
 	}
 	return kind, output.CellText(resource)
 }

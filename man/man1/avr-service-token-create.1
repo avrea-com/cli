@@ -7,7 +7,7 @@ avr-service-token-create \- Create a service token and print its secret once.
 .SH DESCRIPTION
 Create a service token and print its secret once.
 .PP
-The token belongs to the group --group names, not to you, and keeps working when you leave the organization. It needs at least one grant or --max-owned-vms. Repository and firewall-rule grants are reads; a VM grant is read or write. Each grant must be within your own access now. With --max-owned-vms the token creates VMs and administers the ones it created; a token of the root group cannot create VMs. The secret is shown once and cannot be retrieved later: store it, for example as a CI secret, and set it as AVR_TOKEN where the token is used. The API may ask for a recent sign-in; the command then exits 4 and says to sign in again.
+The token belongs to the group --group names, not to you, and keeps working when you leave the organization. It needs at least one grant or --max-owned-vms. Repository and firewall-rule grants are reads; a VM grant is read or write. Each grant must be within your own access now. --analytics lets the token read workflow analytics, runner usage and right-sizing for the repositories it is granted, and needs your read access to each of them. --billing-usage lets it read the organization's usage and cost in the current billing period, and needs billing management in the organization. With --max-owned-vms the token creates VMs and administers the ones it created; a token of the root group cannot create VMs. The secret is shown once and cannot be retrieved later: store it, for example as a CI secret, and set it as AVR_TOKEN where the token is used. The API may ask for a recent sign-in; the command then exits 4 and says to sign in again.
 .PP
 The result names the group --group resolved. When it was given by name or path the result shows its path, and --json '*' holds it in group_path beside group_id.
 .PP
@@ -21,6 +21,7 @@ Examples:
     avr service-token create --name ci --group Platform/CI --repo acme/api
     avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d
     avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5
+    avr service-token create --name insights --group Platform/CI --repo acme/api --analytics --billing-usage
     avr service-token create --name ci --group <group-id> --repo acme/api --json token --jq .token
 .fi
 .RE
@@ -56,6 +57,12 @@ Grant access to a VM, by VM ID (cvm-xxx): read, or write with cvm-xxx:write. Rep
 .TP
 \fB\-\-all\-vms\fR \fICHOICE\fR
 Grant read or write access to every VM of the organization, including VMs created later. (choices: read, write)
+.TP
+\fB\-\-analytics\fR
+Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.
+.TP
+\fB\-\-billing\-usage\fR
+Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
 .TP
 \fB\-\-max\-owned\-vms\fR \fIINTEGER RANGE\fR
 Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs.

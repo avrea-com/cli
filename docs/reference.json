@@ -20296,7 +20296,7 @@
         "full": "avr service-token",
         "is_group": true,
         "short_help": "Create and manage the organization's service tokens.",
-        "help": "Create and manage the organization's service tokens.\n\nA service token (avt_...) belongs to a group of one organization rather\nthan to a person, and keeps working when its creator leaves. It reads\nonly the repositories and egress firewall rules its access names.\nOrganization admins manage service tokens while signed in (avr auth\ndevice-login or avr auth login); a personal access token or service\ntoken cannot.\n\nA service token reaches the VMs its grants name. With --max-owned-vms it\ncreates VMs, and it administers those VMs even after VM creation is\nstopped. It runs avr vm create without --repo or --egress-rules, list,\nshow, ssh, ssh-config, metrics without --watch, update with --name or\n--ttl, rotate-https-label, pause and delete; resume and fork are\nrefused. avr vm capabilities needs a VM grant or --max-owned-vms.\nRevoking the token deletes the VMs it created.\n\nTo use a service token, set AVR_TOKEN to its secret. Its organization\napplies automatically; set AVR_ORG to the org-... ID in loops to save a\nrequest per command. By default, a service token has 60 requests per\nminute, or 31 per VM it may own when that is more, up to 600. Commands\nthat need a person, such as avr feedback, refuse it, and avr auth logout\ndoes not revoke it: unset AVR_TOKEN instead. After a suspected leak,\nrevoke-all revokes every service token of the organization.\n\nWith token-authenticated builds enabled, --max-owned-vms also permits\navr build. Customer VMs and active builder sessions share the same\nlimit. Revoking the token stops its builders. Rotating its secret\npreserves them.\n",
+        "help": "Create and manage the organization's service tokens.\n\nA service token (avt_...) belongs to a group of one organization rather\nthan to a person, and keeps working when its creator leaves. It reads\nonly the repositories and egress firewall rules its access names. With\n--analytics it also reads the workflow analytics of those repositories,\nand with --billing-usage the organization's billing usage and cost.\nOrganization admins manage service tokens while signed in (avr auth\ndevice-login or avr auth login); a personal access token or service\ntoken cannot.\n\nA service token reaches the VMs its grants name. With --max-owned-vms it\ncreates VMs, and it administers those VMs even after VM creation is\nstopped. It runs avr vm create without --repo or --egress-rules, list,\nshow, ssh, ssh-config, metrics without --watch, update with --name or\n--ttl, rotate-https-label, pause and delete; resume and fork are\nrefused. avr vm capabilities needs a VM grant or --max-owned-vms.\nRevoking the token deletes the VMs it created.\n\nTo use a service token, set AVR_TOKEN to its secret. Its organization\napplies automatically; set AVR_ORG to the org-... ID in loops to save a\nrequest per command. By default, a service token has 60 requests per\nminute, or 31 per VM it may own when that is more, up to 600. Commands\nthat need a person, such as avr feedback, refuse it, and avr auth logout\ndoes not revoke it: unset AVR_TOKEN instead. After a suspected leak,\nrevoke-all revokes every service token of the organization.\n\nWith token-authenticated builds enabled, --max-owned-vms also permits\navr build. Customer VMs and active builder sessions share the same\nlimit. Revoking the token stops its builders. Rotating its secret\npreserves them.\n",
         "epilog": null,
         "deprecated": false,
         "hidden": false,
@@ -20313,7 +20313,7 @@
             "full": "avr service-token create",
             "is_group": false,
             "short_help": "Create a service token and print its secret once.",
-            "help": "Create a service token and print its secret once.\n\nThe token belongs to the group --group names, not to you, and keeps\nworking when you leave the organization. It needs at least one grant\nor --max-owned-vms. Repository and firewall-rule grants are reads; a\nVM grant is read or write. Each grant must be within your own access\nnow. With --max-owned-vms the token creates VMs and administers the\nones it created; a token of the root group cannot create VMs. The\nsecret is shown once and cannot be retrieved later: store it, for\nexample as a CI secret, and set it as AVR_TOKEN where the token is used.\nThe API may ask for a recent sign-in; the command then exits 4 and says\nto sign in again.\n\nThe result names the group --group resolved. When it was given by\nname or path the result shows its path, and --json '*' holds it in\ngroup_path beside group_id.\n\n--group takes a group ID or a group's path as `avr group list` shows it,\nsuch as Organization/Platform/CI. Names compare without case. A value equal to\none group's whole path selects that group; otherwise the end of a path,\nsuch as Platform/CI or a group name like CI, must select exactly one\ngroup.\n\nWith --json, the selection must include the token field, because the\nsecret cannot be read again. If a --jq filter fails or drops the\nsecret, the command prints the unfiltered JSON instead and exits\nnonzero, so the secret is not lost.\n\n\b\nExamples:\n    avr service-token create --name ci --group Platform/CI --repo acme/api\n    avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d\n    avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5\n    avr service-token create --name ci --group \u003cgroup-id\u003e --repo acme/api --json token --jq .token\n\n\b\nJSON FIELDS\n    blocked_by, created_at, created_by, expires_at, expiring_soon, grants,\n    grants_version, group_id, group_path, id, last_used_at, name,\n    organization_id, previous_valid_until, revoked_at, revoked_reason,\n    rotated_at, rotation_version, status, token, vm_cap, vm_count\n",
+            "help": "Create a service token and print its secret once.\n\nThe token belongs to the group --group names, not to you, and keeps\nworking when you leave the organization. It needs at least one grant\nor --max-owned-vms. Repository and firewall-rule grants are reads; a\nVM grant is read or write. Each grant must be within your own access\nnow. --analytics lets the token read workflow analytics, runner usage\nand right-sizing for the repositories it is granted, and needs your\nread access to each of them. --billing-usage lets it read the\norganization's usage and cost in the current billing period, and needs\nbilling management in the organization. With --max-owned-vms the\ntoken creates VMs and administers the ones it created; a token of the\nroot group cannot create VMs. The\nsecret is shown once and cannot be retrieved later: store it, for\nexample as a CI secret, and set it as AVR_TOKEN where the token is used.\nThe API may ask for a recent sign-in; the command then exits 4 and says\nto sign in again.\n\nThe result names the group --group resolved. When it was given by\nname or path the result shows its path, and --json '*' holds it in\ngroup_path beside group_id.\n\n--group takes a group ID or a group's path as `avr group list` shows it,\nsuch as Organization/Platform/CI. Names compare without case. A value equal to\none group's whole path selects that group; otherwise the end of a path,\nsuch as Platform/CI or a group name like CI, must select exactly one\ngroup.\n\nWith --json, the selection must include the token field, because the\nsecret cannot be read again. If a --jq filter fails or drops the\nsecret, the command prints the unfiltered JSON instead and exits\nnonzero, so the secret is not lost.\n\n\b\nExamples:\n    avr service-token create --name ci --group Platform/CI --repo acme/api\n    avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d\n    avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5\n    avr service-token create --name insights --group Platform/CI --repo acme/api --analytics --billing-usage\n    avr service-token create --name ci --group \u003cgroup-id\u003e --repo acme/api --json token --jq .token\n\n\b\nJSON FIELDS\n    blocked_by, created_at, created_by, expires_at, expiring_soon, grants,\n    grants_version, group_id, group_path, id, last_used_at, name,\n    organization_id, previous_valid_until, revoked_at, revoked_reason,\n    rotated_at, rotation_version, status, token, vm_cap, vm_count\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -20449,6 +20449,42 @@
                   "read",
                   "write"
                 ]
+              },
+              {
+                "name": "analytics",
+                "kind": "option",
+                "opts": [
+                  "--analytics"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "billing_usage",
+                "kind": "option",
+                "opts": [
+                  "--billing-usage"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
               },
               {
                 "name": "max_owned_vms",
@@ -21075,7 +21111,7 @@
             "full": "avr service-token set-access",
             "is_group": false,
             "short_help": "Replace a service token's grants or change its VM creation.",
-            "help": "Replace a service token's grants or change its VM creation.\n\nGrant options (--repo, --firewall-rule, --all-firewall-rules, --vm and\n--all-vms) replace every grant the token holds: a grant you leave out\nis removed, so repeat the ones to keep. Without grant options the\ngrants stay; --no-grants removes them all and leaves VM creation as\nit is. The maximum of owned VMs stays unless --max-owned-vms or\n--no-vm-create changes it. When the change removes or lowers a grant\nor VM creation, the command lists what goes and asks first; without a\nterminal it then refuses unless --yes is given. It reads the token first and the change fails if its access\nchanges in between. A grant that widens its access must be within your\nown access now. The API may ask for a recent sign-in; the command then\nexits 4 and says to sign in again. The change applies to the token's\nnext request.\n\n\b\nExamples:\n    avr service-token set-access \u003ctoken-id\u003e --repo acme/api --repo acme/web\n    avr service-token set-access \u003ctoken-id\u003e --all-firewall-rules --yes\n    avr service-token set-access \u003ctoken-id\u003e --max-owned-vms 10\n    avr service-token set-access \u003ctoken-id\u003e --no-vm-create\n",
+            "help": "Replace a service token's grants or change its VM creation.\n\nGrant options (--repo, --firewall-rule, --all-firewall-rules, --vm,\n--all-vms, --analytics and --billing-usage) replace every grant the\ntoken holds: a grant you leave out is removed, so repeat the ones to\nkeep. Without grant options the\ngrants stay; --no-grants removes them all and leaves VM creation as\nit is. The maximum of owned VMs stays unless --max-owned-vms or\n--no-vm-create changes it. When the change removes or lowers a grant\nor VM creation, the command lists what goes and asks first; without a\nterminal it then refuses unless --yes is given. It reads the token first and the change fails if its access\nchanges in between. A grant that widens its access must be within your\nown access now; --analytics and --billing-usage ask for your access\nonly when they add the grant, not when they keep one the token holds.\nThe API may ask for a recent sign-in; the command then\nexits 4 and says to sign in again. The change applies to the token's\nnext request.\n\n\b\nExamples:\n    avr service-token set-access \u003ctoken-id\u003e --repo acme/api --repo acme/web\n    avr service-token set-access \u003ctoken-id\u003e --all-firewall-rules --yes\n    avr service-token set-access \u003ctoken-id\u003e --repo acme/api --analytics --billing-usage\n    avr service-token set-access \u003ctoken-id\u003e --max-owned-vms 10\n    avr service-token set-access \u003ctoken-id\u003e --no-vm-create\n",
             "epilog": null,
             "deprecated": false,
             "hidden": false,
@@ -21193,6 +21229,42 @@
                   "read",
                   "write"
                 ]
+              },
+              {
+                "name": "analytics",
+                "kind": "option",
+                "opts": [
+                  "--analytics"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
+              },
+              {
+                "name": "billing_usage",
+                "kind": "option",
+                "opts": [
+                  "--billing-usage"
+                ],
+                "secondary_opts": [],
+                "type": "boolean",
+                "required": false,
+                "multiple": false,
+                "nargs": 1,
+                "is_flag": true,
+                "envvar": null,
+                "help": "Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.",
+                "hidden": false,
+                "show_default": false,
+                "default": null
               },
               {
                 "name": "max_owned_vms",
