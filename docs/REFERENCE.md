@@ -2685,7 +2685,8 @@ group_path beside group_id.
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
 such as Platform/CI or a group name like CI, must select exactly one
-group.
+group. A value that names different groups with and without the
+slashes around it needs the group ID.
 
 With --json, the selection must include the token field, because the
 secret cannot be read again. If a --jq filter fails or drops the
@@ -2709,7 +2710,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 **Options**
 
 - `--name <TEXT>` — Token name (1-100 characters). _(required)_
-- `--group <TEXT>` — The group that owns the token: a group ID (grp-...), path, or the end of a path only one group has. _(required)_
+- `--group <TEXT>` — The group that owns the token: a group ID (grp-...), a path, or a name or other end of a path only one group has. _(required)_
 - `--repo, -R <TEXT>` — Grant read access to a repository (org/repo or rep-xxx). Repeatable. _(repeatable)_
 - `--firewall-rule <TEXT>` — Grant read access to an egress firewall rule, by rule ID (efr-xxx). Repeatable. _(repeatable)_
 - `--all-firewall-rules` — Grant read access to every egress firewall rule, including rules added later.
@@ -2740,7 +2741,8 @@ while its group is suspended, shows as blocked with the reason.
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
 such as Platform/CI or a group name like CI, must select exactly one
-group.
+group. A value that names different groups with and without the
+slashes around it needs the group ID.
 
 **Examples**
 
@@ -2757,7 +2759,7 @@ avr service-token list --json id,name,expires_at
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--group <TEXT>` — Only the tokens this group owns: a group ID (grp-...), path, or the end of a path only one group has.
+- `--group <TEXT>` — Only the tokens this group owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - `--status <CHOICE>` — Only tokens with this status. _(choices: `live`, `expired`, `revoked`)_
 - `-L, --limit <INTEGER RANGE>` — Max tokens to return. _(default: `50`)_
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -3168,7 +3170,7 @@ avr group create CI --parent Organization/Platform --label runners
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--parent <TEXT>` — The parent group: a group ID (grp-...), path, or the end of a path only one group has. _(required)_
+- `--parent <TEXT>` — The parent group: a group ID (grp-...), a path, or a name or other end of a path only one group has. _(required)_
 - `--label <TEXT>` — A short label shown with the group.
 - `--idempotency-key <UUID>` — Resume an earlier create with the key it printed.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -3853,8 +3855,12 @@ A member suspended in a group cannot start new work or make management
 changes in it or in the groups below it until the suspension is
 cleared. Running jobs finish.
 
-Name the MEMBER by user ID (usr-...), @me or a verified email address.
+MEMBER is a user ID (usr-...) or an email address the member verified.
+Display names are not accepted: members choose them, so one can match
+the wrong person.
+
 `avr group suspension list` shows the user IDs of suspended members.
+You cannot suspend yourself or clear your own suspension.
 
 ##### `avr group suspension add`
 
@@ -3872,9 +3878,12 @@ The result names the group that was resolved. Given by name or path, it
 shows the group's path beside its ID, and --json '*' holds the path in
 group_path beside group_id. Given by ID, it shows the ID alone.
 
-Name the MEMBER by user ID (usr-...) or a verified email address. Asks
-first unless --yes is passed. You cannot suspend yourself. Only an
-organization administrator can suspend another one, and a group
+MEMBER is a user ID (usr-...) or an email address the member verified.
+Display names are not accepted: members choose them, so one can match
+the wrong person.
+
+Asks first unless --yes is passed. You cannot suspend yourself. Only
+an organization administrator can suspend another one, and a group
 administrator cannot suspend someone whose authority over the group
 comes from a group above their own.
 
@@ -3922,10 +3931,13 @@ The result names the group that was resolved. Given by name or path, it
 shows the group's path beside its ID, and --json '*' holds the path in
 group_path beside group_id. Given by ID, it shows the ID alone.
 
-Name the MEMBER by user ID (usr-...), @me or a verified email address.
+MEMBER is a user ID (usr-...) or an email address the member verified.
+Display names are not accepted: members choose them, so one can match
+the wrong person.
+
 Reads the group's suspensions first: a member who is not suspended in
 the group is left alone and counts as done. Otherwise asks first
-unless --yes is passed.
+unless --yes is passed. You cannot clear your own suspension.
 
 **Examples**
 
@@ -6340,10 +6352,12 @@ cancels their queued jobs; running jobs finish, and only a new
 invitation brings the member back. Where this full removal is not
 available, removal ends only the membership and leaves the member's
 pending invitations, any of which brings them back when accepted.
-The command reports both outcomes alike, so afterwards run
-`avr org invitation list` and revoke, with `avr org invitation
-revoke`, any pending invitation for the member that should not bring
-them back. You cannot remove yourself or the last administrator.
+The command reports both outcomes alike. When the member must stay
+out, revoke their pending invitations before you remove them:
+`avr org invitation list --status pending` shows each one with the
+email address or GitHub username it invites, and
+`avr org invitation revoke` takes its invitation ID. You cannot
+remove yourself or the last administrator.
 
 **Examples**
 
@@ -6522,9 +6536,9 @@ avr org saml mapping add eng-oncall --group Organization/Engineering --yes
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- `--group <TEXT>` — A group SAML owns: a group ID (grp-...), path, or the end of a path only one group has.
+- `--group <TEXT>` — A group SAML owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - `--new-group <TEXT>` — Create a group SAML owns with this name.
-- `--parent <TEXT>` — The new group's parent: a group ID (grp-...), path, or the end of a path only one group has.
+- `--parent <TEXT>` — The new group's parent: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - `--label <TEXT>` — A short label shown with the new group.
 - `-y, --yes` — Map without asking.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.

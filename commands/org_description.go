@@ -7,7 +7,8 @@ import (
 	"github.com/avrea-com/cli/docgen"
 )
 
-// orgMemberNaming explains MEMBER for a command that changes a member.
+// orgMemberNaming explains MEMBER for a command that changes one member and
+// whose help does not offer @me: a role change, a removal or a suspension.
 const orgMemberNaming = "MEMBER is a user ID (usr-...) or an email address the member verified.\n" +
 	"Display names are not accepted: members choose them, so one can match\n" +
 	"the wrong person.\n"
@@ -577,10 +578,12 @@ func orgDescription(path string) docgen.Description {
 				"invitation brings the member back. Where this full removal is not\n" +
 				"available, removal ends only the membership and leaves the member's\n" +
 				"pending invitations, any of which brings them back when accepted.\n" +
-				"The command reports both outcomes alike, so afterwards run\n" +
-				"`avr org invitation list` and revoke, with `avr org invitation\n" +
-				"revoke`, any pending invitation for the member that should not bring\n" +
-				"them back. You cannot remove yourself or the last administrator.\n" +
+				"The command reports both outcomes alike. When the member must stay\n" +
+				"out, revoke their pending invitations before you remove them:\n" +
+				"`avr org invitation list --status pending` shows each one with the\n" +
+				"email address or GitHub username it invites, and\n" +
+				"`avr org invitation revoke` takes its invitation ID. You cannot\n" +
+				"remove yourself or the last administrator.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +

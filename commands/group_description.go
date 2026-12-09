@@ -22,11 +22,12 @@ const groupOptionHelp = "--group takes a group ID or a group's path as `avr grou
 	"such as Organization/Platform/CI. Names compare without case. A value equal to\n" +
 	"one group's whole path selects that group; otherwise the end of a path,\n" +
 	"such as Platform/CI or a group name like CI, must select exactly one\n" +
-	"group.\n"
+	"group. A value that names different groups with and without the\n" +
+	"slashes around it needs the group ID.\n"
 
 // groupOptionNaming is groupNaming in short, for one option's help line and
 // for errors about a value that names no group.
-const groupOptionNaming = "a group ID (grp-...), path, or the end of a path only one group has"
+const groupOptionNaming = "a group ID (grp-...), a path, or a name or other end of a path only one group has"
 
 // groupNamed says how a write reports the group it resolved.
 const groupNamed = "The result names the group that was resolved. Given by name or path, it\n" +
@@ -39,10 +40,6 @@ const groupChangeNaming = "A change names each MEMBER by user ID (usr-...), @me 
 	"email address the member verified. Display names are not accepted:\n" +
 	"members choose them, so one can match the wrong person. `avr auth\n" +
 	"status` shows your user ID.\n"
-
-// groupSuspensionMemberNaming says how a member suspension command names
-// the member.
-const groupSuspensionMemberNaming = "Name the MEMBER by user ID (usr-...), @me or a verified email address.\n"
 
 // groupMemberNaming says where a change reads its members from.
 const groupMemberNaming = "Name each MEMBER by user ID (usr-...), @me or a verified email address,\n" +
@@ -61,8 +58,11 @@ func groupTextOption(name, label, help string) docgen.Parameter {
 	return docgen.Parameter{Param: docgen.Param{Name: strings.ReplaceAll(name, "-", "_"), Kind: "option", Opts: []string{"--" + name}, Type: "text", Nargs: 1, Help: descriptionText(help)}, Label: "--" + name + " " + label, CompletionKind: "String"}
 }
 
+// groupRequired marks an option required, in the generated reference and,
+// with the suffix, in terminal help.
 func groupRequired(p docgen.Parameter) docgen.Parameter {
 	p.Required = true
+	p.Suffix += "  [required]"
 	return p
 }
 
@@ -600,8 +600,10 @@ func groupDescription(path string) docgen.Description {
 				"changes in it or in the groups below it until the suspension is\n" +
 				"cleared. Running jobs finish.\n" +
 				"\n" +
-				groupSuspensionMemberNaming +
-				"`avr group suspension list` shows the user IDs of suspended members.\n",
+				orgMemberNaming +
+				"\n" +
+				"`avr group suspension list` shows the user IDs of suspended members.\n" +
+				"You cannot suspend yourself or clear your own suspension.\n",
 			Short:    "List, add and clear member suspensions in a group.",
 			Usage:    []string{"[OPTIONS]", "COMMAND [ARGS]..."},
 			Sections: true,
@@ -640,9 +642,10 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNamed +
 				"\n" +
-				"Name the MEMBER by user ID (usr-...) or a verified email address. Asks\n" +
-				"first unless --yes is passed. You cannot suspend yourself. Only an\n" +
-				"organization administrator can suspend another one, and a group\n" +
+				orgMemberNaming +
+				"\n" +
+				"Asks first unless --yes is passed. You cannot suspend yourself. Only\n" +
+				"an organization administrator can suspend another one, and a group\n" +
 				"administrator cannot suspend someone whose authority over the group\n" +
 				"comes from a group above their own.\n" +
 				"\n" +
@@ -670,10 +673,11 @@ func groupDescription(path string) docgen.Description {
 				"\n" +
 				groupNamed +
 				"\n" +
-				groupSuspensionMemberNaming +
+				orgMemberNaming +
+				"\n" +
 				"Reads the group's suspensions first: a member who is not suspended in\n" +
 				"the group is left alone and counts as done. Otherwise asks first\n" +
-				"unless --yes is passed.\n" +
+				"unless --yes is passed. You cannot clear your own suspension.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +

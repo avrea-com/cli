@@ -112,7 +112,7 @@ func serviceTokenDescription(path string) docgen.Description {
 			CompletionHelp: "Create a service token and print its...",
 			Parameters: append(append(append([]docgen.Parameter{
 				{Param: docgen.Param{Name: "name", Kind: "option", Opts: []string{"--name"}, Type: "text", Required: true, Nargs: 1, Help: descriptionText("Token name (1-100 characters).")}, Suffix: "  [required]", CompletionKind: "String"},
-				{Param: docgen.Param{Name: "group_id", Kind: "option", Opts: []string{"--group"}, Type: "text", Required: true, Nargs: 1, Help: descriptionText("The group that owns the token: " + groupOptionNaming + ".")}, Suffix: "  [required]", CompletionKind: "String"},
+				{Param: docgen.Param{Name: "group_id", Kind: "option", Opts: []string{"--group"}, Type: "text", Required: true, Nargs: 1, Help: descriptionText("The group that owns the token: " + groupOptionNaming + ".")}, Label: "--group GROUP", Suffix: "  [required]", CompletionKind: "String"},
 			}, serviceTokenGrantParameters(false)...), serviceTokenLifetimeParameters()...),
 				append([]docgen.Parameter{serviceTokenOrgParameter()}, serviceTokenJSONParameters()...)...),
 		}
@@ -139,7 +139,7 @@ func serviceTokenDescription(path string) docgen.Description {
 			CompletionHelp: "List the organization's service tokens,...",
 			Parameters: append([]docgen.Parameter{
 				serviceTokenOrgParameter(),
-				{Param: docgen.Param{Name: "group_id", Kind: "option", Opts: []string{"--group"}, Type: "text", Nargs: 1, Help: descriptionText("Only the tokens this group owns: " + groupOptionNaming + ".")}, CompletionKind: "String"},
+				{Param: docgen.Param{Name: "group_id", Kind: "option", Opts: []string{"--group"}, Type: "text", Nargs: 1, Help: descriptionText("Only the tokens this group owns: " + groupOptionNaming + ".")}, Label: "--group GROUP", CompletionKind: "String"},
 				{Param: docgen.Param{Name: "status", Kind: "option", Opts: []string{"--status"}, Type: "choice", Nargs: 1, Help: descriptionText("Only tokens with this status."), Choices: []string{"live", "expired", "revoked"}}, CompletionKind: "Choice", CaseSensitive: true},
 				{Param: docgen.Param{Name: "limit", Kind: "option", Opts: []string{"-L", "--limit"}, Type: "integer range", Nargs: 1, Help: descriptionText("Max tokens to return."), ShowDefault: true, Default: 50}, Suffix: "  [default: 50; 1<=x<=1000]", CompletionKind: "IntRange"},
 			}, serviceTokenJSONParameters()...),

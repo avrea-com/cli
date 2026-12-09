@@ -510,20 +510,25 @@ func TestGroupSuspensionClearLeavesAnUnsuspendedMemberAlone(t *testing.T) {
 func TestGroupSuspensionClearFailures(t *testing.T) {
 	check := "The outcome is unknown. Check it with `avr group suspension list " + groupPlatform + " --org " + inspectionOrg + "` before retrying."
 	for _, tt := range []struct {
-		name  string
-		reply manageReply
-		code  int
-		want  []string
+		name string
+		// member is the MEMBER argument and user the ID it resolves to.
+		member, user string
+		reply        manageReply
+		code         int
+		want         []string
 	}{
-		{"lost answer", manageReply{502, nil, `{}`}, 1, []string{check}},
-		{"sign in again", manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"needs a recent sign-in to clear the member's suspension", "Nothing changed."}},
-		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable"}},
+		{"lost answer", memberAda, memberAda, manageReply{502, nil, `{}`}, 1, []string{check}},
+		{"sign in again", memberAda, memberAda, manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"needs a recent sign-in to clear the member's suspension", "Nothing changed."}},
+		{"feature off", memberAda, memberAda, manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable"}},
+		// @me names the caller, and the API refuses a member who clears
+		// their own suspension.
+		{"yourself", "@me", memberMe, manageReply{403, nil, `{"detail":"Your access in this scope is inactive or suspended"}`}, 1, []string{"Your access in this scope is inactive or suspended", "Nothing changed."}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, []map[string]any{suspensionRow(memberAda, "")}, func(r manageRequest) (manageReply, bool) {
-				return tt.reply, r.method == "DELETE" && r.path == adaSuspension
+			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, []map[string]any{suspensionRow(tt.user, "")}, func(r manageRequest) (manageReply, bool) {
+				return tt.reply, r.method == "DELETE" && r.path == suspensionsRoute+"/"+tt.user
 			}))
-			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", memberAda, "--yes"); code != tt.code || h.out.Len() != 0 {
+			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", tt.member, "--yes"); code != tt.code || h.out.Len() != 0 {
 				t.Fatal(code, h.out, h.stderr)
 			}
 			for _, want := range tt.want {

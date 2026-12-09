@@ -1007,10 +1007,12 @@ cancels their queued jobs; running jobs finish, and only a new
 invitation brings the member back. Where this full removal is not
 available, removal ends only the membership and leaves the member's
 pending invitations, any of which brings them back when accepted.
-The command reports both outcomes alike, so afterwards run
-`avr org invitation list` and revoke, with `avr org invitation
-revoke`, any pending invitation for the member that should not bring
-them back. You cannot remove yourself or the last administrator.
+The command reports both outcomes alike. When the member must stay
+out, revoke their pending invitations before you remove them:
+`avr org invitation list --status pending` shows each one with the
+email address or GitHub username it invites, and
+`avr org invitation revoke` takes its invitation ID. You cannot
+remove yourself or the last administrator.
 
 **Examples**
 
@@ -1189,9 +1191,9 @@ avr org saml mapping add eng-oncall --group Organization/Engineering --yes
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — A group SAML owns: a group ID (grp-...), path, or the end of a path only one group has.
+- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — A group SAML owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - <code class="cli-flag">&#x2D;&#x2D;new-group</code> <code class="cli-value">&lt;TEXT&gt;</code> — Create a group SAML owns with this name.
-- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The new group's parent: a group ID (grp-...), path, or the end of a path only one group has.
+- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The new group's parent: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - <code class="cli-flag">&#x2D;&#x2D;label</code> <code class="cli-value">&lt;TEXT&gt;</code> — A short label shown with the new group.
 - <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Map without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.

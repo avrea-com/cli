@@ -451,7 +451,7 @@ func TestGroupGrantRefusesBadOptionsBeforeAnyRequest(t *testing.T) {
 		{[]string{"remove", groupPlatform, "--vm", grantVM + ":read"}, 2, "only an added grant takes a level."},
 		{[]string{"remove", groupPlatform, "--installation", " "}, 2, "expected a name or an ID."},
 		{[]string{"remove", groupPlatform}, 2, "Pass at least one of"},
-		{[]string{"remove", " / ", "--all-vms"}, 2, "expected a group ID (grp-...), path, or the end of a path only one group has."},
+		{[]string{"remove", " / ", "--all-vms"}, 2, "Invalid value for 'GROUP': expected a group ID (grp-...), a path, or a name or other end of a path only one group has."},
 		{[]string{"list"}, 2, "Pass GROUP, or one object option"},
 		{[]string{"list", groupPlatform, "--vm", grantVM}, 2, "Pass GROUP or one object option, not several"},
 		{[]string{"list", "--vm", grantVM, "--repo", "tools"}, 2, "Pass GROUP or one object option, not several"},
