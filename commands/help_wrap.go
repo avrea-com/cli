@@ -44,7 +44,16 @@ func helpWords(value string, width int) []string {
 			}
 			runes := []rune(word)
 			split := 0
-			for i := 1; i+1 < len(runes) && i+1 <= available; i++ {
+			// An option name such as --no-vm-create stays whole when a line
+			// can hold it, so help can be searched for it and it can be
+			// copied.
+			option := -1
+			if len(runes) <= width {
+				if option = strings.Index(word, "--"); option > 0 {
+					option = utf8.RuneCountInString(word[:option])
+				}
+			}
+			for i := 1; i+1 < len(runes) && i+1 <= available && (option < 0 || i < option); i++ {
 				if runes[i] == '-' && unicode.IsLetter(runes[i-1]) && unicode.IsLetter(runes[i+1]) {
 					split = i + 1
 				}

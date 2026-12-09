@@ -212,7 +212,7 @@ func tokenVMCreateText(row map[string]any) string {
 	return text + " " + counts
 }
 func tokenGrantsSummary(row map[string]any) string {
-	repos, vms, allVMs, rules, allRules := 0, 0, false, 0, false
+	repos, vms, allVMs, rules, allRules, analytics, billingUsage := 0, 0, false, 0, false, false, false
 	for _, grant := range objectList(row["grants"]) {
 		switch fieldText(grant, "resource_type") {
 		case "repository":
@@ -227,6 +227,10 @@ func tokenGrantsSummary(row map[string]any) string {
 			if grant["resource_id"] == nil {
 				allVMs = true
 			}
+		case "analytics":
+			analytics = true
+		case "billing_usage":
+			billingUsage = true
 		}
 	}
 	parts := []string{}
@@ -254,6 +258,12 @@ func tokenGrantsSummary(row map[string]any) string {
 			label += "s"
 		}
 		parts = append(parts, fmt.Sprintf("%d %s", rules, label))
+	}
+	if analytics {
+		parts = append(parts, "analytics")
+	}
+	if billingUsage {
+		parts = append(parts, "billing usage")
 	}
 	if allowed, count, limit, counts := tokenVMCreate(row); allowed {
 		label := "VM create"

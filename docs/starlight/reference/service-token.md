@@ -11,7 +11,9 @@ avr service-token [OPTIONS] COMMAND [ARGS]...
 
 A service token (avt_...) belongs to a group of one organization rather
 than to a person, and keeps working when its creator leaves. It reads
-only the repositories and egress firewall rules its access names.
+only the repositories and egress firewall rules its access names. With
+--analytics it also reads the workflow analytics of those repositories,
+and with --billing-usage the organization's billing usage and cost.
 Organization admins manage service tokens while signed in (avr auth
 device-login or avr auth login); a personal access token or service
 token cannot.
@@ -51,12 +53,17 @@ The token belongs to the group --group names, not to you, and keeps
 working when you leave the organization. It needs at least one grant
 or --max-owned-vms. Repository and firewall-rule grants are reads; a
 VM grant is read or write. Each grant must be within your own access
-now. With --max-owned-vms the token creates VMs and administers the
-ones it created; a token of the root group cannot create VMs. The
-secret is shown once and cannot be retrieved later: store it, for
-example as a CI secret, and set it as AVR_TOKEN where the token is used.
-The API may ask for a recent sign-in; the command then exits 4 and says
-to sign in again.
+now. --analytics lets the token read workflow analytics, runner usage
+and right-sizing for the repositories it is granted, and needs your
+read access to each of them; without --repo it reads none.
+--billing-usage lets it read the organization's usage and cost in the
+current billing period, and needs billing management in the
+organization. With --max-owned-vms the token creates VMs and
+administers the ones it created; a token of the root group cannot
+create VMs. The secret is shown once and cannot be retrieved later:
+store it, for example as a CI secret, and set it as AVR_TOKEN where
+the token is used. The API may ask for a recent sign-in; the command
+then exits 4 and says to sign in again.
 
 The result names the group --group resolved. When it was given by
 name or path the result shows its path, and --json '*' holds it in
@@ -79,6 +86,7 @@ nonzero, so the secret is not lost.
 avr service-token create --name ci --group Platform/CI --repo acme/api
 avr service-token create --name egress --group CI --all-firewall-rules --ttl 7d
 avr service-token create --name agents --group Platform/CI --repo acme/api --max-owned-vms 5
+avr service-token create --name insights --group Platform/CI --repo acme/api --analytics --billing-usage
 avr service-token create --name ci --group <group-id> --repo acme/api --json token --jq .token
 ```
 
@@ -95,6 +103,8 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 - <code class="cli-flag">&#x2D;&#x2D;all-firewall-rules</code> — Grant read access to every egress firewall rule, including rules added later.
 - <code class="cli-flag">&#x2D;&#x2D;vm</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant access to a VM, by VM ID (cvm-xxx): read, or write with cvm-xxx:write. Repeatable. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;all-vms</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant read or write access to every VM of the organization, including VMs created later. _(choices: `read`, `write`)_
+- <code class="cli-flag">&#x2D;&#x2D;analytics</code> — Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.
+- <code class="cli-flag">&#x2D;&#x2D;billing-usage</code> — Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
 - <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs.
 - <code class="cli-flag">&#x2D;&#x2D;ttl</code> <code class="cli-value">&lt;TEXT&gt;</code> — Lifetime: e.g. 30m, 8h, 7d, or a number of seconds. 60 seconds to 90 days; the server default is 30 days.
 - <code class="cli-flag">&#x2D;&#x2D;never-expires</code> — The secret never expires: anyone holding it keeps its access until it is revoked. Cannot be combined with --ttl.
@@ -247,24 +257,28 @@ Replace a service token's grants or change its VM creation.
 avr service-token set-access [OPTIONS] TOKEN_ID
 ```
 
-Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm and
---all-vms) replace every grant the token holds: a grant you leave out
-is removed, so repeat the ones to keep. Without grant options the
-grants stay; --no-grants removes them all and leaves VM creation as
-it is. The maximum of owned VMs stays unless --max-owned-vms or
---no-vm-create changes it. When the change removes or lowers a grant
-or VM creation, the command lists what goes and asks first; without a
-terminal it then refuses unless --yes is given. It reads the token first and the change fails if its access
-changes in between. A grant that widens its access must be within your
-own access now. The API may ask for a recent sign-in; the command then
-exits 4 and says to sign in again. The change applies to the token's
-next request.
+Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm,
+--all-vms, --analytics and --billing-usage) replace every grant the
+token holds: a grant you leave out is removed, so repeat the ones to
+keep. Without grant options the grants stay; --no-grants removes them
+all and leaves VM creation as it is. The maximum of owned VMs stays
+unless --max-owned-vms or --no-vm-create changes it. When the change
+removes or lowers a grant or VM creation, the command lists what goes
+and asks first; without a terminal it then refuses unless --yes is
+given. It reads the token first and the change fails if its access
+changes in between. A grant that widens its access must be within
+your own access now; --analytics and --billing-usage ask for your
+access only when they add the grant, not when they keep one the token
+holds. --analytics without --repo reads no analytics. The API may ask
+for a recent sign-in; the command then exits 4 and says to sign in
+again. The change applies to the token's next request.
 
 **Examples**
 
 ```sh
 avr service-token set-access <token-id> --repo acme/api --repo acme/web
 avr service-token set-access <token-id> --all-firewall-rules --yes
+avr service-token set-access <token-id> --repo acme/api --analytics --billing-usage
 avr service-token set-access <token-id> --max-owned-vms 10
 avr service-token set-access <token-id> --no-vm-create
 ```
@@ -280,6 +294,8 @@ avr service-token set-access <token-id> --no-vm-create
 - <code class="cli-flag">&#x2D;&#x2D;all-firewall-rules</code> — Grant read access to every egress firewall rule, including rules added later.
 - <code class="cli-flag">&#x2D;&#x2D;vm</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant access to a VM, by VM ID (cvm-xxx): read, or write with cvm-xxx:write. Repeatable. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;all-vms</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant read or write access to every VM of the organization, including VMs created later. _(choices: `read`, `write`)_
+- <code class="cli-flag">&#x2D;&#x2D;analytics</code> — Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.
+- <code class="cli-flag">&#x2D;&#x2D;billing-usage</code> — Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
 - <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs. Lowering it keeps the VMs the token owns. Omit to keep the current maximum.
 - <code class="cli-flag">&#x2D;&#x2D;no-grants</code> — Remove every grant; whether the token creates VMs stays as it is. Cannot be combined with grant options.
 - <code class="cli-flag">&#x2D;&#x2D;no-vm-create</code> — Stop the token creating VMs; its grants stay unless grant options are given. It keeps administering the VMs it created.
