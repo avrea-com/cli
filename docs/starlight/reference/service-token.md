@@ -55,15 +55,15 @@ or --max-owned-vms. Repository and firewall-rule grants are reads; a
 VM grant is read or write. Each grant must be within your own access
 now. --analytics lets the token read workflow analytics, runner usage
 and right-sizing for the repositories it is granted, and needs your
-read access to each of them. --billing-usage lets it read the
-organization's usage and cost in the current billing period, and needs
-billing management in the organization. With --max-owned-vms the
-token creates VMs and administers the ones it created; a token of the
-root group cannot create VMs. The
-secret is shown once and cannot be retrieved later: store it, for
-example as a CI secret, and set it as AVR_TOKEN where the token is used.
-The API may ask for a recent sign-in; the command then exits 4 and says
-to sign in again.
+read access to each of them; without --repo it reads none.
+--billing-usage lets it read the organization's usage and cost in the
+current billing period, and needs billing management in the
+organization. With --max-owned-vms the token creates VMs and
+administers the ones it created; a token of the root group cannot
+create VMs. The secret is shown once and cannot be retrieved later:
+store it, for example as a CI secret, and set it as AVR_TOKEN where
+the token is used. The API may ask for a recent sign-in; the command
+then exits 4 and says to sign in again.
 
 The result names the group --group resolved. When it was given by
 name or path the result shows its path, and --json '*' holds it in
@@ -260,18 +260,18 @@ avr service-token set-access [OPTIONS] TOKEN_ID
 Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm,
 --all-vms, --analytics and --billing-usage) replace every grant the
 token holds: a grant you leave out is removed, so repeat the ones to
-keep. Without grant options the
-grants stay; --no-grants removes them all and leaves VM creation as
-it is. The maximum of owned VMs stays unless --max-owned-vms or
---no-vm-create changes it. When the change removes or lowers a grant
-or VM creation, the command lists what goes and asks first; without a
-terminal it then refuses unless --yes is given. It reads the token first and the change fails if its access
-changes in between. A grant that widens its access must be within your
-own access now; --analytics and --billing-usage ask for your access
-only when they add the grant, not when they keep one the token holds.
-The API may ask for a recent sign-in; the command then
-exits 4 and says to sign in again. The change applies to the token's
-next request.
+keep. Without grant options the grants stay; --no-grants removes them
+all and leaves VM creation as it is. The maximum of owned VMs stays
+unless --max-owned-vms or --no-vm-create changes it. When the change
+removes or lowers a grant or VM creation, the command lists what goes
+and asks first; without a terminal it then refuses unless --yes is
+given. It reads the token first and the change fails if its access
+changes in between. A grant that widens its access must be within
+your own access now; --analytics and --billing-usage ask for your
+access only when they add the grant, not when they keep one the token
+holds. --analytics without --repo reads no analytics. The API may ask
+for a recent sign-in; the command then exits 4 and says to sign in
+again. The change applies to the token's next request.
 
 **Examples**
 

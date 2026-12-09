@@ -206,6 +206,10 @@ type serviceTokenSelection struct {
 	vmCap  any // a positive cap, or nil to withdraw it
 }
 
+// serviceTokenGrantFlags are the options that select a grant, as errors
+// list them, in the order of the grant-order hint.
+var serviceTokenGrantFlags = []string{"--repo", "--firewall-rule", "--all-firewall-rules", "--vm", "--all-vms", "--analytics", "--billing-usage"}
+
 func (g *serviceTokenGrantOptions) flags(c *cobra.Command) {
 	f := c.Flags()
 	f.StringArrayVarP(&g.repos, "repo", "R", nil, "Repository read grant (owner/name or rep-...), repeatable.")
@@ -220,7 +224,20 @@ func (g *serviceTokenGrantOptions) flags(c *cobra.Command) {
 
 // serviceTokenLevelCovers reports whether a grant at have also allows need.
 func serviceTokenLevelCovers(have, need string) bool {
-	return slices.Index(serviceTokenLevels, have) >= slices.Index(serviceTokenLevels, need)
+	held, wanted := slices.Index(serviceTokenLevels, have), slices.Index(serviceTokenLevels, need)
+	if held < 0 || wanted < 0 {
+		// A level this version does not know has no rank: only itself covers it.
+		return have == need
+	}
+	return held >= wanted
+}
+
+// serviceTokenGrantLimit refuses more grants than a token takes.
+func serviceTokenGrantLimit(count int) error {
+	if count > serviceTokenMaxGrants {
+		return &ExitError{2, fmt.Sprintf("Error: A service token takes at most %d grants (got %d).", serviceTokenMaxGrants, count)}
+	}
+	return nil
 }
 
 // serviceTokenIDError refuses a grant value that is not an object ID.
@@ -241,14 +258,14 @@ func (g serviceTokenGrantOptions) validate(cmd *cobra.Command) (serviceTokenSele
 	}
 	granted := len(g.repos) > 0 || len(g.rules) > 0 || g.allRules || len(g.vms) > 0 || allVMs || g.analytics || g.billingUsage
 	if g.noGrants && granted {
-		return s, &ExitError{2, "Error: --no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage)."}
+		return s, &ExitError{2, "Error: --no-grants removes every grant; drop the grant options (" + strings.Join(serviceTokenGrantFlags, ", ") + ")."}
 	}
 	s.clear = g.noGrants
 	if !granted && !g.noGrants && !limited && !g.noVMCreate {
 		if cmd.Flags().Lookup("no-vm-create") != nil {
-			return s, &ExitError{2, "Error: Pass grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics or --billing-usage) to replace the token's grants, --no-grants to remove them all, or --max-owned-vms or --no-vm-create to change only its VM creation."}
+			return s, &ExitError{2, "Error: Pass grant options (" + joinOr(serviceTokenGrantFlags) + ") to replace the token's grants, --no-grants to remove them all, or --max-owned-vms or --no-vm-create to change only its VM creation."}
 		}
-		return s, &ExitError{2, "Error: Pass at least one of --repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics, --billing-usage or --max-owned-vms: a service token needs a grant or permission to create VMs."}
+		return s, &ExitError{2, "Error: Pass at least one of " + joinOr(append(slices.Clone(serviceTokenGrantFlags), "--max-owned-vms")) + ": a service token needs a grant or permission to create VMs."}
 	}
 	if g.allRules && len(g.rules) > 0 {
 		return s, &ExitError{2, "Error: --all-firewall-rules already grants every firewall rule; drop --firewall-rule."}
@@ -320,20 +337,29 @@ func (g serviceTokenGrantOptions) validate(cmd *cobra.Command) (serviceTokenSele
 	if g.billingUsage {
 		add("billing_usage", nil, "read")
 	}
-	if count := len(s.repos) + len(s.grants); count > serviceTokenMaxGrants {
-		return s, &ExitError{2, fmt.Sprintf("Error: A service token takes at most %d grants (got %d).", serviceTokenMaxGrants, count)}
-	}
-	return s, nil
+	// Two names of one repository become one grant once resolved, so only
+	// the fewest grants the selection can make are counted before any
+	// request; build counts the resolved ones.
+	return s, serviceTokenGrantLimit(min(len(s.repos), 1) + len(s.grants))
 }
 
 // build resolves the repositories and puts their grants first. Two names of
-// one repository still become one grant.
+// one repository still become one grant, and the limit counts it once.
 func (s serviceTokenSelection) build(ctx context.Context, d Dependencies, cfg config.Config, api *client.Client, org string) ([]map[string]any, error) {
 	grants, err := repositoryReadGrants(ctx, d, cfg, api, org, s.repos)
 	if err != nil {
 		return nil, err
 	}
-	return append(grants, s.grants...), nil
+	grants = append(grants, s.grants...)
+	if err = serviceTokenGrantLimit(len(grants)); err != nil {
+		return nil, err
+	}
+	// The API accepts an analytics grant on a token without repositories,
+	// which then reads no analytics; say so rather than refuse it.
+	if len(s.repos) == 0 && slices.ContainsFunc(s.grants, func(grant map[string]any) bool { return grant["resource_type"] == "analytics" }) {
+		_, _ = fmt.Fprintln(d.Err, d.errorPaint("! --analytics covers the repositories the token is granted, and this selection grants none, so the token reads no analytics. Pass --repo for each repository to cover.", "33"))
+	}
+	return grants, nil
 }
 
 // grantsGiven reports whether the selection names grants, or names none on
@@ -410,6 +436,9 @@ func serviceTokenRemovals(current, body map[string]any) []string {
 			resource = output.CellText(label) + " " + resource
 		case kind == "analytics" || kind == "billing_usage":
 			resource = label + " (" + resource + ")"
+		case resource == "":
+			// A type this version does not know, granted without an object.
+			resource = output.CellText(label)
 		}
 		// The summary is shown before the write is approved, so the stored
 		// level cannot carry terminal controls or line breaks into it.
@@ -476,9 +505,14 @@ func serviceTokenGrantLabel(grant map[string]any) (string, string) {
 			resource = "every VM"
 		}
 	case "analytics":
-		resource = "granted repositories"
+		if resource == "" {
+			resource = "granted repositories"
+		}
 	case "billing_usage":
-		kind, resource = "billing usage", "organization"
+		kind = "billing usage"
+		if resource == "" {
+			resource = "organization"
+		}
 	}
 	return kind, output.CellText(resource)
 }

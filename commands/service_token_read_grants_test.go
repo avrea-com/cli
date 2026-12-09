@@ -14,6 +14,18 @@ const (
 	billingUsageGrantJSON = `{"access_level":"read","resource_id":null,"resource_type":"billing_usage"}`
 )
 
+const analyticsWithoutRepositories = "this selection grants none, so the token reads no analytics"
+
+// manageRuleOptions is count distinct --firewall-rule options, to fill a
+// selection up to the grant limit.
+func manageRuleOptions(count int) []string {
+	var options []string
+	for i := range count {
+		options = append(options, "--firewall-rule", fmt.Sprintf("efr-"+"019a0000000070008000%012x", i))
+	}
+	return options
+}
+
 func TestServiceTokenCreateSendsAnalyticsAndBillingUsageGrants(t *testing.T) {
 	repoA := manageJSON(t, manageGrant("repository", manageRepoA))
 	repoB := manageJSON(t, manageGrant("repository", manageRepoB))
@@ -24,15 +36,19 @@ func TestServiceTokenCreateSendsAnalyticsAndBillingUsageGrants(t *testing.T) {
 		name string
 		args []string
 		want []string
+		// The API accepts analytics on a token without repositories, which
+		// reads nothing; the command says so on standard error.
+		warns bool
 	}{
-		{"analytics alone", []string{"--analytics"}, []string{analyticsGrantJSON}},
-		{"billing usage alone", []string{"--billing-usage"}, []string{billingUsageGrantJSON}},
-		{"analytics with a repository", []string{"--repo", manageRepoA, "--analytics"}, []string{repoA, analyticsGrantJSON}},
-		{"billing usage with a repository", []string{"--billing-usage", "--repo", manageRepoA}, []string{repoA, billingUsageGrantJSON}},
-		{"both with resolved repositories", []string{"--billing-usage", "--analytics", "--repo", "acme/web", "--repo", manageRepoA}, []string{repoB, repoA, analyticsGrantJSON, billingUsageGrantJSON}},
+		{"analytics alone", []string{"--analytics"}, []string{analyticsGrantJSON}, true},
+		{"billing usage alone", []string{"--billing-usage"}, []string{billingUsageGrantJSON}, false},
+		{"analytics with other grants but no repository", []string{"--analytics", "--all-vms", "read"}, []string{allVMs, analyticsGrantJSON}, true},
+		{"analytics with a repository", []string{"--repo", manageRepoA, "--analytics"}, []string{repoA, analyticsGrantJSON}, false},
+		{"billing usage with a repository", []string{"--billing-usage", "--repo", manageRepoA}, []string{repoA, billingUsageGrantJSON}, false},
+		{"both with resolved repositories", []string{"--billing-usage", "--analytics", "--repo", "acme/web", "--repo", manageRepoA}, []string{repoB, repoA, analyticsGrantJSON, billingUsageGrantJSON}, false},
 		// A refusal names grants[N], and the hint maps N to the options in
 		// this order whatever order they were given in.
-		{"last, after every other kind", []string{"--billing-usage", "--all-vms", "read", "--analytics", "--vm", manageVMA + ":write", "--firewall-rule", manageRuleA, "--repo", manageRepoA}, []string{repoA, rule, vm, allVMs, analyticsGrantJSON, billingUsageGrantJSON}},
+		{"last, after every other kind", []string{"--billing-usage", "--all-vms", "read", "--analytics", "--vm", manageVMA + ":write", "--firewall-rule", manageRuleA, "--repo", manageRepoA}, []string{repoA, rule, vm, allVMs, analyticsGrantJSON, billingUsageGrantJSON}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newManageHarness(t, managePersonal, manageRoutes(t, nil))
@@ -47,23 +63,43 @@ func TestServiceTokenCreateSendsAnalyticsAndBillingUsageGrants(t *testing.T) {
 				t.Fatalf("grants %s, want %s", got, want)
 			}
 			checkVMCap(t, last.body, nil, false)
+			if warned := strings.Contains(h.stderr.String(), analyticsWithoutRepositories); warned != tc.warns {
+				t.Errorf("warned %v, want %v: %s", warned, tc.warns, h.stderr)
+			}
 		})
+	}
+}
+
+// Two names of one repository make one grant, so the limit counts the
+// repositories as resolved: the API's 100 are reachable, and one more is
+// refused before the write.
+func TestServiceTokenGrantLimitCountsResolvedRepositories(t *testing.T) {
+	args := []string{"service-token", "create", "--name", "ci", "--group", manageGroupID, "--repo", "acme/web", "--repo", manageRepoB, "--analytics", "--billing-usage"}
+	h := newManageHarness(t, managePersonal, manageRoutes(t, nil))
+	if code := h.run(t, append(slices.Clone(args), manageRuleOptions(97)...)...); code != 0 {
+		t.Fatal(code, h.stderr)
+	}
+	last := h.requests[len(h.requests)-1]
+	if grants, _ := last.body["grants"].([]any); last.method != "POST" || last.path != manageBase || len(grants) != 100 {
+		t.Fatal(h.operations(), len(grants))
+	}
+	h = newManageHarness(t, managePersonal, manageRoutes(t, nil))
+	code := h.run(t, append(slices.Clone(args), manageRuleOptions(98)...)...)
+	if code != 2 || slices.Contains(h.operations(), "POST "+manageBase) || !strings.Contains(h.stderr.String(), "at most 100 grants (got 101)") {
+		t.Fatal(code, h.operations(), h.stderr)
 	}
 }
 
 func TestServiceTokenAnalyticsAndBillingUsageValidation(t *testing.T) {
 	create := []string{"create", "--name", "ci", "--group", manageGroupID}
 	replace := []string{"set-access", manageTokenID}
-	tooMany := []string{"--analytics", "--billing-usage"}
-	for i := range 99 {
-		tooMany = append(tooMany, "--firewall-rule", fmt.Sprintf("efr-"+"019a0000000070008000%012x", i))
-	}
+	tooMany := append([]string{"--analytics", "--billing-usage"}, manageRuleOptions(99)...)
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
-		{append(slices.Clone(replace), "--no-grants", "--analytics"), "--no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage)."},
-		{append(slices.Clone(replace), "--no-grants", "--billing-usage"), "--no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage)."},
+		{append(slices.Clone(replace), "--no-grants", "--analytics"), "--no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics, --billing-usage)."},
+		{append(slices.Clone(replace), "--no-grants", "--billing-usage"), "--no-grants removes every grant; drop the grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics, --billing-usage)."},
 		{replace, "Pass grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics or --billing-usage) to replace the token's grants"},
 		// Each option is one grant toward the limit.
 		{append(slices.Clone(create), tooMany...), "at most 100 grants (got 101)"},
@@ -94,39 +130,61 @@ func TestServiceTokenSetAccessAnalyticsAndBillingUsage(t *testing.T) {
 		}
 	})
 	// Without grant options only VM creation changes, and the grants go back
-	// as read: a held grant with a null resource_id stays null.
+	// as read: a held grant with a null resource_id stays null, and the
+	// order is the token's, here unlike the one the options make.
 	for _, args := range [][]string{{"--max-owned-vms", "4"}, {"--no-vm-create", "--yes"}} {
 		t.Run("VM creation alone keeps them "+args[0], func(t *testing.T) {
-			current := manageRecord(map[string]any{"vm_cap": 3, "grants": held})
+			current := manageRecord(map[string]any{"vm_cap": 3, "grants": []any{manageGrant("analytics", nil), manageGrant("billing_usage", nil), repoA}})
 			h := newManageHarness(t, managePersonal, manageRoutes(t, current))
 			if code := h.run(t, append([]string{"service-token", "set-access", manageTokenID}, args...)...); code != 0 {
 				t.Fatal(code, h.stderr)
 			}
 			body := h.requests[len(h.requests)-1].body
-			if got := manageJSON(t, body["grants"]); got != want {
+			if got, want := manageJSON(t, body["grants"]), "["+analyticsGrantJSON+","+billingUsageGrantJSON+","+manageJSON(t, repoA)+"]"; got != want {
 				t.Fatalf("grants %s, want %s", got, want)
 			}
 		})
 	}
+	t.Run("analytics without a repository warns", func(t *testing.T) {
+		h := newManageHarness(t, managePersonal, manageRoutes(t, manageRecord(nil)))
+		if code := h.run(t, "service-token", "set-access", manageTokenID, "--analytics", "--yes"); code != 0 || !strings.Contains(h.stderr.String(), analyticsWithoutRepositories) {
+			t.Fatal(code, h.stderr)
+		}
+		if got := manageJSON(t, h.requests[len(h.requests)-1].body["grants"]); got != "["+analyticsGrantJSON+"]" {
+			t.Fatal(got)
+		}
+	})
 	t.Run("repeating them removes nothing", func(t *testing.T) {
 		h := newManageHarness(t, managePersonal, manageRoutes(t, manageRecord(map[string]any{"grants": held})))
 		if code := h.run(t, "service-token", "set-access", manageTokenID, "--repo", manageRepoA, "--analytics", "--billing-usage"); code != 0 || !slices.Contains(h.operations(), put) {
 			t.Fatal(code, h.operations(), h.stderr)
 		}
 	})
-	t.Run("leaving them out lists them as removed", func(t *testing.T) {
-		h := newManageHarness(t, managePersonal, manageRoutes(t, manageRecord(map[string]any{"grants": held})))
-		code := h.run(t, "service-token", "set-access", manageTokenID, "--repo", manageRepoA)
-		message := h.stderr.String()
-		if code != 1 || slices.Contains(h.operations(), put) || strings.Count(message, "\n    ") != 2 {
-			t.Fatal(code, h.operations(), message)
-		}
-		for _, want := range []string{"\n    analytics (granted repositories) at read\n", "\n    billing usage (organization) at read\n"} {
-			if !strings.Contains(message, want) {
-				t.Errorf("missing %q in %q", want, message)
+	// The summary is shown before the write is approved. One read grant is
+	// left out at a time, so each line is tied to its grant; a grant this
+	// version cannot describe still appears under the name the API gave it,
+	// and a level it cannot rank counts as lowered.
+	for _, tc := range []struct {
+		name    string
+		held    []any
+		args    []string
+		removed string
+	}{
+		{"analytics left out", held, []string{"--billing-usage"}, "\n    analytics (granted repositories) at read\n"},
+		{"billing usage left out", held, []string{"--analytics"}, "\n    billing usage (organization) at read\n"},
+		{"an unknown type without an object", []any{repoA, manageGrant("audit_log", nil)}, nil, "\n    audit_log at read\n"},
+		{"an analytics grant naming an object", []any{repoA, manageGrant("analytics", manageRepoB)}, nil, "\n    analytics " + manageRepoB + " at read\n"},
+		{"an unknown level", []any{repoA, manageVMGrant(manageVMA, "admin")}, []string{"--vm", manageVMA + ":write"}, "\n    VM " + manageVMA + " lowered from admin to write\n"},
+	} {
+		t.Run("the removal summary names "+tc.name, func(t *testing.T) {
+			h := newManageHarness(t, managePersonal, manageRoutes(t, manageRecord(map[string]any{"grants": tc.held})))
+			code := h.run(t, append([]string{"service-token", "set-access", manageTokenID, "--repo", manageRepoA}, tc.args...)...)
+			message := h.stderr.String()
+			if code != 1 || slices.Contains(h.operations(), put) || strings.Count(message, "\n    ") != 1 || !strings.Contains(message, tc.removed) {
+				t.Fatal(code, h.operations(), message)
 			}
-		}
-	})
+		})
+	}
 }
 
 func TestServiceTokenAnalyticsAndBillingUsageRendering(t *testing.T) {
@@ -196,12 +254,11 @@ func TestServiceTokenAnalyticsAndBillingUsageRefusals(t *testing.T) {
 			{"create analytics", analyticsRefusal, []string{"create", "--name", "ci", "--group", manageGroupID, "--repo", manageRepoA, "--analytics"}, "then --analytics and --billing-usage last"},
 			{"create billing usage", billingRefusal, []string{"create", "--name", "ci", "--group", manageGroupID, "--billing-usage"}, "then --analytics and --billing-usage last"},
 			{"set-access billing usage", billingRefusal, []string{"set-access", manageTokenID, "--billing-usage", "--yes"}, "then --analytics and --billing-usage last"},
-			// Only VM creation changes, so the refused grant is one the token holds.
-			{"set-access held analytics", analyticsRefusal, []string{"set-access", manageTokenID, "--max-owned-vms", "4"}, "the grants the token holds"},
+			// The token holds the repository; adding analytics is what asks.
+			{"set-access analytics", analyticsRefusal, []string{"set-access", manageTokenID, "--repo", manageRepoA, "--analytics"}, "then --analytics and --billing-usage last"},
 		} {
 			t.Run(fmt.Sprintf("%d %s", status, tc.name), func(t *testing.T) {
-				current := manageRecord(map[string]any{"grants": []any{manageGrant("repository", manageRepoA), manageGrant("analytics", nil)}})
-				routes := manageRoutes(t, current)
+				routes := manageRoutes(t, manageRecord(nil))
 				h := newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
 					if r.method == "GET" {
 						return routes(r)

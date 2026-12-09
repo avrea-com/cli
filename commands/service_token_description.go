@@ -88,15 +88,15 @@ func serviceTokenDescription(path string) docgen.Description {
 				"VM grant is read or write. Each grant must be within your own access\n" +
 				"now. --analytics lets the token read workflow analytics, runner usage\n" +
 				"and right-sizing for the repositories it is granted, and needs your\n" +
-				"read access to each of them. --billing-usage lets it read the\n" +
-				"organization's usage and cost in the current billing period, and needs\n" +
-				"billing management in the organization. With --max-owned-vms the\n" +
-				"token creates VMs and administers the ones it created; a token of the\n" +
-				"root group cannot create VMs. The\n" +
-				"secret is shown once and cannot be retrieved later: store it, for\n" +
-				"example as a CI secret, and set it as AVR_TOKEN where the token is used.\n" +
-				"The API may ask for a recent sign-in; the command then exits 4 and says\n" +
-				"to sign in again.\n" +
+				"read access to each of them; without --repo it reads none.\n" +
+				"--billing-usage lets it read the organization's usage and cost in the\n" +
+				"current billing period, and needs billing management in the\n" +
+				"organization. With --max-owned-vms the token creates VMs and\n" +
+				"administers the ones it created; a token of the root group cannot\n" +
+				"create VMs. The secret is shown once and cannot be retrieved later:\n" +
+				"store it, for example as a CI secret, and set it as AVR_TOKEN where\n" +
+				"the token is used. The API may ask for a recent sign-in; the command\n" +
+				"then exits 4 and says to sign in again.\n" +
 				"\n" +
 				"The result names the group --group resolved. When it was given by\n" +
 				"name or path the result shows its path, and --json '*' holds it in\n" +
@@ -179,18 +179,18 @@ func serviceTokenDescription(path string) docgen.Description {
 				"Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm,\n" +
 				"--all-vms, --analytics and --billing-usage) replace every grant the\n" +
 				"token holds: a grant you leave out is removed, so repeat the ones to\n" +
-				"keep. Without grant options the\n" +
-				"grants stay; --no-grants removes them all and leaves VM creation as\n" +
-				"it is. The maximum of owned VMs stays unless --max-owned-vms or\n" +
-				"--no-vm-create changes it. When the change removes or lowers a grant\n" +
-				"or VM creation, the command lists what goes and asks first; without a\n" +
-				"terminal it then refuses unless --yes is given. It reads the token first and the change fails if its access\n" +
-				"changes in between. A grant that widens its access must be within your\n" +
-				"own access now; --analytics and --billing-usage ask for your access\n" +
-				"only when they add the grant, not when they keep one the token holds.\n" +
-				"The API may ask for a recent sign-in; the command then\n" +
-				"exits 4 and says to sign in again. The change applies to the token's\n" +
-				"next request.\n" +
+				"keep. Without grant options the grants stay; --no-grants removes them\n" +
+				"all and leaves VM creation as it is. The maximum of owned VMs stays\n" +
+				"unless --max-owned-vms or --no-vm-create changes it. When the change\n" +
+				"removes or lowers a grant or VM creation, the command lists what goes\n" +
+				"and asks first; without a terminal it then refuses unless --yes is\n" +
+				"given. It reads the token first and the change fails if its access\n" +
+				"changes in between. A grant that widens its access must be within\n" +
+				"your own access now; --analytics and --billing-usage ask for your\n" +
+				"access only when they add the grant, not when they keep one the token\n" +
+				"holds. --analytics without --repo reads no analytics. The API may ask\n" +
+				"for a recent sign-in; the command then exits 4 and says to sign in\n" +
+				"again. The change applies to the token's next request.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -307,7 +307,7 @@ func serviceTokenDescription(path string) docgen.Description {
 				{Name: "revoke", Description: "Revoke a service token.", AutoShort: true},
 				{Name: "revoke-all", Description: "Revoke every service token of the organization.", AutoShort: true},
 				{Name: "rotate", Description: "Issue a service token a new secret and print it once.", AutoShort: true},
-				{Name: "set-access", Description: "Replace a service token's whole access selection.", AutoShort: true},
+				{Name: "set-access", Description: "Replace a service token's grants or change its VM creation.", AutoShort: true},
 				{Name: "view", Description: "Show a service token's details, versions and grants.", AutoShort: true},
 			},
 		}
