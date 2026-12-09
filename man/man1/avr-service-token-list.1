@@ -9,7 +9,7 @@ List the organization's service tokens, soonest expiry first.
 .PP
 Lists live, expired and revoked tokens; tokens that never expire come last. A live token whose requests are refused all the same, for example while its group is suspended, shows as blocked with the reason.
 .PP
---group takes a group ID or a group's path as `avr group list` shows it, such as Organization/Platform/CI. Names compare without case. A value equal to one group's whole path selects that group; otherwise the end of a path, such as Platform/CI or a group name like CI, must select exactly one group.
+--group takes a group ID or a group's path as `avr group list` shows it, such as Organization/Platform/CI. Names compare without case. A value equal to one group's whole path selects that group; otherwise the end of a path, such as Platform/CI or a group name like CI, must select exactly one group. A value that names different groups with and without the slashes around it needs the group ID.
 .PP
 .RS 4
 .nf
@@ -35,7 +35,7 @@ JSON FIELDS
 Organization ID or slug. Uses default org if not specified (see: avr config set org).
 .TP
 \fB\-\-group\fR \fITEXT\fR
-Only the tokens this group owns, by group name, path or ID (grp-xxx).
+Only the tokens this group owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 .TP
 \fB\-\-status\fR \fICHOICE\fR
 Only tokens with this status. (choices: live, expired, revoked)

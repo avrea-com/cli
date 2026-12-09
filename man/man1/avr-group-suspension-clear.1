@@ -11,7 +11,9 @@ GROUP is a group ID (grp-...), the group's path from the root group, such as Org
 .PP
 The result names the group that was resolved. Given by name or path, it shows the group's path beside its ID, and --json '*' holds the path in group_path beside group_id. Given by ID, it shows the ID alone.
 .PP
-Name the MEMBER by user ID (usr-...) or a verified email address. Reads the group's suspensions first: a member who is not suspended in the group is left alone and counts as done. Otherwise asks first unless --yes is passed.
+MEMBER is a user ID (usr-...) or an email address the member verified. Display names are not accepted: members choose them, so one can match the wrong person.
+.PP
+Reads the group's suspensions first: a member who is not suspended in the group is left alone and counts as done. Otherwise asks first unless --yes is passed. You cannot clear your own suspension.
 .PP
 .RS 4
 .nf

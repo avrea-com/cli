@@ -608,7 +608,7 @@ func newServiceTokenList(d Dependencies) *cobra.Command {
 	var o jsonOptions
 	c := &cobra.Command{Use: "list", Short: "List the organization's service tokens, soonest expiry first.", Args: cobra.NoArgs}
 	c.Flags().StringVarP(&org, "org", "o", "", "Organization ID or slug.")
-	c.Flags().StringVar(&group, "group", "", "Only the tokens this group owns: a group name, path or ID (grp-...).")
+	c.Flags().StringVar(&group, "group", "", "Only the tokens this group owns: "+groupOptionNaming+".")
 	c.Flags().StringVar(&status, "status", "", "Only tokens with this status: live, expired or revoked.")
 	c.Flags().IntVarP(&limit, "limit", "L", 50, "Maximum tokens (1–1000).")
 	o.flags(c)
@@ -724,7 +724,7 @@ func newServiceTokenCreate(d Dependencies) *cobra.Command {
 	f := c.Flags()
 	f.StringVarP(&org, "org", "o", "", "Organization ID or slug.")
 	f.StringVar(&name, "name", "", "Token name (1–100 characters).")
-	f.StringVar(&group, "group", "", "The group that owns the token: a group name, path or ID (grp-...).")
+	f.StringVar(&group, "group", "", "The group that owns the token: "+groupOptionNaming+".")
 	g.flags(c)
 	l.flags(c)
 	o.flags(c)

@@ -1004,11 +1004,15 @@ the wrong person.
 Asks first unless --yes is passed. Removal takes the member's group
 memberships, capability grants and pending invitations with it and
 cancels their queued jobs; running jobs finish, and only a new
-invitation brings the member back. Where that is not available,
-removal ends only the membership, and an invitation that is still
-pending can bring the member back: check `avr org invitation list`
-and revoke theirs. You cannot remove yourself or the last
-administrator.
+invitation brings the member back. Where this full removal is not
+available, removal ends only the membership and leaves the member's
+pending invitations, any of which brings them back when accepted.
+The command reports both outcomes alike. When the member must stay
+out, revoke their pending invitations before you remove them:
+`avr org invitation list --status pending` shows each one with the
+email address or GitHub username it invites, and
+`avr org invitation revoke` takes its invitation ID. You cannot
+remove yourself or the last administrator.
 
 **Examples**
 
@@ -1152,7 +1156,9 @@ while a mapping fills it.
 
 The group must be one SAML owns: pass --group GROUP for a group
 another mapping already fills, or --new-group NAME --parent GROUP to
-create one below the parent, with --label for its label. A GROUP is a group ID (grp-...), the group's path from the root group,
+create one below the parent, with --label for its label.
+
+GROUP is a group ID (grp-...), the group's path from the root group,
 such as Organization/Platform/CI, or the end of a path when only one
 group has it, such as Platform/CI.
 
@@ -1185,9 +1191,9 @@ avr org saml mapping add eng-oncall --group Organization/Engineering --yes
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — A group SAML owns: a group name, path or ID (grp-...).
+- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — A group SAML owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - <code class="cli-flag">&#x2D;&#x2D;new-group</code> <code class="cli-value">&lt;TEXT&gt;</code> — Create a group SAML owns with this name.
-- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The new group's parent: a group name, path or ID (grp-...).
+- <code class="cli-flag">&#x2D;&#x2D;parent</code> <code class="cli-value">&lt;TEXT&gt;</code> — The new group's parent: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - <code class="cli-flag">&#x2D;&#x2D;label</code> <code class="cli-value">&lt;TEXT&gt;</code> — A short label shown with the new group.
 - <code class="cli-flag">-y, &#x2D;&#x2D;yes</code> — Map without asking.
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
@@ -1233,11 +1239,13 @@ avr org saml mapping remove [OPTIONS] MAPPING
 
 MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched
 exactly, case included; a value that is a mapping's ID names that
-mapping. The question names the IdP group and group. Members lose the membership the mapping gave at
-once, unless another mapping of the group also names one of their IdP
-groups. When it is the group's last mapping, the group becomes an
-ordinary Avrea group without members from sign-in, which can be given
-members and deleted like any other.
+mapping. The question names the IdP group and group.
+
+Members lose the membership the mapping gave at once, unless another
+mapping of the group also names one of their IdP groups. When it is
+the group's last mapping, the group becomes an ordinary Avrea group
+without members from sign-in, which can be given members and deleted
+like any other.
 
 Asks first unless --yes is passed. If the answer is lost, the outcome
 is unknown: a removed mapping is no longer listed by `avr org saml

@@ -9,7 +9,9 @@ List, add and clear member suspensions in a group.
 .PP
 A member suspended in a group cannot start new work or make management changes in it or in the groups below it until the suspension is cleared. Running jobs finish.
 .PP
-Name the MEMBER by user ID (usr-...), @me or a verified email address; `avr group suspension list` shows the user IDs of suspended members.
+MEMBER is a user ID (usr-...) or an email address the member verified. Display names are not accepted: members choose them, so one can match the wrong person.
+.PP
+`avr group suspension list` shows the user IDs of suspended members. You cannot suspend yourself or clear your own suspension.
 .SH COMMANDS
 .TP
 add

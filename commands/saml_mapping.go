@@ -144,9 +144,9 @@ func newSAMLMappingAdd(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "add IDP_GROUP", Short: "Map an IdP group to an Avrea group.", Args: positionalArguments("IDP_GROUP")}
 	f := c.Flags()
 	orgFlag(c, &org)
-	f.StringVar(&group, "group", "", "A group SAML owns: a group name, path or ID (grp-...).")
+	f.StringVar(&group, "group", "", "A group SAML owns: "+groupOptionNaming+".")
 	f.StringVar(&newGroup, "new-group", "", "Create a group SAML owns with this name.")
-	f.StringVar(&parent, "parent", "", "The new group's parent: a group name, path or ID (grp-...).")
+	f.StringVar(&parent, "parent", "", "The new group's parent: "+groupOptionNaming+".")
 	f.StringVar(&label, "label", "", "A short label shown with the new group.")
 	f.BoolVarP(&yes, "yes", "y", false, "Map without asking.")
 	o.flags(c)

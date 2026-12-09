@@ -73,7 +73,8 @@ group_path beside group_id.
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
 such as Platform/CI or a group name like CI, must select exactly one
-group.
+group. A value that names different groups with and without the
+slashes around it needs the group ID.
 
 With --json, the selection must include the token field, because the
 secret cannot be read again. If a --jq filter fails or drops the
@@ -97,7 +98,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;name</code> <code class="cli-value">&lt;TEXT&gt;</code> — Token name (1-100 characters). _(required)_
-- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — The group that owns the token: its name, path or ID (grp-xxx). _(required)_
+- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — The group that owns the token: a group ID (grp-...), a path, or a name or other end of a path only one group has. _(required)_
 - <code class="cli-flag">&#x2D;&#x2D;repo, -R</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant read access to a repository (org/repo or rep-xxx). Repeatable. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;firewall-rule</code> <code class="cli-value">&lt;TEXT&gt;</code> — Grant read access to an egress firewall rule, by rule ID (efr-xxx). Repeatable. _(repeatable)_
 - <code class="cli-flag">&#x2D;&#x2D;all-firewall-rules</code> — Grant read access to every egress firewall rule, including rules added later.
@@ -128,7 +129,8 @@ while its group is suspended, shows as blocked with the reason.
 such as Organization/Platform/CI. Names compare without case. A value equal to
 one group's whole path selects that group; otherwise the end of a path,
 such as Platform/CI or a group name like CI, must select exactly one
-group.
+group. A value that names different groups with and without the
+slashes around it needs the group ID.
 
 **Examples**
 
@@ -145,7 +147,7 @@ avr service-token list --json id,name,expires_at
 **Options**
 
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
-- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — Only the tokens this group owns, by group name, path or ID (grp-xxx).
+- <code class="cli-flag">&#x2D;&#x2D;group</code> <code class="cli-value">&lt;TEXT&gt;</code> — Only the tokens this group owns: a group ID (grp-...), a path, or a name or other end of a path only one group has.
 - <code class="cli-flag">&#x2D;&#x2D;status</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Only tokens with this status. _(choices: `live`, `expired`, `revoked`)_
 - <code class="cli-flag">-L, &#x2D;&#x2D;limit</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Max tokens to return. _(default: `50`)_
 - <code class="cli-flag">&#x2D;&#x2D;json</code> <code class="cli-value">&lt;TEXT&gt;</code> — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.

@@ -11,7 +11,7 @@ The token belongs to the group --group names, not to you, and keeps working when
 .PP
 The result names the group --group resolved. When it was given by name or path the result shows its path, and --json '*' holds it in group_path beside group_id.
 .PP
---group takes a group ID or a group's path as `avr group list` shows it, such as Organization/Platform/CI. Names compare without case. A value equal to one group's whole path selects that group; otherwise the end of a path, such as Platform/CI or a group name like CI, must select exactly one group.
+--group takes a group ID or a group's path as `avr group list` shows it, such as Organization/Platform/CI. Names compare without case. A value equal to one group's whole path selects that group; otherwise the end of a path, such as Platform/CI or a group name like CI, must select exactly one group. A value that names different groups with and without the slashes around it needs the group ID.
 .PP
 With --json, the selection must include the token field, because the secret cannot be read again. If a --jq filter fails or drops the secret, the command prints the unfiltered JSON instead and exits nonzero, so the secret is not lost.
 .PP
@@ -41,7 +41,7 @@ JSON FIELDS
 Token name (1-100 characters). (required)
 .TP
 \fB\-\-group\fR \fITEXT\fR
-The group that owns the token: its name, path or ID (grp-xxx). (required)
+The group that owns the token: a group ID (grp-...), a path, or a name or other end of a path only one group has. (required)
 .TP
 \fB\-\-repo\fR, \fB\-R\fR \fITEXT\fR
 Grant read access to a repository (org/repo or rep-xxx). Repeatable. (repeatable)

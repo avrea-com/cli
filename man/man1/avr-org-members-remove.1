@@ -9,7 +9,7 @@ Remove a member from the organization.
 .PP
 MEMBER is a user ID (usr-...) or an email address the member verified. Display names are not accepted: members choose them, so one can match the wrong person.
 .PP
-Asks first unless --yes is passed. Removal takes the member's group memberships, capability grants and pending invitations with it and cancels their queued jobs; running jobs finish, and only a new invitation brings the member back. Where that is not available, removal ends only the membership, and an invitation that is still pending can bring the member back: check `avr org invitation list` and revoke theirs. You cannot remove yourself or the last administrator.
+Asks first unless --yes is passed. Removal takes the member's group memberships, capability grants and pending invitations with it and cancels their queued jobs; running jobs finish, and only a new invitation brings the member back. Where this full removal is not available, removal ends only the membership and leaves the member's pending invitations, any of which brings them back when accepted. The command reports both outcomes alike. When the member must stay out, revoke their pending invitations before you remove them: `avr org invitation list --status pending` shows each one with the email address or GitHub username it invites, and `avr org invitation revoke` takes its invitation ID. You cannot remove yourself or the last administrator.
 .PP
 .RS 4
 .nf

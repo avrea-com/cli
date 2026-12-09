@@ -535,6 +535,40 @@ func TestGroupSuspensionClearFailures(t *testing.T) {
 	}
 }
 
+// @me names the caller. The API refuses a member suspended in the group
+// before it reads the group's suspensions, so clearing your own fails on that
+// read: nothing is asked, deleted or reported as cleared.
+func TestGroupSuspensionClearOfYourselfStopsAtTheRead(t *testing.T) {
+	h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, nil, func(r manageRequest) (manageReply, bool) {
+		return manageReply{403, nil, `{"detail":"Your access in this scope is inactive or suspended"}`}, r.method == "GET" && r.path == suspensionsRoute
+	}))
+	code := h.run(t, "group", "suspension", "clear", "Acme/Platform", "@me", "--yes")
+	if code != 1 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "Your access in this scope is inactive or suspended") {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	if len(requestsTo(h, "GET", "/users/me")) != 1 || len(requestsTo(h, "GET", suspensionsRoute)) != 1 || len(requestsTo(h, "DELETE", suspensionsRoute+"/"+memberMe)) != 0 {
+		t.Fatal(h.operations())
+	}
+}
+
+// The API refuses a member who suspends themselves or clears their own
+// suspension, so no suspension help offers @me and each says what is refused.
+func TestGroupSuspensionHelpDoesNotOfferYourself(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"group", "suspension", "--help"}, "You cannot suspend yourself or clear your own suspension."},
+		{[]string{"group", "suspension", "add", "--help"}, "You cannot suspend yourself."},
+		{[]string{"group", "suspension", "clear", "--help"}, "You cannot clear your own suspension."},
+	} {
+		h := newManageHarness(t, managePersonal, func(manageRequest) manageReply { t.Error("request sent"); return manageReply{599, nil, "{}"} })
+		if code := h.run(t, tc.args...); code != 0 || strings.Contains(h.out.String(), "@me") || !strings.Contains(strings.Join(strings.Fields(h.out.String()), " "), tc.says) {
+			t.Error(tc.args, code, h.out, h.stderr)
+		}
+	}
+}
+
 // A prompt goes to standard error with --json, so standard output holds only
 // the record.
 func TestGroupSuspensionPromptsStayOffJSON(t *testing.T) {

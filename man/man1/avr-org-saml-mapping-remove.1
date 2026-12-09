@@ -7,7 +7,9 @@ avr-org-saml-mapping-remove \- Remove a SAML group mapping.
 .SH DESCRIPTION
 Remove a SAML group mapping.
 .PP
-MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched exactly, case included; a value that is a mapping's ID names that mapping. The question names the IdP group and group. Members lose the membership the mapping gave at once, unless another mapping of the group also names one of their IdP groups. When it is the group's last mapping, the group becomes an ordinary Avrea group without members from sign-in, which can be given members and deleted like any other.
+MAPPING is a mapping ID (sgm-...) or the mapping's IdP group, matched exactly, case included; a value that is a mapping's ID names that mapping. The question names the IdP group and group.
+.PP
+Members lose the membership the mapping gave at once, unless another mapping of the group also names one of their IdP groups. When it is the group's last mapping, the group becomes an ordinary Avrea group without members from sign-in, which can be given members and deleted like any other.
 .PP
 Asks first unless --yes is passed. If the answer is lost, the outcome is unknown: a removed mapping is no longer listed by `avr org saml mapping list`.
 .PP
