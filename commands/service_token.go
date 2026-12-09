@@ -232,12 +232,10 @@ func serviceTokenLevelCovers(have, need string) bool {
 	return held >= wanted
 }
 
-// serviceTokenGrantLimit refuses more grants than a token takes.
-func serviceTokenGrantLimit(count int) error {
-	if count > serviceTokenMaxGrants {
-		return &ExitError{2, fmt.Sprintf("Error: A service token takes at most %d grants (got %d).", serviceTokenMaxGrants, count)}
-	}
-	return nil
+// serviceTokenTooManyGrants refuses a selection of count grants, more than a
+// token takes.
+func serviceTokenTooManyGrants(count int) error {
+	return &ExitError{2, fmt.Sprintf("Error: A service token takes at most %d grants (got %d).", serviceTokenMaxGrants, count)}
 }
 
 // serviceTokenIDError refuses a grant value that is not an object ID.
@@ -337,10 +335,21 @@ func (g serviceTokenGrantOptions) validate(cmd *cobra.Command) (serviceTokenSele
 	if g.billingUsage {
 		add("billing_usage", nil, "read")
 	}
-	// Two names of one repository become one grant once resolved, so only
-	// the fewest grants the selection can make are counted before any
-	// request; build counts the resolved ones.
-	return s, serviceTokenGrantLimit(min(len(s.repos), 1) + len(s.grants))
+	// A repository given by both its ID and its full name is one grant once
+	// resolved, so before any request only a selection that cannot fit is
+	// refused: distinct IDs are distinct repositories, and so are full
+	// names, which compare without case. That also keeps the lookups, one
+	// per name, within the limit. build checks the resolved grants.
+	var named []string
+	for _, repo := range s.repos {
+		if strings.Contains(repo, "/") {
+			named = append(named, strings.ToLower(repo))
+		}
+	}
+	if fewest := max(len(s.repos)-len(named), len(distinct(named))); fewest+len(s.grants) > serviceTokenMaxGrants {
+		return s, serviceTokenTooManyGrants(len(s.repos) + len(s.grants))
+	}
+	return s, nil
 }
 
 // build resolves the repositories and puts their grants first. Two names of
@@ -351,8 +360,8 @@ func (s serviceTokenSelection) build(ctx context.Context, d Dependencies, cfg co
 		return nil, err
 	}
 	grants = append(grants, s.grants...)
-	if err = serviceTokenGrantLimit(len(grants)); err != nil {
-		return nil, err
+	if len(grants) > serviceTokenMaxGrants {
+		return nil, serviceTokenTooManyGrants(len(grants))
 	}
 	// The API accepts an analytics grant on a token without repositories,
 	// which then reads no analytics; say so rather than refuse it.

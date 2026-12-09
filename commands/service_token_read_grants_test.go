@@ -70,13 +70,13 @@ func TestServiceTokenCreateSendsAnalyticsAndBillingUsageGrants(t *testing.T) {
 	}
 }
 
-// Two names of one repository make one grant, so the limit counts the
-// repositories as resolved: the API's 100 are reachable, and one more is
-// refused before the write.
+// A repository given by its name and its ID makes one grant, so the limit
+// counts the repositories as resolved: the API's 100 are reachable, and two
+// repositories in the same place are one too many, refused before the write.
 func TestServiceTokenGrantLimitCountsResolvedRepositories(t *testing.T) {
-	args := []string{"service-token", "create", "--name", "ci", "--group", manageGroupID, "--repo", "acme/web", "--repo", manageRepoB, "--analytics", "--billing-usage"}
+	args := append([]string{"service-token", "create", "--name", "ci", "--group", manageGroupID, "--analytics", "--billing-usage", "--repo", "acme/web"}, manageRuleOptions(97)...)
 	h := newManageHarness(t, managePersonal, manageRoutes(t, nil))
-	if code := h.run(t, append(slices.Clone(args), manageRuleOptions(97)...)...); code != 0 {
+	if code := h.run(t, append(slices.Clone(args), "--repo", manageRepoB)...); code != 0 {
 		t.Fatal(code, h.stderr)
 	}
 	last := h.requests[len(h.requests)-1]
@@ -84,7 +84,7 @@ func TestServiceTokenGrantLimitCountsResolvedRepositories(t *testing.T) {
 		t.Fatal(h.operations(), len(grants))
 	}
 	h = newManageHarness(t, managePersonal, manageRoutes(t, nil))
-	code := h.run(t, append(slices.Clone(args), manageRuleOptions(98)...)...)
+	code := h.run(t, append(slices.Clone(args), "--repo", manageRepoA)...)
 	if code != 2 || slices.Contains(h.operations(), "POST "+manageBase) || !strings.Contains(h.stderr.String(), "at most 100 grants (got 101)") {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
@@ -94,6 +94,13 @@ func TestServiceTokenAnalyticsAndBillingUsageValidation(t *testing.T) {
 	create := []string{"create", "--name", "ci", "--group", manageGroupID}
 	replace := []string{"set-access", manageTokenID}
 	tooMany := append([]string{"--analytics", "--billing-usage"}, manageRuleOptions(99)...)
+	// More repositories than fit are refused without a lookup per name; the
+	// names differ, so they cannot be one repository.
+	var tooManyNames, tooManyIDs []string
+	for i := range 101 {
+		tooManyNames = append(tooManyNames, "--repo", fmt.Sprintf("acme/repo-%d", i))
+		tooManyIDs = append(tooManyIDs, "--repo", fmt.Sprintf("rep-"+"019a0000000070008000%012x", i))
+	}
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -104,6 +111,8 @@ func TestServiceTokenAnalyticsAndBillingUsageValidation(t *testing.T) {
 		// Each option is one grant toward the limit.
 		{append(slices.Clone(create), tooMany...), "at most 100 grants (got 101)"},
 		{append(slices.Clone(replace), tooMany...), "at most 100 grants (got 101)"},
+		{append(slices.Clone(create), tooManyNames...), "at most 100 grants (got 101)"},
+		{append(slices.Clone(replace), tooManyIDs...), "at most 100 grants (got 101)"},
 	} {
 		h := newManageHarness(t, managePersonal, func(manageRequest) manageReply { t.Error("request sent"); return manageReply{599, nil, "{}"} })
 		code := h.run(t, append([]string{"service-token"}, tc.args...)...)
