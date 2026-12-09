@@ -497,7 +497,7 @@ func groupDescription(path string) docgen.Description {
 				jsonFieldsHelp(groupLimitSetFields),
 			Short: "Set a group's own vCPU limit.",
 			Parameters: groupParameters(
-				docgen.Parameter{Param: docgen.Param{Name: "max_vcpu", Kind: "option", Opts: []string{"--max-vcpu"}, Type: "integer", Nargs: 1, Required: true, Help: descriptionText("The most vCPU the group and its subgroups may use at once.")}, CompletionKind: "Int"},
+				groupRequired(docgen.Parameter{Param: docgen.Param{Name: "max_vcpu", Kind: "option", Opts: []string{"--max-vcpu"}, Type: "integer", Nargs: 1, Help: descriptionText("The most vCPU the group and its subgroups may use at once.")}, CompletionKind: "Int"}),
 				groupYesOption("Set the limit without asking."),
 			),
 		}

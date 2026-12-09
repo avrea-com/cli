@@ -510,25 +510,20 @@ func TestGroupSuspensionClearLeavesAnUnsuspendedMemberAlone(t *testing.T) {
 func TestGroupSuspensionClearFailures(t *testing.T) {
 	check := "The outcome is unknown. Check it with `avr group suspension list " + groupPlatform + " --org " + inspectionOrg + "` before retrying."
 	for _, tt := range []struct {
-		name string
-		// member is the MEMBER argument and user the ID it resolves to.
-		member, user string
-		reply        manageReply
-		code         int
-		want         []string
+		name  string
+		reply manageReply
+		code  int
+		want  []string
 	}{
-		{"lost answer", memberAda, memberAda, manageReply{502, nil, `{}`}, 1, []string{check}},
-		{"sign in again", memberAda, memberAda, manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"needs a recent sign-in to clear the member's suspension", "Nothing changed."}},
-		{"feature off", memberAda, memberAda, manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable"}},
-		// @me names the caller, and the API refuses a member who clears
-		// their own suspension.
-		{"yourself", "@me", memberMe, manageReply{403, nil, `{"detail":"Your access in this scope is inactive or suspended"}`}, 1, []string{"Your access in this scope is inactive or suspended", "Nothing changed."}},
+		{"lost answer", manageReply{502, nil, `{}`}, 1, []string{check}},
+		{"sign in again", manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"needs a recent sign-in to clear the member's suspension", "Nothing changed."}},
+		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, []map[string]any{suspensionRow(tt.user, "")}, func(r manageRequest) (manageReply, bool) {
-				return tt.reply, r.method == "DELETE" && r.path == suspensionsRoute+"/"+tt.user
+			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, []map[string]any{suspensionRow(memberAda, "")}, func(r manageRequest) (manageReply, bool) {
+				return tt.reply, r.method == "DELETE" && r.path == adaSuspension
 			}))
-			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", tt.member, "--yes"); code != tt.code || h.out.Len() != 0 {
+			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", memberAda, "--yes"); code != tt.code || h.out.Len() != 0 {
 				t.Fatal(code, h.out, h.stderr)
 			}
 			for _, want := range tt.want {
@@ -537,6 +532,40 @@ func TestGroupSuspensionClearFailures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// @me names the caller. The API refuses a member suspended in the group
+// before it reads the group's suspensions, so clearing your own fails on that
+// read: nothing is asked, deleted or reported as cleared.
+func TestGroupSuspensionClearOfYourselfStopsAtTheRead(t *testing.T) {
+	h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, nil, func(r manageRequest) (manageReply, bool) {
+		return manageReply{403, nil, `{"detail":"Your access in this scope is inactive or suspended"}`}, r.method == "GET" && r.path == suspensionsRoute
+	}))
+	code := h.run(t, "group", "suspension", "clear", "Acme/Platform", "@me", "--yes")
+	if code != 1 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "Your access in this scope is inactive or suspended") {
+		t.Fatal(code, h.out, h.stderr)
+	}
+	if len(requestsTo(h, "GET", "/users/me")) != 1 || len(requestsTo(h, "GET", suspensionsRoute)) != 1 || len(requestsTo(h, "DELETE", suspensionsRoute+"/"+memberMe)) != 0 {
+		t.Fatal(h.operations())
+	}
+}
+
+// The API refuses a member who suspends themselves or clears their own
+// suspension, so no suspension help offers @me and each says what is refused.
+func TestGroupSuspensionHelpDoesNotOfferYourself(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"group", "suspension", "--help"}, "You cannot suspend yourself or clear your own suspension."},
+		{[]string{"group", "suspension", "add", "--help"}, "You cannot suspend yourself."},
+		{[]string{"group", "suspension", "clear", "--help"}, "You cannot clear your own suspension."},
+	} {
+		h := newManageHarness(t, managePersonal, func(manageRequest) manageReply { t.Error("request sent"); return manageReply{599, nil, "{}"} })
+		if code := h.run(t, tc.args...); code != 0 || strings.Contains(h.out.String(), "@me") || !strings.Contains(strings.Join(strings.Fields(h.out.String()), " "), tc.says) {
+			t.Error(tc.args, code, h.out, h.stderr)
+		}
 	}
 }
 
