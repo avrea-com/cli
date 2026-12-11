@@ -12994,7 +12994,7 @@
                 "nargs": 1,
                 "is_flag": false,
                 "envvar": null,
-                "help": "Branch, refs/pull/\u003cnumber\u003e/head or 40-character commit SHA to check out after cloning (requires --repo). A pull request or commit is checked out detached. Tags are not supported.",
+                "help": "Branch, refs/pull/\u003cnumber\u003e/head or full commit SHA (40 or 64 hex characters) to check out after cloning (requires --repo). A pull request or commit is checked out detached. Use refs/heads/\u003cname\u003e for a 64-hex branch name. Tags are not supported.",
                 "hidden": false,
                 "show_default": false,
                 "default": null
@@ -13402,7 +13402,7 @@
                 "nargs": 1,
                 "is_flag": false,
                 "envvar": null,
-                "help": "Branch, refs/pull/\u003cnumber\u003e/head or 40-character commit SHA to preload (default: the repository's default branch). Requires --repo. Tags are not supported.",
+                "help": "Branch, refs/pull/\u003cnumber\u003e/head or full commit SHA (40 or 64 hex characters) to preload (default: the repository's default branch). Requires --repo. Use refs/heads/\u003cname\u003e for a 64-hex branch name. Tags are not supported.",
                 "hidden": false,
                 "show_default": false,
                 "default": null

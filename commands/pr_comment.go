@@ -30,7 +30,7 @@ const (
 	prCommentMaxNumber       = 1<<31 - 1
 )
 
-var reviewCommitSHA = lazyRegexp(`^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
+var gitCommitSHA = lazyRegexp(`^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
 var prNumberPattern = lazyRegexp(`^[0-9]+$`)
 
 func newPRComment(d Dependencies) *cobra.Command {
@@ -110,7 +110,7 @@ func newPRComment(d Dependencies) *cobra.Command {
 				return prRequestError(cfg, e, goal, "read pull request #"+strconv.Itoa(number))
 			}
 			head, base := fieldText(pull, "head_sha"), fieldText(pull, "base_sha")
-			if !reviewCommitSHA().MatchString(head) || !reviewCommitSHA().MatchString(base) {
+			if !gitCommitSHA().MatchString(head) || !gitCommitSHA().MatchString(base) {
 				return &ExitError{1, fmt.Sprintf("Error: Avrea has not synced the head and base commits of pull request #%d yet. Try again shortly.", number)}
 			}
 			anchor.CommitSHA, anchor.BaseSHA = strings.ToLower(head), strings.ToLower(base)
