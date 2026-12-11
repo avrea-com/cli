@@ -15,6 +15,7 @@ import (
 )
 
 var vmRefCommit = strings.Repeat("ab", 20)
+var vmRefSHA256 = strings.Repeat("cd", 32)
 
 // vm create sends --ref in the form the API stores for each ref it preloads.
 func TestVMCreateSendsEachPreloadRefForm(t *testing.T) {
@@ -29,6 +30,11 @@ func TestVMCreateSendsEachPreloadRefForm(t *testing.T) {
 		{" refs/pull/1/head ", "refs/pull/1/head"},
 		{strings.ToUpper(vmRefCommit), vmRefCommit},
 		{vmRefCommit, vmRefCommit},
+		{strings.ToUpper(vmRefSHA256), vmRefSHA256},
+		{vmRefSHA256, vmRefSHA256},
+		{"refs/heads/" + strings.ToUpper(vmRefSHA256), "refs/heads/" + strings.ToUpper(vmRefSHA256)},
+		{strings.Repeat("A", 63), strings.Repeat("A", 63)},
+		{strings.Repeat("A", 65), strings.Repeat("A", 65)},
 	} {
 		t.Run(tc.ref, func(t *testing.T) {
 			d, _, stderr := testDeps(t)
@@ -85,7 +91,7 @@ func TestVMRefRefusesWhatTheAPIDoesNotPreload(t *testing.T) {
 					t.Fatal("sent a request")
 					return nil, nil
 				})}
-				if code := Execute(t.Context(), command, d); code != 2 || !strings.Contains(stderr.String(), "is not a branch name, refs/pull/<number>/head or a 40-character commit SHA") {
+				if code := Execute(t.Context(), command, d); code != 2 || !strings.Contains(stderr.String(), "is not a branch name, refs/pull/<number>/head or a full commit SHA") {
 					t.Fatal(code, out.String(), stderr.String())
 				}
 			})
@@ -104,6 +110,12 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
+	for _, format := range []string{"sha1", "sha256"} {
+		t.Run(format, func(t *testing.T) { testBootstrapRepoStep(t, format) })
+	}
+}
+
+func testBootstrapRepoStep(t *testing.T, format string) {
 	root := t.TempDir()
 	gitEnv := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test")
 	git := func(dir string, args ...string) string {
@@ -120,7 +132,7 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 	if err := os.Mkdir(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	git(work, "init", "-q", "-b", "main")
+	git(work, "init", "-q", "-b", "main", "--object-format="+format)
 	// A directory named like a missing branch must not be checked out as a path.
 	if err := os.MkdirAll(filepath.Join(work, "docs"), 0o755); err != nil {
 		t.Fatal(err)
@@ -147,6 +159,12 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 	git(origin, "branch", "-D", "contribution")
 	git(origin, "config", "uploadpack.allowReachableSHA1InWant", "true")
 	base := git(origin, "rev-parse", "main")
+	// The named branch and the bare object ID must select different commits.
+	hexBranch := vmRefSHA256
+	if format == "sha256" {
+		hexBranch = head
+	}
+	git(origin, "update-ref", "refs/heads/"+hexBranch, base)
 	// A guest whose git config renames the clone's remote.
 	renamed := filepath.Join(root, "renamed-remote.gitconfig")
 	if err := os.WriteFile(renamed, []byte("[clone]\n\tdefaultRemoteName = upstream\n"), 0o600); err != nil {
@@ -164,6 +182,7 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 		{ref: "refs/pull/7/head", want: [2]string{head, update}},
 		{ref: "refs/pull/7/head", config: renamed, want: [2]string{head, update}},
 		{ref: head, want: [2]string{head, head}},
+		{ref: "refs/heads/" + hexBranch, want: [2]string{base, base}, branch: [2]string{hexBranch, hexBranch}},
 	} {
 		t.Run("ref "+tc.ref+" "+filepath.Base(tc.config), func(t *testing.T) {
 			git(origin, "update-ref", "refs/pull/7/head", head)
@@ -172,7 +191,14 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 			if config == "" {
 				config = "/dev/null"
 			}
-			steps, err := bootstrapSteps(bootstrapOptions{repo: "file://" + origin, ref: tc.ref}, bootstrapEnvironment{}, nil, "", nil)
+			ref := tc.ref
+			if ref != "" {
+				var err error
+				if ref, err = validateVMRef(ref); err != nil {
+					t.Fatal(err)
+				}
+			}
+			steps, err := bootstrapSteps(bootstrapOptions{repo: "file://" + origin, ref: ref}, bootstrapEnvironment{}, nil, "", nil)
 			if err != nil || len(steps) != 1 {
 				t.Fatal(err, len(steps))
 			}
@@ -180,6 +206,9 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 			for run := range 2 {
 				if run == 1 {
 					git(origin, "update-ref", "refs/pull/7/head", update)
+					if tc.ref == head && format == "sha256" {
+						git(dest, "update-ref", "refs/heads/"+head, base)
+					}
 				}
 				cmd := exec.CommandContext(t.Context(), "bash", "-c", steps[0].script)
 				cmd.Env = append(os.Environ(), "HOME="+home, "GIT_CONFIG_GLOBAL="+config, "GIT_CONFIG_NOSYSTEM=1")
@@ -205,6 +234,28 @@ func TestBootstrapRepoStepChecksOutEachRefForm(t *testing.T) {
 						t.Fatalf("run %d: upstream %s", run, upstream)
 					}
 				}
+			}
+		})
+	}
+
+	// A tag object's ID peels to a different commit ID. A SHA-1 repository
+	// can also advertise a branch named like a SHA-256 object.
+	git(origin, "-c", "tag.gpgSign=false", "tag", "-a", "-m", "tag object", "annotated", head)
+	invalidCommits := []string{git(origin, "rev-parse", "refs/tags/annotated")}
+	if format == "sha1" {
+		invalidCommits = append(invalidCommits, hexBranch)
+	}
+	for _, ref := range invalidCommits {
+		t.Run("different commit "+ref, func(t *testing.T) {
+			steps, err := bootstrapSteps(bootstrapOptions{repo: "file://" + origin, ref: ref}, bootstrapEnvironment{}, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), "bash", "-c", steps[0].script)
+			cmd.Env = append(gitEnv, "HOME="+t.TempDir())
+			raw, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(raw), "requested commit "+ref+" but fetched ") {
+				t.Fatalf("expected a commit mismatch for %s: %v: %s", ref, err, raw)
 			}
 		})
 	}
