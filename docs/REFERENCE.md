@@ -5559,7 +5559,7 @@ printf '%s\n' "$GITLAB_TOKEN" | avr org install add --platform gitlab \
 With --json, GitHub emits the installations detected within --wait-seconds
 as a list and keeps progress messages on stderr; GitLab emits the
 registered installation, and the field list or jq filter must keep
-webhook_setup, which carries the one-time webhook secret.
+webhook_setup, which carries the one-time webhook signing token.
 
 **JSON FIELDS (GitHub)**
 
@@ -5567,7 +5567,7 @@ webhook_setup, which carries the one-time webhook secret.
 
 **JSON FIELDS (GitLab)**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_secret_rotated_at`, `webhook_setup`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
@@ -5625,7 +5625,7 @@ for a credential problem instead. Pass --yes to skip confirmation.
 
 ##### `avr org install rotate`
 
-Rotate a GitLab installation's access token and webhook secret.
+Rotate a GitLab installation's access token.
 
 ```sh
 avr org install rotate [OPTIONS]
@@ -5635,18 +5635,52 @@ Create an expiring gitlab.com group access token with Reporter role,
 api, and read_repository. The new token is read from a hidden prompt
 or stdin and is never accepted as a command-line value.
 
-With --json, the field list or jq filter must keep webhook_setup, which
-carries the one-time webhook secret.
+The webhook and its signing tokens are not changed. To issue a new
+signing token, run 'avr org install rotate-signing-token'.
 
 **JSON FIELDS**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_secret_rotated_at`, `webhook_setup`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
 - `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
 - `--installation-id <TEXT>` — GitLab installation ID (ins-xxx format). _(required)_
 - `--access-token-stdin` — Read the GitLab group access token from stdin instead of prompting.
+- `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
+- `-q, --jq <TEXT>` — Filter --json output through a jq expression.
+
+##### `avr org install rotate-signing-token`
+
+Issue a new webhook signing token for a GitLab installation.
+
+```sh
+avr org install rotate-signing-token [OPTIONS]
+```
+
+Use it when the signing token is no longer at hand, or to replace one.
+The output carries the token and the steps to enter it in GitLab's
+webhook form. The access token and the runners are not changed.
+
+Earlier signing tokens keep working until a delivery arrives signed
+with a later one, so save the new token in GitLab and send a test
+delivery. An installation accepts a limited number of signing tokens
+at once. At the limit, pass --reset: every earlier signing token stops
+working at once and signed deliveries are refused until GitLab has the
+new one.
+
+With --json, the field list or jq filter must keep webhook_setup, which
+carries the one-time webhook signing token.
+
+**JSON FIELDS**
+
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
+
+**Options**
+
+- `--org, -o <TEXT>` — Organization ID or slug. Uses default org if not specified (see: avr config set org).
+- `--installation-id <TEXT>` — GitLab installation ID (ins-xxx format). _(required)_
+- `--reset` — End every earlier signing token at once. Allowed only at the limit.
 - `--json <TEXT>` — Output JSON. Pass comma-separated field names, "*" for all fields, or "?" to list available fields.
 - `-q, --jq <TEXT>` — Filter --json output through a jq expression.
 
@@ -5769,7 +5803,7 @@ it.
 
 **JSON FIELDS**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_secret_rotated_at`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
