@@ -21,6 +21,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {"darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"}
+# Oldest releases without a known advisory, for modules linked into the executable.
+PATCHED_MODULES = {"golang.org/x/net": (0, 64, 0)}
 
 
 def run(args, **kwargs):
@@ -101,12 +103,25 @@ def extract(archive, destination):
 
 def require_patched_go(version):
     match = re.fullmatch(r"go(\d+)\.(\d+)\.(\d+)", version)
-    if match is None or tuple(map(int, match.groups())) < (1, 27, 4):
-        raise ValueError("Distributable binaries require stable Go 1.27.4 or newer")
+    if match is None or tuple(map(int, match.groups())) < (1, 27, 5):
+        raise ValueError("Distributable binaries require stable Go 1.27.5 or newer")
+
+
+def require_patched_deps(deps):
+    # A module missing from the build list is not linked into the executable.
+    for dep in deps:
+        floor = PATCHED_MODULES.get(dep.get("Path"))
+        if floor is None:
+            continue
+        match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", dep.get("Version", ""))
+        if dep.get("Replace") or match is None or tuple(map(int, match.groups())) < floor:
+            required = ".".join(str(part) for part in floor)
+            raise ValueError(f"Distributable binaries require released {dep['Path']} v{required} or newer")
 
 
 def validate_build_info(info, manifest):
     require_patched_go(info.get("GoVersion", ""))
+    require_patched_deps(info.get("Deps") or [])
     settings = {entry["Key"]: entry["Value"] for entry in info.get("Settings", [])}
     target_os, target_arch = manifest["target"].split("_", 1)
     expected = {

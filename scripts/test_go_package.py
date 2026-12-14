@@ -16,11 +16,25 @@ import zipfile
 
 class PackageTests(unittest.TestCase):
     def test_security_toolchain_floor(self):
-        for version in ["go1.27.0", "go1.27.3", "go1.26.10", "devel go1.28", "go1.28rc1", ""]:
+        for version in ["go1.27.0", "go1.27.4", "go1.26.10", "devel go1.28", "go1.28rc1", ""]:
             with self.subTest(version=version), self.assertRaises(ValueError):
                 package.require_patched_go(version)
-        for version in ["go1.27.4", "go1.27.5", "go1.28.0"]:
+        for version in ["go1.27.5", "go1.27.6", "go1.28.0"]:
             package.require_patched_go(version)
+
+    def test_security_dependency_floor(self):
+        def net(version, **extra):
+            other = {"Path": "golang.org/x/sys", "Version": "v0.1.0"}
+            return [other, {"Path": "golang.org/x/net", "Version": version} | extra]
+
+        for version in ["v0.63.0", "v0.64.0-0.20260101000000-abcdefabcdef", "v0.64.0-rc.1", "(devel)", ""]:
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "x/net v0.64.0"):
+                package.require_patched_deps(net(version))
+        with self.assertRaisesRegex(ValueError, "x/net v0.64.0"):
+            package.require_patched_deps(net("v0.64.0", Replace={"Path": "../net"}))
+        for version in ["v0.64.0", "v0.64.1", "v1.0.0"]:
+            package.require_patched_deps(net(version))
+        package.require_patched_deps([])
 
     def test_binary_settings_must_match_manifest(self):
         manifest = {"target": "linux_amd64", "commit": "current", "dirty": False, "cgo_enabled": False}
@@ -36,13 +50,16 @@ class PackageTests(unittest.TestCase):
         def info(values):
             return {
                 "Path": "github.com/avrea-com/cli/cmd/avr",
-                "GoVersion": "go1.27.4",
+                "GoVersion": "go1.27.5",
                 "Settings": [{"Key": k, "Value": v} for k, v in values.items()],
             }
 
         package.validate_build_info(info(settings), manifest)
-        with self.assertRaisesRegex(ValueError, "Go 1.27.4"):
-            package.validate_build_info(info(settings) | {"GoVersion": "go1.27.3"}, manifest)
+        with self.assertRaisesRegex(ValueError, "Go 1.27.5"):
+            package.validate_build_info(info(settings) | {"GoVersion": "go1.27.4"}, manifest)
+        with self.assertRaisesRegex(ValueError, "x/net"):
+            vulnerable = {"Deps": [{"Path": "golang.org/x/net", "Version": "v0.63.0"}]}
+            package.validate_build_info(info(settings) | vulnerable, manifest)
         for key, wrong in {
             "GOOS": "darwin",
             "GOARCH": "arm64",
