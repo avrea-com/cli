@@ -5567,7 +5567,7 @@ webhook_setup, which carries the one-time webhook signing token.
 
 **JSON FIELDS (GitLab)**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
@@ -5640,7 +5640,7 @@ signing token, run 'avr org install rotate-signing-token'.
 
 **JSON FIELDS**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
@@ -5674,7 +5674,7 @@ carries the one-time webhook signing token.
 
 **JSON FIELDS**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_signature_at`, `webhook_setup`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 
@@ -5803,7 +5803,7 @@ it.
 
 **JSON FIELDS**
 
-`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_invalid_signature_at`, `webhook_last_secret_token_at`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
+`access_token_expires_on`, `access_token_invalid_at`, `access_token_last_validated_at`, `created_at`, `credential_kind`, `gitlab_namespace_full_path`, `gitlab_namespace_id`, `gitlab_project_ids`, `installation_id`, `organization_id`, `project_selection_mode`, `configured_runner_count`, `degraded_runner_count`, `selected_project_count`, `state`, `target_type`, `updated_at`, `webhook_earlier_signing_token_count`, `webhook_last_signature_at`, `webhook_signing_token_count`, `webhook_signing_token_issued_at`
 
 **Options**
 

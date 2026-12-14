@@ -197,7 +197,6 @@ func orgDescription(path string) docgen.Description {
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
 				"    updated_at, webhook_earlier_signing_token_count,\n" +
-				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
 				"    webhook_last_signature_at, webhook_setup, webhook_signing_token_count,\n" +
 				"    webhook_signing_token_issued_at\n",
 			Short: "Add a GitHub or GitLab installation.",
@@ -270,7 +269,6 @@ func orgDescription(path string) docgen.Description {
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
 				"    updated_at, webhook_earlier_signing_token_count,\n" +
-				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
 				"    webhook_last_signature_at, webhook_signing_token_count,\n" +
 				"    webhook_signing_token_issued_at\n",
 			Short:          "Rotate a GitLab installation's access token.",
@@ -309,7 +307,6 @@ func orgDescription(path string) docgen.Description {
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
 				"    updated_at, webhook_earlier_signing_token_count,\n" +
-				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
 				"    webhook_last_signature_at, webhook_setup, webhook_signing_token_count,\n" +
 				"    webhook_signing_token_issued_at\n",
 			Short:          "Issue a new webhook signing token for a GitLab installation.",
@@ -435,7 +432,6 @@ func orgDescription(path string) docgen.Description {
 				"    installation_id, organization_id, project_selection_mode, configured_runner_count,\n" +
 				"    degraded_runner_count, selected_project_count, state, target_type,\n" +
 				"    updated_at, webhook_earlier_signing_token_count,\n" +
-				"    webhook_last_invalid_signature_at, webhook_last_secret_token_at,\n" +
 				"    webhook_last_signature_at, webhook_signing_token_count,\n" +
 				"    webhook_signing_token_issued_at\n",
 			Short:          "Replace a GitLab installation's project selection.",
