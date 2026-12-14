@@ -62,8 +62,8 @@ avr --version
 ```
 
 This builds `avr` from the published module with your Go toolchain. The
-required Go version is in [go.mod](https://github.com/avrea-com/cli/blob/main/go.mod);
-with the default `GOTOOLCHAIN=auto`, an older local Go downloads it
+minimum Go version is the `go` line in [go.mod](https://github.com/avrea-com/cli/blob/main/go.mod);
+with the default `GOTOOLCHAIN=auto`, an older local Go downloads that version
 automatically. Replace `latest` with a release such as `v0.8.0` to pin a
 version.
 
