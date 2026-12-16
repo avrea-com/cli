@@ -408,7 +408,8 @@ func TestTokenGrantsSummaryCountsServiceTokenVMs(t *testing.T) {
 		{map[string]any{"vm_cap": float64(5)}, "VM create 0/5 owned"},
 		{map[string]any{"allow_vm_create": true, "vm_create_count": float64(2), "vm_create_limit": float64(5)}, "VM create 2/5 used"},
 		// The token administers the VMs it created after its limit is gone.
-		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write")}, "vm_cap": nil, "vm_count": float64(1)}, "1 VM, 1 VM still owned"},
+		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write")}, "vm_cap": nil, "vm_count": float64(1)}, "1 VM grant, 1 VM still owned"},
+		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write"), manageVMGrant(manageVMB, "read")}, "vm_cap": float64(5), "vm_count": float64(2)}, "2 VM grants, VM create 2/5 owned"},
 		{map[string]any{"vm_cap": nil, "vm_count": float64(2)}, "2 VMs still owned"},
 		{map[string]any{"vm_cap": nil, "vm_count": float64(0)}, "-"},
 		// A personal access token's create count is not VMs it owns.

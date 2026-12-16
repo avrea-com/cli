@@ -247,6 +247,100 @@ func TestServiceTokenAnalyticsAndBillingUsageRendering(t *testing.T) {
 	}
 }
 
+// A grant of a type this version does not know still shows, under its type
+// name, where the token's grants are summarised.
+func TestServiceTokenUnknownGrantTypeIsSummarised(t *testing.T) {
+	const unknown = `{"access_level":"read","resource_id":null,"resource_type":"audit_log"}`
+	grants := []any{manageGrant("repository", manageRepoA), manageGrant("audit_log", nil)}
+	page := manageJSON(t, map[string]any{"data": []any{manageRecord(map[string]any{"grants": grants})}})
+	for _, terminal := range []bool{true, false} {
+		t.Run(fmt.Sprintf("list terminal=%v", terminal), func(t *testing.T) {
+			h := newManageHarness(t, managePersonal, func(manageRequest) manageReply { return manageReply{200, nil, page} })
+			h.d.IsTerminal = func() bool { return terminal }
+			if code := h.run(t, "service-token", "list"); code != 0 {
+				t.Fatal(code, h.stderr)
+			}
+			if !strings.Contains(h.out.String(), "1 repo, 1 audit_log") {
+				t.Fatal(h.out)
+			}
+		})
+	}
+	t.Run("auth status", func(t *testing.T) {
+		self := strings.Replace(serviceTokenSelf, `"grants":[`, `"grants":[`+unknown+`,`, 1)
+		h := newServiceTokenHarness(t, "", serviceTokenRoutes(self))
+		if code := h.run(t, "auth", "status"); code != 0 || !strings.Contains(h.out.String(), "Grants        1 repo, all firewall rules, 1 audit_log\n") {
+			t.Fatal(code, h.out, h.stderr)
+		}
+	})
+	for _, tc := range []struct {
+		grants []any
+		want   string
+	}{
+		{[]any{manageGrant("audit_log", nil)}, "1 audit_log"},
+		// Each unknown type is counted on its own, in the order the API lists it.
+		{[]any{manageGrant("secrets", "sec-1"), manageGrant("audit_log", nil), manageGrant("secrets", "sec-2")}, "2 secrets, 1 audit_log"},
+	} {
+		if got := tokenGrantsSummary(map[string]any{"grants": tc.grants}); got != tc.want {
+			t.Errorf("%v: %q != %q", tc.grants, got, tc.want)
+		}
+	}
+}
+
+// An API that predates analytics and billing usage refuses them as it refuses
+// any value of resource_type it does not list, in a validation error located
+// at the grant. The command shows each located error and maps grants[N] to
+// the options, and writes once.
+func TestServiceTokenOlderAPIRefusesUnknownGrantTypes(t *testing.T) {
+	const expected = "'customer_vm', 'egress_firewall_rule' or 'repository'"
+	known := []string{"customer_vm", "egress_firewall_rule", "repository"}
+	create, replace := "POST "+manageBase, "PUT "+manageBase+"/"+manageTokenID+"/grants"
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		write    string
+		messages []string
+	}{
+		{"create analytics", []string{"create", "--name", "ci", "--group", manageGroupID, "--repo", manageRepoA, "--analytics"},
+			create, []string{"grants[1].resource_type: Input should be " + expected}},
+		{"create billing usage", []string{"create", "--name", "ci", "--group", manageGroupID, "--billing-usage"},
+			create, []string{"grants[0].resource_type: Input should be " + expected}},
+		{"set-access both", []string{"set-access", manageTokenID, "--repo", manageRepoA, "--analytics", "--billing-usage"},
+			replace, []string{"grants[1].resource_type: Input should be " + expected + "; grants[2].resource_type: Input should be " + expected}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routes := manageRoutes(t, manageRecord(nil))
+			// The older API validates the request it gets: each grant of a
+			// type it does not list is refused at its own index, and a
+			// request without one is accepted.
+			h := newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
+				if operation := r.method + " " + r.path; operation != create && operation != replace {
+					return routes(r)
+				}
+				var refused []any
+				for index, grant := range objectList(r.body["grants"]) {
+					if kind := fieldText(grant, "resource_type"); !slices.Contains(known, kind) {
+						refused = append(refused, map[string]any{"type": "literal_error", "loc": []any{"body", "grants", index, "resource_type"}, "msg": "Input should be " + expected, "input": kind, "ctx": map[string]any{"expected": expected}})
+					}
+				}
+				if len(refused) == 0 {
+					return routes(r)
+				}
+				return manageReply{422, nil, manageJSON(t, map[string]any{"detail": refused})}
+			})
+			code := h.run(t, append([]string{"service-token"}, tc.args...)...)
+			message := h.stderr.String()
+			if code != 1 || h.out.Len() != 0 || !slices.Equal(writes(h), []string{tc.write}) || !strings.Contains(message, "then --analytics and --billing-usage last") {
+				t.Fatal(code, h.operations(), message)
+			}
+			for _, want := range tc.messages {
+				if !strings.Contains(message, want) {
+					t.Errorf("missing %q in %q", want, message)
+				}
+			}
+		})
+	}
+}
+
 // The API names the refused grant by its index; the message reaches the user
 // with the hint that maps grants[N] to the options or to the held grants.
 func TestServiceTokenAnalyticsAndBillingUsageRefusals(t *testing.T) {
