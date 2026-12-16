@@ -544,12 +544,32 @@ func TestGroupSuspensionClearOfYourselfStopsAtTheRead(t *testing.T) {
 	h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, nil, func(r manageRequest) (manageReply, bool) {
 		return manageReply{403, nil, `{"detail":"Your access in this scope is inactive or suspended"}`}, r.method == "GET" && r.path == suspensionsRoute
 	}))
-	code := h.run(t, "group", "suspension", "clear", "Acme/Platform", "@me", "--yes")
+	code := h.run(t, "group", "suspension", "clear", "Acme/Platform", memberMe, "--yes")
 	if code != 1 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "Your access in this scope is inactive or suspended") {
 		t.Fatal(code, h.out, h.stderr)
 	}
-	if len(requestsTo(h, "GET", "/users/me")) != 1 || len(requestsTo(h, "GET", suspensionsRoute)) != 1 || len(requestsTo(h, "DELETE", suspensionsRoute+"/"+memberMe)) != 0 {
+	if len(requestsTo(h, "GET", suspensionsRoute)) != 1 || len(requestsTo(h, "DELETE", suspensionsRoute+"/"+memberMe)) != 0 {
 		t.Fatal(h.operations())
+	}
+}
+
+// The API refuses a member who suspends themselves or clears their own
+// suspension, so @me is refused before any request, and a MEMBER no request
+// could resolve is refused without offering @me.
+func TestGroupSuspensionRefusesYourselfBeforeAnyRequest(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"group", "suspension", "add", "Acme/Platform", "@me", "--yes"}, "Error: You cannot suspend yourself. Another administrator does that."},
+		{[]string{"group", "suspension", "clear", "Acme/Platform", "@me", "--yes"}, "Error: You cannot clear your own suspension. Another administrator does that."},
+		{[]string{"group", "suspension", "add", "Acme/Platform", "Ada", "--yes"}, "'Ada' is not a user ID or an email address."},
+		{[]string{"group", "suspension", "clear", "Acme/Platform", " ", "--yes"}, "expected a user ID (usr-...) or an email address."},
+	} {
+		h := newManageHarness(t, managePersonal, func(manageRequest) manageReply { t.Error("request sent"); return manageReply{599, nil, "{}"} })
+		if code := h.run(t, tc.args...); code != 2 || !strings.Contains(h.stderr.String(), tc.says) {
+			t.Error(tc.args, code, h.stderr)
+		}
 	}
 }
 
