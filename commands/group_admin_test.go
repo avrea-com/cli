@@ -145,10 +145,9 @@ func TestGroupAdminResultsSayWhatHappened(t *testing.T) {
 	}
 }
 
-// The terminal shows the resolved group above a grid; a pipe keeps the table
-// on standard output and names the group on standard error. JSON holds the
-// group's path, or null when the group was given by ID, which reads no group
-// listing.
+// The terminal shows the resolved group above a grid; a pipe names it in each
+// row. JSON holds the group's path, or null when the group was given by ID,
+// which reads no group listing.
 func TestGroupAdminChangeOutput(t *testing.T) {
 	h := newManageHarness(t, managePersonal, groupAdminAPI(t, nil))
 	h.d.IsTerminal = func() bool { return true }
@@ -156,7 +155,7 @@ func TestGroupAdminChangeOutput(t *testing.T) {
 		t.Fatal(code, h.out, h.stderr)
 	}
 	h = newManageHarness(t, managePersonal, groupAdminAPI(t, nil))
-	if code := h.run(t, "group", "admin", "add", "platform", memberAda, "--yes"); code != 0 || h.out.String() != "member\tuser_id\tresult\n"+memberAda+"\t"+memberAda+"\tadded\n" || !strings.Contains(h.stderr.String(), "Group Acme/Platform ("+groupPlatform+")") {
+	if code := h.run(t, "group", "admin", "add", "platform", memberAda, "--yes"); code != 0 || h.out.String() != "group_id\tgroup_path\tmember\tuser_id\tresult\n"+groupPlatform+"\tAcme/Platform\t"+memberAda+"\t"+memberAda+"\tadded\n" || strings.Contains(h.stderr.String(), "Group ") {
 		t.Fatal(code, h.out, h.stderr)
 	}
 	for _, tt := range []struct {

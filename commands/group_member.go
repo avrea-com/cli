@@ -666,21 +666,21 @@ func bulkSummary(noun string, rows []map[string]any, extra int, check string) st
 	return strings.Join(lines, "\n")
 }
 
+// render names the group the change resolved with the results: in a heading
+// on a terminal and in each row when piped, as group grant changes do.
 func (r groupRoster) render(d Dependencies, group groupRef, rows []map[string]any) error {
+	if !d.IsTerminal() {
+		cells := make([][]string, 0, len(rows))
+		for _, row := range rows {
+			cells = append(cells, []string{fieldText(row, "group_id"), fieldText(row, "group_path"), fieldText(row, "member"), fieldText(row, "user_id"), r.outcome(row)})
+		}
+		return output.Table(d.Out, []string{"group_id", "group_path", "member", "user_id", "result"}, cells, true)
+	}
 	cells := make([][]string, 0, len(rows))
 	for _, row := range rows {
 		cells = append(cells, []string{fieldText(row, "member"), fieldText(row, "user_id"), r.outcome(row)})
 	}
-	// The group the change resolved is named with every result. A piped
-	// table keeps its columns, so there it goes to standard error.
-	named := "Group " + output.CellText(group.display())
-	if !d.IsTerminal() {
-		// The table is the result; a note that cannot be written does not
-		// keep it back.
-		_, _ = fmt.Fprintln(d.Err, named)
-		return output.Table(d.Out, []string{"member", "user_id", "result"}, cells, true)
-	}
-	if _, err := fmt.Fprintln(d.Out, named); err != nil {
+	if _, err := fmt.Fprintln(d.Out, "Group "+output.CellText(group.display())); err != nil {
 		return err
 	}
 	return output.Grid(d.Out, []string{"Member", "User ID", "Result"}, cells)
