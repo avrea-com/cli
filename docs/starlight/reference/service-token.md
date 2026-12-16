@@ -21,9 +21,20 @@ token cannot.
 A service token reaches the VMs its grants name. With --max-owned-vms it
 creates VMs, and it administers those VMs even after VM creation is
 stopped. It runs avr vm create without --repo or --egress-rules, list,
-show, ssh, ssh-config, metrics without --watch, update with --name or
---ttl, rotate-https-label, pause and delete; resume and fork are
-refused. avr vm capabilities needs a VM grant or --max-owned-vms.
+show, ssh, ssh-config, metrics without --watch, update without
+--egress-rules, rotate-https-label, pause, resume, fork and delete.
+A read grant is enough for the commands that only read a VM, and a
+write grant for the rest; on a VM it created the token needs no grant.
+These act only on a VM the token created: update with --ssh-key,
+--rotate-password, --https-port or --clear-https-ports, while no boot
+runs or the running one is the token's; resume and fork, from a
+paused boot that is the token's. A boot is the token's when it
+created, started or resumed it. fork also needs --max-owned-vms and
+counts toward it; a VM with its own egress rules cannot be forked. No
+one can pause, resume or fork an agent sandbox (avr vm create
+--from-spawn-script) or change its TTL, and the token cannot set its
+SSH keys or rotate its password. avr vm capabilities needs a VM grant
+or --max-owned-vms.
 Revoking the token deletes the VMs it created.
 
 To use a service token, set AVR_TOKEN to its secret. Its organization
@@ -106,7 +117,7 @@ avr service-token create --name ci --group <group-id> --repo acme/api --json tok
 - <code class="cli-flag">&#x2D;&#x2D;all-vms</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant read or write access to every VM of the organization, including VMs created later. _(choices: `read`, `write`)_
 - <code class="cli-flag">&#x2D;&#x2D;analytics</code> — Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.
 - <code class="cli-flag">&#x2D;&#x2D;billing-usage</code> — Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
-- <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs.
+- <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and hold up to this many VMs and active builder sessions at once, 1 to 2147483647; a place frees once a VM finishes deleting or a builder stops. A token of the root group cannot create VMs.
 - <code class="cli-flag">&#x2D;&#x2D;ttl</code> <code class="cli-value">&lt;TEXT&gt;</code> — Lifetime: e.g. 30m, 8h, 7d, or a number of seconds. 60 seconds to 90 days; the server default is 30 days.
 - <code class="cli-flag">&#x2D;&#x2D;never-expires</code> — The secret never expires: anyone holding it keeps its access until it is revoked. Cannot be combined with --ttl.
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).
@@ -266,14 +277,18 @@ keep. Without grant options the grants stay; --no-grants removes them
 all and leaves VM creation as it is. The maximum of owned VMs stays
 unless --max-owned-vms or --no-vm-create changes it. When the change
 removes or lowers a grant or VM creation, the command lists what goes
-and asks first; without a terminal it then refuses unless --yes is
-given. It reads the token first and the change fails if its access
-changes in between. A grant that widens its access must be within
-your own access now; --analytics and --billing-usage ask for your
-access only when they add the grant, not when they keep one the token
-holds. --analytics without --repo reads no analytics. The API may ask
-for a recent sign-in; the command then exits 4 and says to sign in
-again. The change applies to the token's next request.
+and asks first. It asks only when standard input and standard error
+are terminals and AVR_PROMPT_DISABLED is empty; otherwise it prints
+the list and exits 1. --yes applies the change without the list or
+the question. It reads the token first, and the change fails if
+another change to the token's grants or VM creation was saved in
+between; deleting a VM or firewall rule the token is granted does not
+count as one. A grant that widens its access must be within your own
+access now; --analytics and --billing-usage ask for your access only
+when they add the grant, not when they keep one the token holds.
+--analytics without --repo reads no analytics. The API may ask for a
+recent sign-in; the command then exits 4 and says to sign in again.
+The change applies to the token's next request.
 
 **Examples**
 
@@ -298,7 +313,7 @@ avr service-token set-access <token-id> --no-vm-create
 - <code class="cli-flag">&#x2D;&#x2D;all-vms</code> <code class="cli-value">&lt;CHOICE&gt;</code> — Grant read or write access to every VM of the organization, including VMs created later. _(choices: `read`, `write`)_
 - <code class="cli-flag">&#x2D;&#x2D;analytics</code> — Grant read access to workflow analytics, runner usage and right-sizing for the repositories the token is granted. Adding this grant requires your read access to every repository the token selects.
 - <code class="cli-flag">&#x2D;&#x2D;billing-usage</code> — Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
-- <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs. Lowering it keeps the VMs the token owns. Omit to keep the current maximum.
+- <code class="cli-flag">&#x2D;&#x2D;max-owned-vms</code> <code class="cli-value">&lt;INTEGER RANGE&gt;</code> — Let the token create VMs and hold up to this many VMs and active builder sessions at once, 1 to 2147483647; a place frees once a VM finishes deleting or a builder stops. A token of the root group cannot create VMs. Lowering it keeps the VMs the token owns. Omit to keep the current maximum.
 - <code class="cli-flag">&#x2D;&#x2D;no-grants</code> — Remove every grant; whether the token creates VMs stays as it is. Cannot be combined with grant options.
 - <code class="cli-flag">&#x2D;&#x2D;no-vm-create</code> — Stop the token creating VMs; its grants stay unless grant options are given. It keeps administering the VMs it created.
 - <code class="cli-flag">&#x2D;&#x2D;org, -o</code> <code class="cli-value">&lt;TEXT&gt;</code> — Organization ID or slug. Uses default org if not specified (see: avr config set org).

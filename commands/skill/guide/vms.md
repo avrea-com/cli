@@ -9,7 +9,7 @@ by that name from then on:
 
 ```sh
 avr vm capabilities
-avr vm create --name <unique-name> --os linux --size 4-vcpu --ssh-key @~/.ssh/id_ed25519.pub --repo owner/name --ttl 2h --wait > /dev/null
+avr vm create --name <unique-name> --os linux --size 4-vcpu --ssh-key @~/.ssh/id_ed25519.pub --ttl 2h --wait > /dev/null
 avr vm ssh <unique-name> -- uname -a
 avr vm ssh <unique-name> --session work
 avr vm delete <unique-name> --yes --wait
@@ -24,6 +24,7 @@ avr vm list
   and confirm with `avr vm list` that it is gone. Do the same at the end of
   the task, against the same host and organization.
 - `avr vm metrics <unique-name> --watch` shows the VM's CPU, memory and IO.
+- A service token cannot use `metrics --watch` or create a VM with `--repo`.
 - `--repo` preloads the checkout and gives the VM that repository's caches.
   `--ref` takes a branch name, `refs/pull/<number>/head` or a 40-character
   commit SHA, not a tag.

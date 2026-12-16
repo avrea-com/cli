@@ -7,7 +7,7 @@ avr-service-token-set-access \- Replace a service token's grants or change its V
 .SH DESCRIPTION
 Replace a service token's grants or change its VM creation.
 .PP
-Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage) replace every grant the token holds: a grant you leave out is removed, so repeat the ones to keep. Without grant options the grants stay; --no-grants removes them all and leaves VM creation as it is. The maximum of owned VMs stays unless --max-owned-vms or --no-vm-create changes it. When the change removes or lowers a grant or VM creation, the command lists what goes and asks first; without a terminal it then refuses unless --yes is given. It reads the token first and the change fails if its access changes in between. A grant that widens its access must be within your own access now; --analytics and --billing-usage ask for your access only when they add the grant, not when they keep one the token holds. --analytics without --repo reads no analytics. The API may ask for a recent sign-in; the command then exits 4 and says to sign in again. The change applies to the token's next request.
+Grant options (--repo, --firewall-rule, --all-firewall-rules, --vm, --all-vms, --analytics and --billing-usage) replace every grant the token holds: a grant you leave out is removed, so repeat the ones to keep. Without grant options the grants stay; --no-grants removes them all and leaves VM creation as it is. The maximum of owned VMs stays unless --max-owned-vms or --no-vm-create changes it. When the change removes or lowers a grant or VM creation, the command lists what goes and asks first. It asks only when standard input and standard error are terminals and AVR_PROMPT_DISABLED is empty; otherwise it prints the list and exits 1. --yes applies the change without the list or the question. It reads the token first, and the change fails if another change to the token's grants or VM creation was saved in between; deleting a VM or firewall rule the token is granted does not count as one. A grant that widens its access must be within your own access now; --analytics and --billing-usage ask for your access only when they add the grant, not when they keep one the token holds. --analytics without --repo reads no analytics. The API may ask for a recent sign-in; the command then exits 4 and says to sign in again. The change applies to the token's next request.
 .PP
 .RS 4
 .nf
@@ -47,7 +47,7 @@ Grant read access to workflow analytics, runner usage and right-sizing for the r
 Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
 .TP
 \fB\-\-max\-owned\-vms\fR \fIINTEGER RANGE\fR
-Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs. Lowering it keeps the VMs the token owns. Omit to keep the current maximum.
+Let the token create VMs and hold up to this many VMs and active builder sessions at once, 1 to 2147483647; a place frees once a VM finishes deleting or a builder stops. A token of the root group cannot create VMs. Lowering it keeps the VMs the token owns. Omit to keep the current maximum.
 .TP
 \fB\-\-no\-grants\fR
 Remove every grant; whether the token creates VMs stays as it is. Cannot be combined with grant options.

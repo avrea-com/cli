@@ -37,7 +37,7 @@ func serviceTokenIDParameter() docgen.Parameter {
 // serviceTokenGrantParameters describes the selection options; replace adds
 // the ones only set-access takes.
 func serviceTokenGrantParameters(replace bool) []docgen.Parameter {
-	limit := "Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs."
+	limit := fmt.Sprintf("Let the token create VMs and hold up to this many VMs and active builder sessions at once, 1 to %d; a place frees once a VM finishes deleting or a builder stops. A token of the root group cannot create VMs.", serviceTokenMaxVMCap)
 	if replace {
 		limit += " Lowering it keeps the VMs the token owns. Omit to keep the current maximum."
 	}
@@ -176,14 +176,18 @@ func serviceTokenDescription(path string) docgen.Description {
 				"all and leaves VM creation as it is. The maximum of owned VMs stays\n" +
 				"unless --max-owned-vms or --no-vm-create changes it. When the change\n" +
 				"removes or lowers a grant or VM creation, the command lists what goes\n" +
-				"and asks first; without a terminal it then refuses unless --yes is\n" +
-				"given. It reads the token first and the change fails if its access\n" +
-				"changes in between. A grant that widens its access must be within\n" +
-				"your own access now; --analytics and --billing-usage ask for your\n" +
-				"access only when they add the grant, not when they keep one the token\n" +
-				"holds. --analytics without --repo reads no analytics. The API may ask\n" +
-				"for a recent sign-in; the command then exits 4 and says to sign in\n" +
-				"again. The change applies to the token's next request.\n" +
+				"and asks first. It asks only when standard input and standard error\n" +
+				"are terminals and AVR_PROMPT_DISABLED is empty; otherwise it prints\n" +
+				"the list and exits 1. --yes applies the change without the list or\n" +
+				"the question. It reads the token first, and the change fails if\n" +
+				"another change to the token's grants or VM creation was saved in\n" +
+				"between; deleting a VM or firewall rule the token is granted does not\n" +
+				"count as one. A grant that widens its access must be within your own\n" +
+				"access now; --analytics and --billing-usage ask for your access only\n" +
+				"when they add the grant, not when they keep one the token holds.\n" +
+				"--analytics without --repo reads no analytics. The API may ask for a\n" +
+				"recent sign-in; the command then exits 4 and says to sign in again.\n" +
+				"The change applies to the token's next request.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -274,9 +278,20 @@ func serviceTokenDescription(path string) docgen.Description {
 				"A service token reaches the VMs its grants name. With --max-owned-vms it\n" +
 				"creates VMs, and it administers those VMs even after VM creation is\n" +
 				"stopped. It runs avr vm create without --repo or --egress-rules, list,\n" +
-				"show, ssh, ssh-config, metrics without --watch, update with --name or\n" +
-				"--ttl, rotate-https-label, pause and delete; resume and fork are\n" +
-				"refused. avr vm capabilities needs a VM grant or --max-owned-vms.\n" +
+				"show, ssh, ssh-config, metrics without --watch, update without\n" +
+				"--egress-rules, rotate-https-label, pause, resume, fork and delete.\n" +
+				"A read grant is enough for the commands that only read a VM, and a\n" +
+				"write grant for the rest; on a VM it created the token needs no grant.\n" +
+				"These act only on a VM the token created: update with --ssh-key,\n" +
+				"--rotate-password, --https-port or --clear-https-ports, while no boot\n" +
+				"runs or the running one is the token's; resume and fork, from a\n" +
+				"paused boot that is the token's. A boot is the token's when it\n" +
+				"created, started or resumed it. fork also needs --max-owned-vms and\n" +
+				"counts toward it; a VM with its own egress rules cannot be forked. No\n" +
+				"one can pause, resume or fork an agent sandbox (avr vm create\n" +
+				"--from-spawn-script) or change its TTL, and the token cannot set its\n" +
+				"SSH keys or rotate its password. avr vm capabilities needs a VM grant\n" +
+				"or --max-owned-vms.\n" +
 				"Revoking the token deletes the VMs it created.\n" +
 				"\n" +
 				"To use a service token, set AVR_TOKEN to its secret. Its organization\n" +

@@ -219,7 +219,7 @@ func (g *serviceTokenGrantOptions) flags(c *cobra.Command) {
 	f.StringVar(&g.allVMs, "all-vms", "", "Grant every VM, including later ones: read or write.")
 	f.BoolVar(&g.analytics, "analytics", false, "Read workflow analytics, runner usage and right-sizing of the granted repositories.")
 	f.BoolVar(&g.billingUsage, "billing-usage", false, "Read the organization's usage and cost in the current billing period.")
-	f.IntVar(&g.vmCap, "max-owned-vms", 0, "Let the token create VMs and own up to this many at once.")
+	f.IntVar(&g.vmCap, "max-owned-vms", 0, "Let the token create VMs and hold up to this many VMs and active builder sessions at once.")
 }
 
 // serviceTokenLevelCovers reports whether a grant at have also allows need.
