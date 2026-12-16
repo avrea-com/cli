@@ -598,10 +598,11 @@ func orgDescription(path string) docgen.Description {
 				"\n" +
 				orgMemberNaming +
 				"\n" +
-				"Roles are user, billing_admin and admin. Asks first unless --yes is\n" +
-				"passed; a member who already has the role is left alone. You cannot\n" +
-				"change your own role, and the last administrator keeps theirs. Avrea\n" +
-				"may ask you to sign in again first.\n" +
+				"Only an organization administrator can change roles. Roles are user,\n" +
+				"billing_admin and admin. Asks first unless --yes is passed; a member\n" +
+				"who already has the role is left alone. You cannot change your own\n" +
+				"role, and the last administrator keeps theirs. Avrea may ask you to\n" +
+				"sign in again first.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -631,8 +632,9 @@ func orgDescription(path string) docgen.Description {
 				"out, revoke their pending invitations before you remove them:\n" +
 				"`avr org invitation list --status pending` shows each one with the\n" +
 				"email address or GitHub username it invites, and\n" +
-				"`avr org invitation revoke` takes its invitation ID. You cannot\n" +
-				"remove yourself or the last administrator.\n" +
+				"`avr org invitation revoke` takes its invitation ID. Only an\n" +
+				"organization administrator can remove members, and not themselves\n" +
+				"or the last administrator.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
@@ -672,12 +674,15 @@ func orgDescription(path string) docgen.Description {
 			Help: "List the organization's invitations.\n" +
 				"\n" +
 				"Lists every invitation, answered ones included; --status narrows it.\n" +
-				"A pending invitation past its expiry can still be sent again.\n" +
+				"A pending invitation past its expiry can still be sent again with\n" +
+				"`avr org invitation resend`, unless its source is email_domain or\n" +
+				"the person has joined since.\n" +
 				"\n" +
 				"\b\n" +
 				"Examples:\n" +
 				"    avr org invitation list --status pending\n" +
 				"    avr org invitation list --json invitation_id,invited_email,status\n" +
+				"    avr org invitation list --status pending --json invitation_id,source,expires_at\n" +
 				"\n" +
 				jsonFieldsHelp(invitationFields),
 			Short: "List the organization's invitations.",

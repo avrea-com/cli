@@ -21,7 +21,7 @@ const (
 	otherOrg         = "org-" + "019a0000000070008000000000000043"
 	// The secret that answers an invitation, which no output may carry.
 	invitationSecret = "fixture-invitation-secret"
-	membersCheck     = "Check it with `avr org members --org " + inspectionOrg + "` before retrying."
+	membersCheck     = "Check it with `avr org members --org " + inspectionOrg + "` before retrying. " + memberAda
 	invitationsCheck = "Check it with `avr org invitation list --org " + inspectionOrg + "` before retrying."
 )
 
@@ -228,7 +228,7 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 		{"remove gone", []string{"remove", memberAda}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"Nothing changed.", "The member may already be removed, or may be hidden from you."}, "unknown"},
 		{"edit busy", []string{"edit", memberAda, "--role", "admin"}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "holds the group"},
 		{"remove busy", []string{"remove", memberAda}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry."}, "holds the group"},
-		{"remove lost", []string{"remove", memberAda}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck + " A removed member is no longer listed."}, "Nothing changed"},
+		{"remove lost", []string{"remove", memberAda}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck + " is no longer listed once removed."}, "Nothing changed"},
 		{"remove unconfirmed", []string{"remove", memberAda}, manageReply{200, nil, `{}`}, 1, []string{"The API did not confirm the removal", "The outcome is unknown. " + membersCheck}, "Removed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -245,6 +245,25 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A member named by address is checked by user ID after a change of unknown
+// outcome: the member list shows no addresses.
+func TestOrgMemberChangeOfUnknownOutcomeNamesTheUserID(t *testing.T) {
+	for _, tt := range []struct {
+		args   []string
+		expect string
+	}{
+		{[]string{"edit", "ada@example.test", "--role", "admin"}, " has the role admin once the change is made."},
+		{[]string{"remove", "ada@example.test"}, " is no longer listed once removed."},
+	} {
+		h := newManageHarness(t, managePersonal, peopleAPI(t, func(r manageRequest) (manageReply, bool) {
+			return manageReply{502, nil, `{}`}, r.path == memberAdaRoute
+		}))
+		if code := h.run(t, append(append([]string{"org", "members"}, tt.args...), "--yes")...); code != 1 || !strings.Contains(h.stderr.String(), membersCheck+tt.expect) {
+			t.Fatal(tt.args, code, h.stderr)
+		}
 	}
 }
 
