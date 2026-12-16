@@ -100,6 +100,22 @@ func TestGroupWritesNameTheResolvedGroup(t *testing.T) {
 	}
 }
 
+// The API refuses every edit of the root group, so renaming it reports the
+// refusal, says nothing changed and prints no group record.
+func TestGroupEditOfTheRootGroupIsRefused(t *testing.T) {
+	const refused = "The root group is managed through the organization screens"
+	for _, args := range [][]string{{"acme"}, {groupAcme}, {"acme", "--json", "*"}} {
+		h := newManageHarness(t, managePersonal, governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+			return manageReply{409, nil, manageJSON(t, map[string]any{"detail": refused})}, r.method == "PATCH" && r.path == groupsPath+"/"+groupAcme
+		}))
+		h.d.IsTerminal = func() bool { return true }
+		code := h.run(t, append(append([]string{"group", "edit"}, args...), "--name", "Corp")...)
+		if code != 1 || len(requestsTo(h, "PATCH", groupsPath+"/"+groupAcme)) != 1 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "(HTTP 409): "+refused+"\n  Hint: Nothing changed.") {
+			t.Fatal(args, code, h.operations(), h.out, h.stderr)
+		}
+	}
+}
+
 // The group that owns a new service token is named by path when --group gave
 // a name, and a field selection still prints only what it names.
 func TestServiceTokenCreateNamesTheResolvedGroup(t *testing.T) {
