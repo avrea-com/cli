@@ -1272,13 +1272,72 @@ func TestMemberNamesContainingAnAtSign(t *testing.T) {
 	if code := h.run(t, "org", "members", "access", "Ada @ Avrea"); code != 0 || len(requestsTo(h, "GET", orgMembers+"/"+memberAda+"/effective-access")) != 1 {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
-	for value, want := range map[string]memberKind{"Ada @ Avrea": memberName, "ada@example.com": memberEmail, "@ada": memberName, "#ada@example.com": memberEmail} {
+	for value, want := range map[string]memberKind{"Ada @ Avrea": memberName, "ada@example.com": memberEmail, "@ada": memberName, "#ada@example.com": memberEmail, `"ada"@example.com`: memberEmail, `"Ada <Ops>"@example.com`: memberEmail, `"" <ada@example.com>`: memberName, `"" <ada@example.com> (Ops)`: memberName, `"ada"@example.com ()`: memberName, "Ada <ada@example.com>": memberName, "ada@example.com (Ada)": memberName} {
 		if kind, err := classifyMember(value, "MEMBER", true, true); err != nil || kind != want {
 			t.Errorf("read %q: %v %v", value, kind, err)
 		}
 	}
 	if kind, err := classifyMember("Ada @ Avrea", "MEMBER", false, true); err != nil || kind != memberEmail {
 		t.Error("write", kind, err)
+	}
+}
+
+// A read and a change both look up an address with a quoted local part as
+// typed: the API stores an address as the identity provider verified it and
+// matches it as spelled, quotes kept.
+func TestOrgMembersAccessLooksUpAQuotedAddress(t *testing.T) {
+	quoted := `"Ada Smith"@example.test`
+	verified := func(r manageRequest) (manageReply, bool) {
+		if r.method != "POST" || r.path != memberLookups {
+			return manageReply{}, false
+		}
+		rows := []any{}
+		if r.body["email"] == quoted {
+			rows = append(rows, memberRow(memberAda, "Ada", "user", "ACTIVE"))
+		}
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": rows, "pagination": map[string]any{"next_cursor": nil}})}, true
+	}
+	access := accessAPI(t, nil, nil)
+	h := newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
+		if reply, ok := verified(r); ok {
+			return reply
+		}
+		return access(r)
+	})
+	if code := h.run(t, "org", "members", "access", quoted); code != 0 || len(requestsTo(h, "GET", orgMembers+"/"+memberAda+"/effective-access")) != 1 {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		if r.method == "POST" && r.path == membersBulk {
+			return bulkReply(t, r, nil), true
+		}
+		return verified(r)
+	}))
+	if code := h.run(t, "group", "member", "add", "Acme/Platform", quoted); code != 0 || fmt.Sprint(requestsTo(h, "POST", membersBulk)[0].body) != fmt.Sprint(map[string]any{"add": []any{memberAda}}) {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+}
+
+// Members choose their names, so on a read a value shaped like a user ID but
+// not one is looked up as a name; only a miss says what a user ID looks like.
+// A change takes no names and refuses it before any request.
+func TestMemberNamesShapedLikeAUserID(t *testing.T) {
+	members := []map[string]any{orgMember(memberAda, "usr-ops", "active")}
+	h := newManageHarness(t, managePersonal, accessAPI(t, members, nil))
+	if code := h.run(t, "org", "members", "access", "usr-ops"); code != 0 || len(requestsTo(h, "GET", orgMembers+"/"+memberAda+"/effective-access")) != 1 {
+		t.Fatal(code, h.operations(), h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, accessAPI(t, members, nil))
+	if code := h.run(t, "org", "members", "access", "usr-build"); code != 1 || !strings.Contains(h.stderr.String(), "no active member is named 'usr-build'. "+"A user ID is usr- followed by 32 lowercase hexadecimal characters.") {
+		t.Fatal(code, h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, accessAPI(t, members, nil))
+	if code := h.run(t, "org", "members", "access", "Ops"); code != 1 || strings.Contains(h.stderr.String(), "A user ID is usr- followed by 32 lowercase hexadecimal characters.") {
+		t.Fatal(code, h.stderr)
+	}
+	h = newManageHarness(t, managePersonal, groupMemberAPI(t, nil))
+	if code := h.run(t, "group", "member", "add", "Acme/Platform", "usr-ops"); code != 2 || !strings.Contains(h.stderr.String(), "'usr-ops' is not a user ID. "+"A user ID is usr- followed by 32 lowercase hexadecimal characters.") || len(h.requests) != 0 {
+		t.Fatal(code, h.operations(), h.stderr)
 	}
 }
 

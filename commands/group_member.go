@@ -73,6 +73,9 @@ const (
 // classifyMember reads a MEMBER argument without asking the API, so a value no
 // request could resolve is refused before any request. A refusal offers @me
 // only where self says the command takes it.
+// userIDShape says what a user ID looks like.
+const userIDShape = "A user ID is usr- followed by 32 lowercase hexadecimal characters."
+
 func classifyMember(value, label string, names, self bool) (memberKind, error) {
 	value = strings.TrimSpace(value)
 	me := ""
@@ -86,13 +89,15 @@ func classifyMember(value, label string, names, self bool) (memberKind, error) {
 		return memberSelf, nil
 	case userIDPattern().MatchString(value):
 		return memberID, nil
-	case strings.Contains(strings.TrimPrefix(value, "@"), "@") && (!names || wholeAddress(value)):
+	case strings.Contains(strings.TrimPrefix(value, "@"), "@") && (!names || wholeAddress(value) || quotedAddress(value)):
 		// A read also takes a display name, which may contain @; a change
 		// never does, so there any @ means an address.
 		return memberEmail, nil
-	case strings.HasPrefix(value, "usr-"):
-		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID. A user ID is usr- followed by 32 lowercase hexadecimal characters."}
+	case strings.HasPrefix(value, "usr-") && !names:
+		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID. " + userIDShape}
 	case names:
+		// A read takes a value shaped like a user ID as a name too: members
+		// choose their names, so one may start with usr-.
 		return memberName, nil
 	}
 	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID" + me + " or an email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
@@ -180,7 +185,11 @@ func (r *memberResolver) byName(ctx context.Context, name string) (memberRef, er
 	quoted := pythonQuote(output.CellText(name))
 	switch len(matches) {
 	case 0:
-		return memberRef{}, &ExitError{1, "Error: Invalid value for '" + r.label + "': no active member is named " + quoted + ".\n  Hint: Run `avr org members --org " + shellQuotePython(r.org) + "` to see members, or pass a user ID."}
+		message := "Error: Invalid value for '" + r.label + "': no active member is named " + quoted + "."
+		if strings.HasPrefix(name, "usr-") {
+			message += " " + userIDShape
+		}
+		return memberRef{}, &ExitError{1, message + "\n  Hint: Run `avr org members --org " + shellQuotePython(r.org) + "` to see members, or pass a user ID."}
 	case 1:
 		return matches[0], nil
 	}
@@ -307,6 +316,21 @@ func memberFileComment(line string) bool {
 func wholeAddress(value string) bool {
 	address, err := mail.ParseAddress(value)
 	return err == nil && address.Address == value
+}
+
+// quotedAddress reports whether value is an email address with a quoted local
+// part, such as "Ada Smith"@example.com, and nothing else. Identity providers
+// verify such addresses, and the API matches them as spelled, quotes kept.
+// The quoted part must end right before the @ and the domain follow it as
+// parsed: anything else around them, such as "" <ada@example.com> (Ops), is a
+// name or a comment.
+func quotedAddress(value string) bool {
+	address, err := mail.ParseAddress(value)
+	if err != nil || address.Name != "" || !strings.HasPrefix(value, `"`) {
+		return false
+	}
+	quoteEnd := strings.LastIndex(value, `"@`)
+	return quoteEnd > 0 && value[quoteEnd+2:] == address.Address[strings.LastIndex(address.Address, "@")+1:]
 }
 
 func newGroupMember(d Dependencies) *cobra.Command {
