@@ -19,7 +19,7 @@ var capabilityResultFields = []string{"member", "user_id", "capability", "action
 // capabilityRefusals explains the API's reasons for refusing one capability.
 var capabilityRefusals = map[string]string{
 	"capability_not_held":   "you can grant or remove only a capability you hold yourself",
-	"not_active_org_member": "not an active member of the organization",
+	"not_active_org_member": refusedInactiveMember,
 }
 
 // capabilityBatchLimit is the most member and capability pairs one bulk
@@ -141,7 +141,7 @@ func newOrgCapabilityChange(d Dependencies, action string) *cobra.Command {
 		}
 		refusal := groupRefusal{
 			action:   action + " organization capabilities",
-			notFound: "Changing organization capabilities is not available with this credential, organization or server.",
+			notFound: "Changing organization capabilities is not available with this credential, organization or server. " + delegationHint(id),
 			unknown:  check,
 		}
 		response, err := api.Do(cmd.Context(), http.MethodPost, "/orgs/"+url.PathEscape(id)+"/capability-grants/bulk", map[string]any{action: items})

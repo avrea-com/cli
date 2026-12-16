@@ -123,7 +123,7 @@ func newGroupSuspend(d Dependencies) *cobra.Command {
 		if err != nil {
 			return groupFailure(cfg, err, groupRefusal{
 				action:   "suspend the group",
-				notFound: groupUnavailableHint("group", "Suspending groups"),
+				notFound: groupUnavailableHint("group", "Suspending groups") + " " + delegationHint(id),
 				unknown:  checkBeforeRetry(groupCommand("view", group.id, id)),
 			})
 		}
@@ -375,7 +375,7 @@ func newGroupSuspensionAdd(d Dependencies) *cobra.Command {
 			err = errors.New("unexpected API response: the suspension is not in the answer")
 		}
 		if err != nil {
-			return groupFailure(t.cfg, err, groupRefusal{action: "suspend the member", notFound: groupSuspensionsHint, unknown: t.check()})
+			return groupFailure(t.cfg, err, groupRefusal{action: "suspend the member", notFound: groupSuspensionsHint + " " + delegationHint(t.org), unknown: t.check()})
 		}
 		created := status == http.StatusCreated
 		record["group_id"], record["group_path"], record["member"], record["created"] = t.group.id, t.group.pathValue(), t.member.input, created

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -110,16 +111,28 @@ func TestGroupAdminResultsSayWhatHappened(t *testing.T) {
 		want    []string
 		code    int
 		summary string
+		members []string // Ada and Bob when empty
 	}{
-		{"add", map[string][2]any{memberAda: {"noop", "already_admin"}}, []string{memberAda + "\t" + memberAda + "\talready an administrator", memberBob + "\t" + memberBob + "\tadded"}, 0, ""},
-		{"remove", map[string][2]any{memberAda: {"noop", "not_direct_admin"}, memberBob: {"noop", "inherited_admin"}}, []string{memberAda + "\t" + memberAda + "\tnot a direct administrator\n", memberBob + "\t" + memberBob + "\tnot a direct administrator; still an administrator through an ancestor group"}, 0, ""},
-		{"remove", map[string][2]any{memberAda: {"ok", "inherited_admin"}}, []string{memberAda + "\t" + memberAda + "\tremoved; still an administrator through an ancestor group", memberBob + "\t" + memberBob + "\tremoved\n"}, 0, ""},
-		{"add", map[string][2]any{memberBob: {"error", "not_active_org_member"}}, []string{memberBob + "\t" + memberBob + "\trefused: not_active_org_member"}, 1, "Error: Not every administrator was changed: 1 changed, 1 refused."},
-		{"remove", map[string][2]any{memberBob: {"omit", nil}}, []string{"unknown: the API returned no result for this administrator"}, 1, "Error: Not every administrator was changed: 1 changed, 1 with an unknown outcome.\n  Hint: " + groupAdminCheck},
+		{"add", map[string][2]any{memberAda: {"noop", "already_admin"}}, []string{memberAda + "\t" + memberAda + "\talready an administrator", memberBob + "\t" + memberBob + "\tadded"}, 0, "", nil},
+		{"remove", map[string][2]any{memberAda: {"noop", "not_direct_admin"}, memberBob: {"noop", "inherited_admin"}}, []string{memberAda + "\t" + memberAda + "\tnot a direct administrator\n", memberBob + "\t" + memberBob + "\tnot a direct administrator; still an administrator through an ancestor group"}, 0, "", nil},
+		{"remove", map[string][2]any{memberAda: {"ok", "inherited_admin"}}, []string{memberAda + "\t" + memberAda + "\tremoved; still an administrator through an ancestor group", memberBob + "\t" + memberBob + "\tremoved\n"}, 0, "", nil},
+		{"add", map[string][2]any{memberBob: {"error", "not_active_org_member"}}, []string{memberBob + "\t" + memberBob + "\trefused: not an active member of the organization, or their account is suspended\n"}, 1, "Error: Not every administrator was changed: 1 changed, 1 refused.", nil},
+		{"add", map[string][2]any{memberBob: {"error", "root_admin_protected"}}, []string{memberBob + "\t" + memberBob + "\trefused: an organization administrator, whom only an organization administrator can change\n"}, 1, "Error: Not every administrator was changed: 1 changed, 1 refused.", nil},
+		// The API checks the caller's authority before the batch, so this
+		// refusal comes only after the caller removes themselves in it.
+		{"remove", map[string][2]any{memberBob: {"error", "outside_actor_subtree"}}, []string{memberMe + "\t" + memberMe + "\tremoved\n", memberBob + "\t" + memberBob + "\trefused: you do not administer this group\n"}, 1, "Error: Not every administrator was changed: 1 changed, 1 refused.", []string{memberMe, memberBob}},
+		{"remove", map[string][2]any{memberBob: {"omit", nil}}, []string{"unknown: the API returned no result for this administrator"}, 1, "Error: Not every administrator was changed: 1 changed, 1 with an unknown outcome.\n  Hint: " + groupAdminCheck, nil},
 	} {
+		members := tt.members
+		if members == nil {
+			members = []string{memberAda, memberBob}
+		}
 		h := newManageHarness(t, managePersonal, groupAdminAPI(t, tt.results))
-		if code := h.run(t, "group", "admin", tt.action, "Acme/Platform", memberAda, memberBob, "--yes"); code != tt.code {
+		if code := h.run(t, append([]string{"group", "admin", tt.action, "Acme/Platform", "--yes"}, members...)...); code != tt.code {
 			t.Fatal(tt.action, tt.results, code, h.stderr)
+		}
+		if sent := requestsTo(h, "POST", adminsBulk); len(sent) != 1 || !reflect.DeepEqual(sent[0].body, map[string]any{tt.action: []any{members[0], members[1]}}) {
+			t.Fatal(tt.action, h.operations(), sent)
 		}
 		for _, want := range tt.want {
 			if !strings.Contains(h.out.String(), want) {
@@ -202,7 +215,7 @@ func TestGroupAdminChangeFailures(t *testing.T) {
 	}{
 		{"lost answer", manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + groupAdminCheck}},
 		{"unreadable answer", manageReply{200, nil, `{"results":"done"}`}, 1, []string{"The outcome is unknown. " + groupAdminCheck}},
-		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Changing group administrators may also be unavailable with this credential, organization or server."}},
+		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Changing group administrators may also be unavailable with this credential, organization or server. " + delegationNote}},
 		{"sign in again", manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"needs a recent sign-in to remove group administrators", "Nothing changed."}},
 		{"root group", manageReply{409, nil, `{"detail":"Root administrators are managed through organization membership"}`}, 1, []string{"Root administrators are managed through organization membership", "Nothing changed."}},
 		{"result for someone else", manageReply{200, nil, `{"results":[{"user_id":"` + memberAda + `","action":"remove","status":"ok","detail":null},{"user_id":"` + memberMe + `","action":"remove","status":"ok","detail":null}]}`}, 1, []string{"The API answered for 1 administrator(s) this command did not request.", groupAdminCheck}},

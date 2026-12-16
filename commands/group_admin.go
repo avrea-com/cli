@@ -16,9 +16,15 @@ var groupAdminFields = []string{"user_id", "name", "avatar_url", "granting_group
 var groupAdminRoster = groupRoster{
 	command: "admin", route: "admins", noun: "administrator", plural: "administrators",
 	asks:     map[string]bool{"add": true, "remove": true},
-	notFound: groupUnavailableHint("group", "Changing group administrators"),
-	present:  "already an administrator", absent: "not a direct administrator",
+	notFound: groupUnavailableHint("group", "Changing group administrators"), delegated: true,
+	present: "already an administrator", absent: "not a direct administrator",
 	inherited: "still an administrator through an ancestor group",
+	refusals: map[string]string{
+		"outside_actor_subtree": "you do not administer this group",
+		"root_admin_protected":  refusedRootAdmin,
+		// Only on add: deactivation and suspension never block a removal.
+		"not_active_org_member": refusedInactiveMember + ", or their account is suspended",
+	},
 	// The list names each person once, by the topmost group that grants the
 	// role, and leaves out one whose account or membership is not active.
 	checkLimit: "The list cannot show the change for someone who also administers a group above, listed under that group either way, or for a deactivated or suspended person, who is not listed; repeating the change is safe.",

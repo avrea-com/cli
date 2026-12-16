@@ -395,20 +395,36 @@ type groupRoster struct {
 	// leaves the count to the API.
 	limit    int
 	notFound string
+	// delegated says a change needs delegation, which the 404 hint then names.
+	delegated bool
 	// present and absent say what an add and a remove found already in place.
 	present, absent string
 	// inherited completes the outcome of a result the API marks as leaving
 	// authority from an ancestor group in place, when the roster has any.
 	inherited string
+	// refusals explains the API's reasons for refusing one person.
+	refusals map[string]string
 	// checkLimit says what the roster's list cannot show of a change whose
 	// outcome is unknown, when there is such a case.
 	checkLimit string
 }
 
+// Reasons the API gives for refusing one person in more than one batch.
+const (
+	refusedInactiveMember = "not an active member of the organization"
+	refusedRootAdmin      = "an organization administrator, whom only an organization administrator can change"
+)
+
 var groupMemberRoster = groupRoster{
 	command: "member", route: "members", noun: "member", plural: "members",
 	asks: map[string]bool{"remove": true}, limit: groupMemberBatchLimit, notFound: groupHiddenHint,
 	present: "already a member", absent: "not a member",
+	refusals: map[string]string{
+		// Only with delegation on: with it off, the removal takes the role too.
+		"admin_grant_retained": "an administrator of this group; remove the role first with `avr group admin remove`",
+		"not_org_member":       refusedInactiveMember,
+		"root_admin_protected": refusedRootAdmin,
+	},
 }
 
 // newGroupRosterChange builds `group member add` and `remove`, and their
@@ -493,6 +509,9 @@ func newGroupRosterChange(d Dependencies, roster groupRoster, action string) *co
 			action:   action + " group " + roster.plural,
 			notFound: roster.notFound,
 			unknown:  check,
+		}
+		if roster.delegated {
+			refusal.notFound += " " + delegationHint(id)
 		}
 		response, err := api.Do(cmd.Context(), http.MethodPost, groupRoute(id, group.id, roster.route, "bulk"), map[string]any{action: ids})
 		if err != nil {
@@ -658,6 +677,9 @@ func (r groupRoster) outcome(row map[string]any) string {
 	case status == "noop" && action == "remove":
 		said = r.absent
 	case status == "error":
+		if reason, ok := r.refusals[detail]; ok {
+			detail = reason
+		}
 		return "refused: " + detail
 	default:
 		return status + ": " + detail

@@ -161,7 +161,7 @@ func TestGroupSuspendFailures(t *testing.T) {
 		{"lost answer", manageReply{502, nil, `{}`}, 1, []string{check}},
 		{"another group", manageReply{200, nil, `{"data":{"group_id":"` + groupData + `","state":"SUSPENDED"}}`}, 1, []string{check}},
 		{"still active", manageReply{200, nil, `{"data":{"group_id":"` + groupPlatform + `","state":"ACTIVE"}}`}, 1, []string{check}},
-		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Suspending groups may also be unavailable with this credential, organization or server."}},
+		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Suspending groups may also be unavailable with this credential, organization or server. " + delegationNote}},
 		{"root group", manageReply{409, nil, `{"detail":"The root group cannot be suspended"}`}, 1, []string{"The root group cannot be suspended", "Nothing changed."}},
 		{"busy", manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management authorization is busy"}`}, 1, []string{"Nothing changed.", "safe to retry"}},
 	} {
@@ -248,7 +248,7 @@ func TestGroupResumeWhenTheGroupCannotBeRead(t *testing.T) {
 			return manageReply{}, false
 		}))
 		h.d.In = strings.NewReader("y\n")
-		if code := h.run(t, "group", "resume", groupPlatform); code != tt.code || !strings.Contains(h.out.String()+h.stderr.String(), tt.want) || len(requestsTo(h, "DELETE", suspensionRoute)) != 1 {
+		if code := h.run(t, "group", "resume", groupPlatform); code != tt.code || !strings.Contains(h.out.String()+h.stderr.String(), tt.want) || strings.Contains(h.stderr.String(), "needs delegation") || len(requestsTo(h, "DELETE", suspensionRoute)) != 1 {
 			t.Fatal(tt.reply.status, code, h.operations(), h.out, h.stderr)
 		}
 	}
@@ -422,13 +422,13 @@ func TestGroupSuspensionAddFailures(t *testing.T) {
 		{"unexpected status", manageReply{202, nil, manageJSON(t, map[string]any{"data": suspensionRow(memberAda, "")})}, 1, []string{check}},
 		{"root administrator", manageReply{403, nil, `{"detail":"Only a root admin may change another root admin's suspension"}`}, 1, []string{"Only a root admin may change another root admin's suspension", "Nothing changed."}},
 		{"yourself", manageReply{409, nil, `{"detail":"A member cannot suspend themselves"}`}, 1, []string{"A member cannot suspend themselves", "Nothing changed."}},
-		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable with this credential, organization or server."}},
+		{"feature off", manageReply{404, nil, `{"detail":"Not Found"}`}, 1, []string{"Nothing changed.", "Member suspensions may also be unavailable with this credential, organization or server. " + delegationNote}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, nil, func(r manageRequest) (manageReply, bool) {
 				return tt.reply, r.method == "PUT" && r.path == adaSuspension
 			}))
-			if code := h.run(t, "group", "suspension", "add", "Acme/Platform", memberAda, "--yes"); code != tt.code || strings.Contains(h.out.String(), "uspended") {
+			if code := h.run(t, "group", "suspension", "add", "Acme/Platform", memberAda, "--yes"); code != tt.code || strings.Contains(h.out.String(), "uspended") || strings.Contains(h.stderr.String(), "avr org list") {
 				t.Fatal(code, h.out, h.stderr)
 			}
 			for _, want := range tt.want {
@@ -523,7 +523,9 @@ func TestGroupSuspensionClearFailures(t *testing.T) {
 			h := newManageHarness(t, managePersonal, groupSuspensionsAPI(t, []map[string]any{suspensionRow(memberAda, "")}, func(r manageRequest) (manageReply, bool) {
 				return tt.reply, r.method == "DELETE" && r.path == adaSuspension
 			}))
-			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", memberAda, "--yes"); code != tt.code || h.out.Len() != 0 {
+			// Clearing a hold works with delegation off, so its 404 does
+			// not blame delegation.
+			if code := h.run(t, "group", "suspension", "clear", "Acme/Platform", memberAda, "--yes"); code != tt.code || h.out.Len() != 0 || strings.Contains(h.stderr.String(), "needs delegation") {
 				t.Fatal(code, h.out, h.stderr)
 			}
 			for _, want := range tt.want {

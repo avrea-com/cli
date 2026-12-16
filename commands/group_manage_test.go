@@ -31,6 +31,8 @@ const (
 	membersBulk   = platformRoute + "/members/bulk"
 	memberLookups = "/orgs/" + inspectionOrg + "/member-lookups"
 	orgMembers    = "/orgs/" + inspectionOrg + "/members"
+	// delegationNote ends the 404 hint of a write that needs delegation.
+	delegationNote = "This change needs delegation, and `avr org governance --org " + inspectionOrg + "` shows whether the organization has it on."
 )
 
 // governanceAPI answers the group listing, /users/me and email lookups as the
@@ -84,7 +86,9 @@ func bulkReply(t *testing.T, r manageRequest, statuses map[string]string) manage
 				continue
 			}
 			var detail any
-			if status == "error" {
+			if code, ok := strings.CutPrefix(status, "error:"); ok {
+				status, detail = "error", code
+			} else if status == "error" {
 				detail = "member is not active"
 			}
 			results = append(results, map[string]any{"user_id": id, "action": action, "status": status, "detail": detail})
@@ -684,6 +688,35 @@ func TestGroupMemberChangeReportsFailedAndMissingResults(t *testing.T) {
 				t.Fatal(h.out, h.stderr)
 			}
 		})
+	}
+}
+
+// A refused member says why, in words for the reasons the API gives and in
+// its own code for any other; JSON keeps the code.
+func TestGroupMemberRefusalsSayWhy(t *testing.T) {
+	for _, tt := range []struct {
+		action, detail, want string
+	}{
+		{"remove", "admin_grant_retained", "refused: an administrator of this group; remove the role first with `avr group admin remove`"},
+		{"add", "not_org_member", "refused: not an active member of the organization"},
+		{"add", "root_admin_protected", "refused: an organization administrator, whom only an organization administrator can change"},
+		{"add", "a_newer_reason", "refused: a_newer_reason"},
+	} {
+		statuses := map[string]string{memberBob: "error:" + tt.detail}
+		// Only a removal asks first.
+		yes := []string{}
+		if tt.action == "remove" {
+			yes = []string{"--yes"}
+		}
+		h := newManageHarness(t, managePersonal, groupMemberAPI(t, statuses))
+		if code := h.run(t, append([]string{"group", "member", tt.action, "Acme/Platform", memberAda, memberBob}, yes...)...); code != 1 || !strings.Contains(h.out.String(), memberBob+"\t"+memberBob+"\t"+tt.want+"\n") {
+			t.Fatal(tt.detail, code, h.out, h.stderr)
+		}
+		h = newManageHarness(t, managePersonal, groupMemberAPI(t, statuses))
+		var rows []map[string]any
+		if code := h.run(t, append([]string{"group", "member", tt.action, "Acme/Platform", memberBob, "--json", "detail"}, yes...)...); code != 1 || json.Unmarshal(h.out.Bytes(), &rows) != nil || len(rows) != 1 || rows[0]["detail"] != tt.detail {
+			t.Fatal(tt.detail, code, h.out, h.stderr)
+		}
 	}
 }
 

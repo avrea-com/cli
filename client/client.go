@@ -134,7 +134,7 @@ func (c *Client) doStatus(ctx context.Context, method, path string, body any) (m
 	var response APIResponse
 	data, err := c.exchange(ctx, method, path, body, c.authorization(), true, &response)
 	if err == nil {
-		err = statusError(path, response.Code, response.Headers, data)
+		err = StatusError(path, response.Code, response.Headers, data)
 	}
 	if err != nil {
 		return nil, 0, err
@@ -312,14 +312,14 @@ func (c *Client) exchange(ctx context.Context, method, path string, body any, he
 		}
 		return data, nil
 	}
-	if err := statusError(path, resp.StatusCode, resp.Header, data); err != nil {
+	if err := StatusError(path, resp.StatusCode, resp.Header, data); err != nil {
 		return nil, err
 	}
 	return data, nil
 }
 
-// statusError is the HTTPError for a response outside 2xx, or nil.
-func statusError(path string, status int, header http.Header, data []byte) error {
+// StatusError is the HTTPError for a response outside 2xx, or nil.
+func StatusError(path string, status int, header http.Header, data []byte) error {
 	if status >= 200 && status < 300 {
 		return nil
 	}

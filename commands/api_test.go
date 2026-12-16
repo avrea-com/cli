@@ -2,10 +2,12 @@ package commands
 
 import (
 	"compress/gzip"
+	"encoding/json"
 	"github.com/avrea-com/cli/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -74,6 +76,47 @@ func TestAPICommandAuthentication(t *testing.T) {
 	// The caller's own credential is sent as-is, and its rejection is not ours to explain.
 	if code := Execute(t.Context(), []string{"api", "x", "-H", "authorization: Bearer mine"}, d); code != 1 || len(seen) != 1 || seen[0] != "Bearer mine" || !strings.Contains(stderr.String(), "HTTP 401") {
 		t.Fatalf("code %d requests %q stderr %q", code, seen, stderr)
+	}
+}
+
+// avr api reads the refusal's detail like any command: only a refusal for not
+// being a member points at other organizations. Each refusal comes from a
+// request that reaches the check behind it: a member's dispatch is refused
+// for write access only once its body is valid.
+func TestAPICommandForbiddenHintFollowsTheDetail(t *testing.T) {
+	dispatch := map[string]any{"workflow": ".avrea/workflows/ci.yml", "ref": "refs/heads/avrea-snapshot", "commit_sha": strings.Repeat("a", 40)}
+	for _, tc := range []struct {
+		args         []string
+		method, path string
+		body         map[string]any
+		detail       string
+		hinted       bool
+	}{
+		{[]string{"/orgs/org-x/repos"}, "GET", "/orgs/org-x/repos", nil, "Not a member of this organization", true},
+		{[]string{"/orgs/org-x/repos/rep-x/dirty-workflow-dispatches", "-F", "workflow=.avrea/workflows/ci.yml", "-F", "ref=refs/heads/avrea-snapshot", "-F", "commit_sha=" + strings.Repeat("a", 40)},
+			"POST", "/orgs/org-x/repos/rep-x/dirty-workflow-dispatches", dispatch, "Write access to the repository is required", false},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			if r.Body != nil {
+				_ = json.NewDecoder(r.Body).Decode(&body)
+			}
+			if r.Method != tc.method || r.URL.Path != tc.path || !reflect.DeepEqual(body, tc.body) {
+				w.WriteHeader(599)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(403)
+			_, _ = io.WriteString(w, `{"detail":"`+tc.detail+`"}`)
+		}))
+		d, _, stderr := testDeps(t)
+		d.HTTP = srv.Client()
+		d.LoadConfig = func() (config.Config, error) { return config.Config{Host: srv.URL, Token: "token"}, nil }
+		code := Execute(t.Context(), append([]string{"api"}, tc.args...), d)
+		srv.Close()
+		if code != 1 || !strings.Contains(stderr.String(), "(HTTP 403): "+tc.detail) || strings.Contains(stderr.String(), "avr org list") != tc.hinted {
+			t.Fatalf("%s: code %d stderr %q", tc.detail, code, stderr)
+		}
 	}
 }
 

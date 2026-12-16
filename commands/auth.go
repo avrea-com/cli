@@ -326,6 +326,10 @@ func reauthenticationRequired(he *client.HTTPError) bool {
 	return he.Status == 403 && he.Reauthentication != ""
 }
 
+// notOrgMemberDetail is how the API refuses a caller who is not a member of
+// the organization a request names.
+const notOrgMemberDetail = "Not a member of this organization"
+
 func apiError(cfg config.Config, err error, action string) error {
 	var he *client.HTTPError
 	if !errors.As(err, &he) {
@@ -375,7 +379,9 @@ func apiError(cfg config.Config, err error, action string) error {
 	switch he.Status {
 	case 403:
 		message = "You don't have access to " + action + " (HTTP 403)" + detail
-		if !bound {
+		// Another organization helps only when the refusal is about
+		// membership; a role or capability refusal names its own reason.
+		if !bound && (he.Detail == "" || he.Detail == notOrgMemberDetail) {
 			message += "\n  Hint: run `avr org list` to see available orgs, or pass --org."
 		}
 	case 404:
