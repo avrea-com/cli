@@ -434,9 +434,9 @@ func newGroupGrant(d Dependencies) *cobra.Command {
 }
 
 // groupGrantContext resolves the organization and warns a personal access
-// token or service token before the first request (see warnAccountCredential).
+// token or service token before the first request, as peopleContext does.
 func groupGrantContext(ctx context.Context, d Dependencies, org string) (config.Config, *client.Client, string, error) {
-	return orgContext(ctx, d, org, func(cfg config.Config) error { return warnAccountCredential(d, cfg, "group grants are") })
+	return peopleContext(ctx, d, org, "group grants are")
 }
 
 // groupGrantsRoute is the API path of the organization's stored grants.
@@ -753,7 +753,7 @@ func newGroupGrantChange(d Dependencies, action string) *cobra.Command {
 		}
 		// The check names the group by ID: a rerun by path could reach
 		// another group.
-		check := checkBeforeRetry(groupCommand("grant list", group.id, id))
+		check := checkBeforeRetry(groupCommand("grant list", group.id, id)) + " Raise --limit when the list says more remain."
 		refusal := groupRefusal{
 			action:   action + " group grants",
 			notFound: "Changing group grants is not available with this credential, organization or server.",
