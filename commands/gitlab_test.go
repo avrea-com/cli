@@ -308,11 +308,6 @@ func TestGitLabSigningTokenOutputNamesTheAccessTokenExpiry(t *testing.T) {
 	if code := Execute(t.Context(), args, d); code != 0 || !strings.Contains(out.String(), "Access token expires") || !strings.Contains(out.String(), "2027-06-01") {
 		t.Fatal(code, out, stderr)
 	}
-	// The API reports when GitLab last sent the legacy secret token.
-	d, out, stderr = gitLabSetupDeps(t, "", "{}")
-	if code := Execute(t.Context(), append(args, "--json", "?"), d); code != 0 || !strings.Contains(out.String(), "webhook_last_secret_token_at") {
-		t.Fatal(code, out, stderr)
-	}
 }
 
 // A value the response does not carry is not printed as a setting to apply.

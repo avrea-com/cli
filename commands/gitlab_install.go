@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var gitLabInstallationFields = []string{"installation_id", "organization_id", "gitlab_namespace_id", "gitlab_namespace_full_path", "target_type", "state", "credential_kind", "access_token_expires_on", "access_token_last_validated_at", "access_token_invalid_at", "webhook_signing_token_count", "webhook_earlier_signing_token_count", "webhook_signing_token_issued_at", "webhook_last_signature_at", "webhook_last_invalid_signature_at", "webhook_last_secret_token_at", "configured_runner_count", "degraded_runner_count", "project_selection_mode", "selected_project_count", "gitlab_project_ids", "created_at", "updated_at"}
+var gitLabInstallationFields = []string{"installation_id", "organization_id", "gitlab_namespace_id", "gitlab_namespace_full_path", "target_type", "state", "credential_kind", "access_token_expires_on", "access_token_last_validated_at", "access_token_invalid_at", "webhook_signing_token_count", "webhook_earlier_signing_token_count", "webhook_signing_token_issued_at", "webhook_last_signature_at", "configured_runner_count", "degraded_runner_count", "project_selection_mode", "selected_project_count", "gitlab_project_ids", "created_at", "updated_at"}
 var gitLabWriteFields = append(slices.Clone(gitLabInstallationFields), "webhook_setup")
 
 // Printed when a response carries no steps of its own.
