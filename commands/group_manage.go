@@ -62,6 +62,12 @@ func groupUnavailableHint(subject, what string) string {
 	return "The " + subject + " may not exist, or may be hidden from you. " + what + " may also be unavailable with this credential, organization or server."
 }
 
+// delegationHint completes the 404 hint of a write that needs delegation: the
+// API answers it as an absent route while the organization has delegation off.
+func delegationHint(org string) string {
+	return "This change needs delegation, and " + avrCommand("org governance", org) + " shows whether the organization has it on."
+}
+
 const groupHiddenHint = "The group may not exist, or may be hidden from you. If groups are unavailable with this credential, organization or server, `avr group list` fails the same way."
 
 // groupFailure explains a failed group request. A write whose answer was lost

@@ -73,6 +73,9 @@ const (
 // classifyMember reads a MEMBER argument without asking the API, so a value no
 // request could resolve is refused before any request. A refusal offers @me
 // only where self says the command takes it.
+// userIDShape says what a user ID looks like.
+const userIDShape = "A user ID is usr- followed by 32 lowercase hexadecimal characters."
+
 func classifyMember(value, label string, names, self bool) (memberKind, error) {
 	value = strings.TrimSpace(value)
 	me := ""
@@ -86,13 +89,15 @@ func classifyMember(value, label string, names, self bool) (memberKind, error) {
 		return memberSelf, nil
 	case userIDPattern().MatchString(value):
 		return memberID, nil
-	case strings.Contains(strings.TrimPrefix(value, "@"), "@") && (!names || wholeAddress(value)):
+	case strings.Contains(strings.TrimPrefix(value, "@"), "@") && (!names || wholeAddress(value) || quotedAddress(value)):
 		// A read also takes a display name, which may contain @; a change
 		// never does, so there any @ means an address.
 		return memberEmail, nil
-	case strings.HasPrefix(value, "usr-"):
-		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID. A user ID is usr- followed by 32 lowercase hexadecimal characters."}
+	case strings.HasPrefix(value, "usr-") && !names:
+		return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID. " + userIDShape}
 	case names:
+		// A read takes a value shaped like a user ID as a name too: members
+		// choose their names, so one may start with usr-.
 		return memberName, nil
 	}
 	return 0, &ExitError{2, "Error: Invalid value for '" + label + "': " + pythonQuote(output.CellText(value)) + " is not a user ID" + me + " or an email address. A change names a member by user ID or verified email, never by display name, which members set themselves.\n  Hint: Ask the person for their user ID (avr auth status shows it), or an organization administrator."}
@@ -180,7 +185,11 @@ func (r *memberResolver) byName(ctx context.Context, name string) (memberRef, er
 	quoted := pythonQuote(output.CellText(name))
 	switch len(matches) {
 	case 0:
-		return memberRef{}, &ExitError{1, "Error: Invalid value for '" + r.label + "': no active member is named " + quoted + ".\n  Hint: Run `avr org members --org " + shellQuotePython(r.org) + "` to see members, or pass a user ID."}
+		message := "Error: Invalid value for '" + r.label + "': no active member is named " + quoted + "."
+		if strings.HasPrefix(name, "usr-") {
+			message += " " + userIDShape
+		}
+		return memberRef{}, &ExitError{1, message + "\n  Hint: Run `avr org members --org " + shellQuotePython(r.org) + "` to see members, or pass a user ID."}
 	case 1:
 		return matches[0], nil
 	}
@@ -309,6 +318,21 @@ func wholeAddress(value string) bool {
 	return err == nil && address.Address == value
 }
 
+// quotedAddress reports whether value is an email address with a quoted local
+// part, such as "Ada Smith"@example.com, and nothing else. Identity providers
+// verify such addresses, and the API matches them as spelled, quotes kept.
+// The quoted part must end right before the @ and the domain follow it as
+// parsed: anything else around them, such as "" <ada@example.com> (Ops), is a
+// name or a comment.
+func quotedAddress(value string) bool {
+	address, err := mail.ParseAddress(value)
+	if err != nil || address.Name != "" || !strings.HasPrefix(value, `"`) {
+		return false
+	}
+	quoteEnd := strings.LastIndex(value, `"@`)
+	return quoteEnd > 0 && value[quoteEnd+2:] == address.Address[strings.LastIndex(address.Address, "@")+1:]
+}
+
 func newGroupMember(d Dependencies) *cobra.Command {
 	c := &cobra.Command{Use: "member", Aliases: []string{"members"}, Short: "List, add and remove a group's members."}
 	c.AddCommand(newGroupMemberList(d), newGroupRosterChange(d, groupMemberRoster, "add"), newGroupRosterChange(d, groupMemberRoster, "remove"))
@@ -395,20 +419,36 @@ type groupRoster struct {
 	// leaves the count to the API.
 	limit    int
 	notFound string
+	// delegated says a change needs delegation, which the 404 hint then names.
+	delegated bool
 	// present and absent say what an add and a remove found already in place.
 	present, absent string
 	// inherited completes the outcome of a result the API marks as leaving
 	// authority from an ancestor group in place, when the roster has any.
 	inherited string
+	// refusals explains the API's reasons for refusing one person.
+	refusals map[string]string
 	// checkLimit says what the roster's list cannot show of a change whose
 	// outcome is unknown, when there is such a case.
 	checkLimit string
 }
 
+// Reasons the API gives for refusing one person in more than one batch.
+const (
+	refusedInactiveMember = "not an active member of the organization"
+	refusedRootAdmin      = "an organization administrator, whom only an organization administrator can change"
+)
+
 var groupMemberRoster = groupRoster{
 	command: "member", route: "members", noun: "member", plural: "members",
 	asks: map[string]bool{"remove": true}, limit: groupMemberBatchLimit, notFound: groupHiddenHint,
 	present: "already a member", absent: "not a member",
+	refusals: map[string]string{
+		// Only with delegation on: with it off, the removal takes the role too.
+		"admin_grant_retained": "an administrator of this group; remove the role first with `avr group admin remove`",
+		"not_org_member":       refusedInactiveMember,
+		"root_admin_protected": refusedRootAdmin,
+	},
 }
 
 // newGroupRosterChange builds `group member add` and `remove`, and their
@@ -493,6 +533,9 @@ func newGroupRosterChange(d Dependencies, roster groupRoster, action string) *co
 			action:   action + " group " + roster.plural,
 			notFound: roster.notFound,
 			unknown:  check,
+		}
+		if roster.delegated {
+			refusal.notFound += " " + delegationHint(id)
 		}
 		response, err := api.Do(cmd.Context(), http.MethodPost, groupRoute(id, group.id, roster.route, "bulk"), map[string]any{action: ids})
 		if err != nil {
@@ -623,21 +666,21 @@ func bulkSummary(noun string, rows []map[string]any, extra int, check string) st
 	return strings.Join(lines, "\n")
 }
 
+// render names the group the change resolved with the results: in a heading
+// on a terminal and in each row when piped, as group grant changes do.
 func (r groupRoster) render(d Dependencies, group groupRef, rows []map[string]any) error {
+	if !d.IsTerminal() {
+		cells := make([][]string, 0, len(rows))
+		for _, row := range rows {
+			cells = append(cells, []string{fieldText(row, "group_id"), fieldText(row, "group_path"), fieldText(row, "member"), fieldText(row, "user_id"), r.outcome(row)})
+		}
+		return output.Table(d.Out, []string{"group_id", "group_path", "member", "user_id", "result"}, cells, true)
+	}
 	cells := make([][]string, 0, len(rows))
 	for _, row := range rows {
 		cells = append(cells, []string{fieldText(row, "member"), fieldText(row, "user_id"), r.outcome(row)})
 	}
-	// The group the change resolved is named with every result. A piped
-	// table keeps its columns, so there it goes to standard error.
-	named := "Group " + output.CellText(group.display())
-	if !d.IsTerminal() {
-		// The table is the result; a note that cannot be written does not
-		// keep it back.
-		_, _ = fmt.Fprintln(d.Err, named)
-		return output.Table(d.Out, []string{"member", "user_id", "result"}, cells, true)
-	}
-	if _, err := fmt.Fprintln(d.Out, named); err != nil {
+	if _, err := fmt.Fprintln(d.Out, "Group "+output.CellText(group.display())); err != nil {
 		return err
 	}
 	return output.Grid(d.Out, []string{"Member", "User ID", "Result"}, cells)
@@ -658,6 +701,9 @@ func (r groupRoster) outcome(row map[string]any) string {
 	case status == "noop" && action == "remove":
 		said = r.absent
 	case status == "error":
+		if reason, ok := r.refusals[detail]; ok {
+			detail = reason
+		}
 		return "refused: " + detail
 	default:
 		return status + ": " + detail

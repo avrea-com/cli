@@ -123,7 +123,7 @@ func newGroupSuspend(d Dependencies) *cobra.Command {
 		if err != nil {
 			return groupFailure(cfg, err, groupRefusal{
 				action:   "suspend the group",
-				notFound: groupUnavailableHint("group", "Suspending groups"),
+				notFound: groupUnavailableHint("group", "Suspending groups") + " " + delegationHint(id),
 				unknown:  checkBeforeRetry(groupCommand("view", group.id, id)),
 			})
 		}
@@ -304,13 +304,14 @@ type groupSuspensionTarget struct {
 }
 
 // resolveSuspensionTarget resolves GROUP and MEMBER, refusing a MEMBER no
-// request could resolve before any request. find resolves the group.
-func resolveSuspensionTarget(cmd *cobra.Command, d Dependencies, org string, args []string, subject, action string, find func(context.Context, config.Config, *client.Client, string, string, string) (groupRef, error)) (groupSuspensionTarget, error) {
+// request could resolve, or @me with selfRefusal, before any request. find
+// resolves the group.
+func resolveSuspensionTarget(cmd *cobra.Command, d Dependencies, org string, args []string, subject, action, selfRefusal string, find func(context.Context, config.Config, *client.Client, string, string, string) (groupRef, error)) (groupSuspensionTarget, error) {
 	value, err := groupReference(args[0], "GROUP")
 	if err != nil {
 		return groupSuspensionTarget{}, err
 	}
-	if _, err = classifyMember(args[1], "MEMBER", false, true); err != nil {
+	if err = memberToChange(args[1], selfRefusal); err != nil {
 		return groupSuspensionTarget{}, err
 	}
 	t := groupSuspensionTarget{}
@@ -360,7 +361,7 @@ func newGroupSuspensionAdd(d Dependencies) *cobra.Command {
 		if done, err := o.prepare(cmd, d, groupSuspensionAddFields); done || err != nil {
 			return err
 		}
-		t, err := resolveSuspensionTarget(cmd, d, org, args, "Suspending members", "suspend members", findGroup)
+		t, err := resolveSuspensionTarget(cmd, d, org, args, "Suspending members", "suspend members", "You cannot suspend yourself.", findGroup)
 		if err != nil {
 			return err
 		}
@@ -375,7 +376,7 @@ func newGroupSuspensionAdd(d Dependencies) *cobra.Command {
 			err = errors.New("unexpected API response: the suspension is not in the answer")
 		}
 		if err != nil {
-			return groupFailure(t.cfg, err, groupRefusal{action: "suspend the member", notFound: groupSuspensionsHint, unknown: t.check()})
+			return groupFailure(t.cfg, err, groupRefusal{action: "suspend the member", notFound: groupSuspensionsHint + " " + delegationHint(t.org), unknown: t.check()})
 		}
 		created := status == http.StatusCreated
 		record["group_id"], record["group_path"], record["member"], record["created"] = t.group.id, t.group.pathValue(), t.member.input, created
@@ -413,7 +414,7 @@ func newGroupSuspensionClear(d Dependencies) *cobra.Command {
 		if done, err := o.prepare(cmd, d, groupSuspensionClearFields); done || err != nil {
 			return err
 		}
-		t, err := resolveSuspensionTarget(cmd, d, org, args, "Clearing member suspensions", "clear member suspensions", findHeldGroup)
+		t, err := resolveSuspensionTarget(cmd, d, org, args, "Clearing member suspensions", "clear member suspensions", "You cannot clear your own suspension.", findHeldGroup)
 		if err != nil {
 			return err
 		}

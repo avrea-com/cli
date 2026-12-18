@@ -213,8 +213,13 @@ func tokenVMCreateText(row map[string]any) string {
 }
 func tokenGrantsSummary(row map[string]any) string {
 	repos, vms, allVMs, rules, allRules, analytics, billingUsage := 0, 0, false, 0, false, false, false
+	// A type this version does not know is counted under its own name, in
+	// the order the API lists it, so the token does not look narrower than
+	// it is.
+	var others []string
+	other := map[string]int{}
 	for _, grant := range objectList(row["grants"]) {
-		switch fieldText(grant, "resource_type") {
+		switch kind := fieldText(grant, "resource_type"); kind {
 		case "repository":
 			repos++
 		case "egress_firewall_rule":
@@ -231,6 +236,11 @@ func tokenGrantsSummary(row map[string]any) string {
 			analytics = true
 		case "billing_usage":
 			billingUsage = true
+		default:
+			if other[kind] == 0 {
+				others = append(others, kind)
+			}
+			other[kind]++
 		}
 	}
 	parts := []string{}
@@ -244,7 +254,7 @@ func tokenGrantsSummary(row map[string]any) string {
 	if allVMs {
 		parts = append(parts, "all VMs")
 	} else if vms > 0 {
-		label := "VM"
+		label := "VM grant"
 		if vms > 1 {
 			label += "s"
 		}
@@ -264,6 +274,9 @@ func tokenGrantsSummary(row map[string]any) string {
 	}
 	if billingUsage {
 		parts = append(parts, "billing usage")
+	}
+	for _, kind := range others {
+		parts = append(parts, fmt.Sprintf("%d %s", other[kind], kind))
 	}
 	if allowed, count, limit, counts := tokenVMCreate(row); allowed {
 		label := "VM create"

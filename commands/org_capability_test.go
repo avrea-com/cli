@@ -251,7 +251,7 @@ func TestOrgCapabilityWriteFailures(t *testing.T) {
 		want  []string
 		not   string
 	}{
-		{"unavailable", manageReply{404, nil, `{"detail":"Capability delegation is unavailable"}`}, 1, []string{"Nothing changed.", "Changing organization capabilities is not available with this credential, organization or server."}, "unknown"},
+		{"unavailable", manageReply{404, nil, `{"detail":"Capability delegation is unavailable"}`}, 1, []string{"Nothing changed.", "Changing organization capabilities is not available with this credential, organization or server. " + delegationNote}, "unknown"},
 		{"sign in again", manageReply{403, http.Header{"X-Reauthentication-Required": {"true"}}, `{"detail":"Recent authentication required"}`}, 4, []string{"recent sign-in to add organization capabilities", "Nothing changed."}, "unknown"},
 		{"not an administrator", manageReply{403, nil, `{"detail":"Active root administrator with the requested capabilities required"}`}, 1, []string{"Active root administrator", "Nothing changed."}, "unknown"},
 		{"busy", manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management authorization is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "unknown"},

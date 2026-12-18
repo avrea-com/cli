@@ -9,7 +9,7 @@ import (
 )
 
 // serviceTokenOpenRoutes are the only routes the API opens to a service token,
-// all for GET. Every other route answers 404 to it.
+// all for GET. Every other GET answers 404 to it.
 var serviceTokenOpenRoutes = []string{
 	"/service-tokens/self",
 	"/orgs/{org_id}/firewall/rules",
@@ -39,9 +39,9 @@ func serviceTokenOpenRoute(method, path string) string {
 }
 
 // matchRoutePattern returns the pattern path matches, or "". A {placeholder}
-// matches any one segment except literal, the name of a route that sits where
-// an ID would.
-func matchRoutePattern(patterns []string, path, literal string) string {
+// matches any one segment except a literal, the name of a route that sits
+// where an ID would.
+func matchRoutePattern(patterns []string, path string, literals ...string) string {
 	parts := strings.Split(path, "/")
 	for _, pattern := range patterns {
 		want := strings.Split(pattern, "/")
@@ -51,7 +51,7 @@ func matchRoutePattern(patterns []string, path, literal string) string {
 		matched := true
 		for i, segment := range want {
 			if strings.HasPrefix(segment, "{") {
-				matched = parts[i] != "" && parts[i] != literal
+				matched = parts[i] != "" && !slices.Contains(literals, parts[i])
 			} else {
 				matched = parts[i] == segment
 			}
@@ -82,17 +82,28 @@ func serviceTokenOpenAPI(violations *[]string) func(*http.Request) (int, string)
 		"/orgs/{org_id}/repos/{repo_id}/analysis/sbom/commits/{commit_sha}":                      sbom,
 		"/orgs/{org_id}/repos/{repo_id}/analysis/sbom/commits/{commit_sha}/artifacts/{filename}": serviceTokenArtifact,
 	}
-	return routeModelAPI(serviceTokenOpenRoute, bodies, violations)
+	return routeModelAPI(serviceTokenOpenRoute, bodies, nil, violations)
 }
 
-// routeModelAPI answers each request match admits with that route's body,
-// and every other request with 404 while recording it in violations.
-func routeModelAPI(match func(method, path string) string, bodies map[string]string, violations *[]string) func(*http.Request) (int, string) {
+// routeModelAPI answers each request match admits with that route's body and
+// status, 200 unless statuses names another. Every other request is recorded
+// in violations and refused as the API refuses a service token on a route
+// that does not admit it: a GET as an absent route, any other method with
+// 403. That holds for every route these models carry or their commands
+// send. The API also answers 404 to a POST that only reads, such as a
+// member lookup; a model whose commands send one must answer it so.
+func routeModelAPI(match func(method, path string) string, bodies map[string]string, statuses map[string]int, violations *[]string) func(*http.Request) (int, string) {
 	return func(r *http.Request) (int, string) {
 		route := match(r.Method, r.URL.Path)
 		if route == "" {
 			*violations = append(*violations, r.Method+" "+r.URL.Path)
+			if r.Method != http.MethodGet {
+				return 403, `{"detail":"Service tokens cannot perform this operation"}`
+			}
 			return 404, `{"detail":"Not Found"}`
+		}
+		if status, set := statuses[route]; set {
+			return status, bodies[route]
 		}
 		return 200, bodies[route]
 	}

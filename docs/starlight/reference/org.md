@@ -645,13 +645,16 @@ avr org invitation list [OPTIONS]
 ```
 
 Lists every invitation, answered ones included; --status narrows it.
-A pending invitation past its expiry can still be sent again.
+A pending invitation past its expiry can still be sent again with
+`avr org invitation resend`, unless its source is email_domain or
+the person has joined since.
 
 **Examples**
 
 ```sh
 avr org invitation list --status pending
 avr org invitation list --json invitation_id,invited_email,status
+avr org invitation list --status pending --json invitation_id,source,expires_at
 ```
 
 **JSON FIELDS**
@@ -995,10 +998,11 @@ MEMBER is a user ID (usr-...) or an email address the member verified.
 Display names are not accepted: members choose them, so one can match
 the wrong person.
 
-Roles are user, billing_admin and admin. Asks first unless --yes is
-passed; a member who already has the role is left alone. You cannot
-change your own role, and the last administrator keeps theirs. Avrea
-may ask you to sign in again first.
+Only an organization administrator can change roles. Roles are user,
+billing_admin and admin. Asks first unless --yes is passed; a member
+who already has the role is left alone. You cannot change your own
+role, and the last administrator keeps theirs. Avrea may ask you to
+sign in again first.
 
 **Examples**
 
@@ -1045,8 +1049,9 @@ The command reports both outcomes alike. When the member must stay
 out, revoke their pending invitations before you remove them:
 `avr org invitation list --status pending` shows each one with the
 email address or GitHub username it invites, and
-`avr org invitation revoke` takes its invitation ID. You cannot
-remove yourself or the last administrator.
+`avr org invitation revoke` takes its invitation ID. Only an
+organization administrator can remove members, and not themselves
+or the last administrator.
 
 **Examples**
 

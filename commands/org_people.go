@@ -44,9 +44,15 @@ func orgMembersCommand(org string) string {
 	return "`avr org members --org " + shellQuotePython(org) + "`"
 }
 
+// memberCheck says how to learn the outcome of a change to one member. The
+// member list shows user IDs and no addresses, so it names the member by ID.
+func memberCheck(org, userID, expect string) string {
+	return checkBeforeRetry(orgMembersCommand(org)) + " " + output.CellText(userID) + " " + expect
+}
+
 // memberToChange names the member a write acts on. A write takes a user ID
 // or a verified email and never a display name, which members set themselves.
-// It never takes the caller: another administrator changes or removes them.
+// It refuses @me here; the API refuses the caller named by user ID or email.
 func memberToChange(value, selfRefusal string) error {
 	kind, err := classifyMember(value, "MEMBER", false, false)
 	if err != nil {
@@ -125,6 +131,7 @@ func newOrgMembersEdit(d Dependencies) *cobra.Command {
 		}
 		who := output.CellText(member.display())
 		previous := fieldText(row, "role")
+		check := memberCheck(id, member.userID, "has the role "+role+" once the change is made.")
 		record := map[string]any{"user_id": member.userID, "name": row["name"], "role": row["role"], "previous_role": row["role"], "state": row["state"], "joined_at": row["joined_at"], "changed": false}
 		if previous != role {
 			// Every change raises or lowers what the member may do.
@@ -136,16 +143,16 @@ func newOrgMembersEdit(d Dependencies) *cobra.Command {
 				var he *client.HTTPError
 				if errors.As(err, &he) && he.Status == 404 && he.Detail == "Member not found" {
 					// The same error can come from reading the user after the role update.
-					return unknownAnswer("The API could not confirm the member's role", checkBeforeRetry(orgMembersCommand(id)))
+					return unknownAnswer("The API could not confirm the member's role", check)
 				}
 				return peopleFailure(cfg, err, groupRefusal{
 					action:   "change the member's role",
 					notFound: "The member may no longer be active in the organization, or may be hidden from you.",
-					unknown:  checkBeforeRetry(orgMembersCommand(id)),
+					unknown:  check,
 				})
 			}
 			if fieldText(changed, "user_id") != member.userID || fieldText(changed, "role") != role {
-				return unknownAnswer("The API answered for another member or role than the one requested", checkBeforeRetry(orgMembersCommand(id)))
+				return unknownAnswer("The API answered for another member or role than the one requested", check)
 			}
 			record["role"], record["state"], record["changed"] = changed["role"], changed["state"], true
 		}
@@ -189,7 +196,7 @@ func newOrgMembersRemove(d Dependencies) *cobra.Command {
 		if err = confirmChange(cmd, d, yes, "removing a member needs confirmation", "", "Remove "+who+" from the organization? They lose their access to it, and only an invitation brings them back."); err != nil {
 			return err
 		}
-		check := checkBeforeRetry(orgMembersCommand(id)) + " A removed member is no longer listed."
+		check := memberCheck(id, member.userID, "is no longer listed once removed.")
 		answer, err := api.Do(cmd.Context(), http.MethodDelete, "/orgs/"+url.PathEscape(id)+"/members/"+url.PathEscape(member.userID), nil)
 		if err != nil {
 			return peopleFailure(cfg, err, groupRefusal{

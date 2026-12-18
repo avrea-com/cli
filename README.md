@@ -340,7 +340,7 @@ esac
 
 Avrea has two kinds of access token: a personal access token acts as you, and a service token belongs to a group. [Access tokens](https://docs.avrea.com/access-tokens/) compares them.
 
-A **personal access token** is a short-lived credential of your own, from 60 seconds to 7 days, that reads the repositories you grant and administers the VMs you grant or allow it to create:
+A **personal access token** is a short-lived credential of your own, from 60 seconds to 7 days, that reads the repositories you grant and administers the VMs you grant or allow it to create. Its `--vm-create-limit` counts every VM and builder session it ever creates, so deleting one frees no place:
 
 ```sh
 avr token create --name ci-read --org <org-id> --repo acme/api --ttl 8h
@@ -348,7 +348,7 @@ avr token create --name agent --org <org-id> --vm <vm-id> --allow-vm-create --vm
 avr token list ; avr token revoke <token-id>
 ```
 
-A **service token** belongs to a group in the organization rather than to a person, keeps working when its creator leaves, and lives 30 days unless you choose up to 90 days or no expiry. Organization admins manage it:
+A **service token** belongs to a group in the organization rather than to a person, keeps working when its creator leaves, and lives 30 days unless you choose up to 90 days or no expiry. Its `--max-owned-vms` limit counts the VMs it owns and its active builder sessions, so a place frees once a deleted VM finishes deleting or a builder stops. Organization admins manage it:
 
 ```sh
 avr service-token create --name ci --group Platform/CI --repo acme/api --ttl 30d

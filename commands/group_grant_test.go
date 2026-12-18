@@ -26,7 +26,7 @@ const (
 	grantInstall      = "ins-" + "019a0000000070008000000000000046"
 	grantInstallLab   = "ins-" + "019a0000000070008000000000000047"
 	grantInstallTwin  = "ins-" + "019a0000000070008000000000000048"
-	grantCheck        = "Check it with `avr group grant list " + groupPlatform + " --org " + inspectionOrg + "` before retrying."
+	grantCheck        = "Check it with `avr group grant list " + groupPlatform + " --org " + inspectionOrg + "` before retrying. Raise --limit when the list says more remain."
 )
 
 func storedGrant(n int, group, kind string, id any, level string) map[string]any {

@@ -489,3 +489,25 @@ func TestAPIErrorAsksForARecentSignInOnAnyRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A personal key refused as a non-member is pointed at its organizations; a
+// refusal that names a role or capability is about this organization, so it
+// is not. An organization-bound credential is never pointed elsewhere.
+func TestAPIErrorPointsAtOtherOrganizationsOnlyForANonMember(t *testing.T) {
+	for _, tt := range []struct {
+		token, detail string
+		hinted        bool
+	}{
+		{"", "Not a member of this organization", true},
+		{"", "", true},
+		{"", "Only a root admin may change another root admin's suspension", false},
+		{"", "Write access to the repository is required", false},
+		{"avs_token", "Not a member of this organization", false},
+	} {
+		he := &client.HTTPError{Path: "/orgs/" + inspectionOrg + "/groups", Status: 403, Detail: tt.detail}
+		err := apiError(config.Config{Host: config.DefaultHost, Token: tt.token}, he, "list groups")
+		if err == nil || !strings.Contains(err.Error(), "You don't have access to list groups (HTTP 403)") || strings.Contains(err.Error(), "avr org list") != tt.hinted {
+			t.Fatal(tt, err)
+		}
+	}
+}
