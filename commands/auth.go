@@ -331,15 +331,22 @@ func reauthenticationRequired(he *client.HTTPError) bool {
 const notOrgMemberDetail = "Not a member of this organization"
 
 func apiError(cfg config.Config, err error, action string) error {
+	return describeAPIError(cfg, err, action, true)
+}
+
+// describeAPIError is apiError for a caller that may have to print nothing
+// from the response body, such as `avr api --silent`: with showDetail false
+// the API's detail still chooses the hint but is left out of the message.
+func describeAPIError(cfg config.Config, err error, action string, showDetail bool) error {
 	var he *client.HTTPError
 	if !errors.As(err, &he) {
 		return err
 	}
+	detail := ""
+	if showDetail && he.Detail != "" {
+		detail = ": " + output.CellText(he.Detail)
+	}
 	if reauthenticationRequired(he) {
-		detail := ""
-		if he.Detail != "" {
-			detail = ": " + output.CellText(he.Detail)
-		}
 		message := "Error: Avrea needs a recent sign-in to " + action + " (HTTP 403)" + detail +
 			"\n  Hint: Sign in again with \x60avr auth device-login\x60 or \x60avr auth login\x60, then retry. If AVR_TOKEN is set, unset it first: it takes precedence over the new sign-in."
 		if cfg.Host != config.DefaultHost {
@@ -354,15 +361,19 @@ func apiError(cfg config.Config, err error, action string) error {
 		if cfg.Host != config.DefaultHost {
 			subject = cfg.Host + " rejected the " + kind.String()
 		}
-		detail := "."
-		if he.Detail != "" {
-			detail = ": " + output.CellText(he.Detail)
+		reason := detail
+		if reason == "" {
+			reason = "."
 		}
-		hint := "ask a member of the organization to check the API's reason above. If a replacement is needed, create one with `avr token create` and set it as AVR_TOKEN."
+		check := "the API's reason above"
+		if detail == "" {
+			check = "why the API rejected it"
+		}
+		hint := "ask a member of the organization to check " + check + ". If a replacement is needed, create one with `avr token create` and set it as AVR_TOKEN."
 		if kind == config.ServiceToken {
 			hint = "an organization admin can check the token with `avr service-token view <token-id>`. A revoked or expired token cannot be rotated: create a new one with `avr service-token create`. A live token was rotated: use its new secret, or rotate it again with `avr service-token rotate <token-id>`. Then set the secret as AVR_TOKEN."
 		}
-		return &ExitError{4, "Error: " + subject + " (HTTP 401)" + detail + "\n  Hint: " + hint}
+		return &ExitError{4, "Error: " + subject + " (HTTP 401)" + reason + "\n  Hint: " + hint}
 	}
 	if he.Status == 401 {
 		origin := ""
@@ -370,10 +381,6 @@ func apiError(cfg config.Config, err error, action string) error {
 			origin = fmt.Sprintf("Error: %s rejected your credentials (HTTP 401).\n", cfg.Host)
 		}
 		return &ExitError{4, origin + authHint}
-	}
-	detail := ""
-	if he.Detail != "" {
-		detail = ": " + output.CellText(he.Detail)
 	}
 	var message string
 	switch he.Status {

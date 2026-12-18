@@ -82,7 +82,8 @@ func TestAPICommandAuthentication(t *testing.T) {
 // avr api reads the refusal's detail like any command: only a refusal for not
 // being a member points at other organizations. Each refusal comes from a
 // request that reaches the check behind it: a member's dispatch is refused
-// for write access only once its body is valid.
+// for write access only once its body is valid. --silent prints nothing from
+// the body, so the detail chooses the hint without being printed.
 func TestAPICommandForbiddenHintFollowsTheDetail(t *testing.T) {
 	dispatch := map[string]any{"workflow": ".avrea/workflows/ci.yml", "ref": "refs/heads/avrea-snapshot", "commit_sha": strings.Repeat("a", 40)}
 	for _, tc := range []struct {
@@ -96,26 +97,63 @@ func TestAPICommandForbiddenHintFollowsTheDetail(t *testing.T) {
 		{[]string{"/orgs/org-x/repos/rep-x/dirty-workflow-dispatches", "-F", "workflow=.avrea/workflows/ci.yml", "-F", "ref=refs/heads/avrea-snapshot", "-F", "commit_sha=" + strings.Repeat("a", 40)},
 			"POST", "/orgs/org-x/repos/rep-x/dirty-workflow-dispatches", dispatch, "Write access to the repository is required", false},
 	} {
+		for _, silent := range []bool{false, true} {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				if r.Body != nil {
+					_ = json.NewDecoder(r.Body).Decode(&body)
+				}
+				if r.Method != tc.method || r.URL.Path != tc.path || !reflect.DeepEqual(body, tc.body) {
+					w.WriteHeader(599)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(403)
+				_, _ = io.WriteString(w, `{"detail":"`+tc.detail+`"}`)
+			}))
+			d, stdout, stderr := testDeps(t)
+			d.HTTP = srv.Client()
+			d.LoadConfig = func() (config.Config, error) { return config.Config{Host: srv.URL, Token: "token"}, nil }
+			args := append([]string{"api"}, tc.args...)
+			if silent {
+				args = append(args, "--silent")
+			}
+			code := Execute(t.Context(), args, d)
+			srv.Close()
+			printed := stdout.String() + stderr.String()
+			if code != 1 || strings.Contains(stderr.String(), "avr org list") != tc.hinted ||
+				(silent && (strings.Contains(printed, tc.detail) || !strings.Contains(stderr.String(), "(HTTP 403)"))) ||
+				(!silent && !strings.Contains(stderr.String(), "(HTTP 403): "+tc.detail)) {
+				t.Fatalf("%s, silent %v: code %d stdout %q stderr %q", tc.detail, silent, code, stdout, stderr)
+			}
+		}
+	}
+}
+
+// A rejected personal access token names the API's reason, and --silent
+// leaves it out without pointing at a reason that is not shown.
+func TestAPICommandRejectedTokenReasonFollowsSilent(t *testing.T) {
+	for _, silent := range []bool{false, true} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var body map[string]any
-			if r.Body != nil {
-				_ = json.NewDecoder(r.Body).Decode(&body)
-			}
-			if r.Method != tc.method || r.URL.Path != tc.path || !reflect.DeepEqual(body, tc.body) {
-				w.WriteHeader(599)
-				return
-			}
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(403)
-			_, _ = io.WriteString(w, `{"detail":"`+tc.detail+`"}`)
+			w.WriteHeader(401)
+			_, _ = io.WriteString(w, `{"detail":"Token expired"}`)
 		}))
-		d, _, stderr := testDeps(t)
+		d, stdout, stderr := testDeps(t)
 		d.HTTP = srv.Client()
-		d.LoadConfig = func() (config.Config, error) { return config.Config{Host: srv.URL, Token: "token"}, nil }
-		code := Execute(t.Context(), append([]string{"api"}, tc.args...), d)
+		d.LoadConfig = func() (config.Config, error) { return config.Config{Host: srv.URL, Token: "avs_token"}, nil }
+		args := []string{"api", "/orgs/org-x/repos"}
+		if silent {
+			args = append(args, "--silent")
+		}
+		code := Execute(t.Context(), args, d)
 		srv.Close()
-		if code != 1 || !strings.Contains(stderr.String(), "(HTTP 403): "+tc.detail) || strings.Contains(stderr.String(), "avr org list") != tc.hinted {
-			t.Fatalf("%s: code %d stderr %q", tc.detail, code, stderr)
+		printed := stdout.String() + stderr.String()
+		shown := strings.Contains(stderr.String(), "(HTTP 401): Token expired") && strings.Contains(stderr.String(), "the API's reason above")
+		hidden := !strings.Contains(printed, "Token expired") && strings.Contains(stderr.String(), "(HTTP 401).") &&
+			strings.Contains(stderr.String(), "why the API rejected it")
+		if code != 4 || (!silent && !shown) || (silent && !hidden) {
+			t.Fatalf("silent %v: code %d stdout %q stderr %q", silent, code, stdout, stderr)
 		}
 	}
 }
