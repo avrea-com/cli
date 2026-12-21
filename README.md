@@ -27,10 +27,13 @@ Paste this into Claude Code, Codex or another coding agent, started in the repos
 ```text
 Set up the Avrea CLI (avr) on this machine and connect it to my Avrea account.
 
-1. Install avr with the first method available here: `brew install avrea-com/tap/avr`,
-   `mise use -g github:avrea-com/cli@latest` or `uv tool install avr-cli`. On Windows
-   without these, use install.ps1 from https://github.com/avrea-com/cli/releases/latest.
-   Confirm with `avr --version`.
+1. Install avr with the first method that works here: `brew install avrea-com/tap/avr`,
+   `mise use -g github:avrea-com/cli@latest`, `uv tool install avr-cli` or
+   `go install github.com/avrea-com/cli/cmd/avr@latest`. On Windows without these, use
+   install.ps1 from https://github.com/avrea-com/cli/releases/latest.
+   If a method fails, use the next one. Check `avr --version`: 0.6.0 or older is the
+   retired Python client. Uninstall it only after another method has installed a
+   newer avr.
 2. Sign me in: start `avr auth device-login --no-qr` in the background, show me the
    link and code it prints, and wait until I have approved them.
 3. Install the agent skill with `avr skill install`, then read `avr skill show`.
