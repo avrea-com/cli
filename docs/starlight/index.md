@@ -47,7 +47,7 @@ Without Homebrew, use another [install](#install) method. For your coding agent,
 
 ## Install
 
-`avr` is a native executable for macOS on Apple Silicon, Linux AMD64/ARM64 and Windows AMD64. On other platforms Go supports, such as Intel macOS, build it with `go install`. Pick one method:
+`avr` is a native executable for macOS, Linux AMD64/ARM64 and Windows AMD64. On other platforms Go supports, build it with `go install`. Pick one method:
 
 Homebrew:
 

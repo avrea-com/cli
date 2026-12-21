@@ -4,13 +4,13 @@ AVR **0.7.0 and later** use a native Go executable. Install from
 [GitHub Releases](https://github.com/avrea-com/cli/releases), PyPI, Homebrew,
 mise or `go install`. The public command remains `avr`; Python is no longer needed at runtime.
 
-Supported native targets: macOS 13+ on Apple Silicon, Linux AMD64/ARM64, and
-Windows AMD64. Intel macOS builds are not included. PyPI
-wheels support macOS 13+, glibc Linux AMD64/ARM64 and Windows AMD64. Alpine uses the standalone Linux binary and shell installer; install `curl` and
-`ca-certificates` first. Alpine PyPI wheels and Intel macOS builds are not shipped.
-On platforms without a compatible wheel, an unpinned PyPI upgrade may retain
-Python 0.6.0. An exact request such as `uv tool install 'avr-cli==0.7.0'`
-fails clearly if no compatible wheel exists. There is no fallback source distribution.
+Supported native targets: macOS 13+ on Apple Silicon and Intel, Linux
+AMD64/ARM64, and Windows AMD64. PyPI wheels support macOS 13+, glibc Linux
+AMD64/ARM64 and Windows AMD64. Alpine uses the standalone Linux binary and
+shell installer; install `curl` and `ca-certificates` first. Alpine PyPI wheels
+are not shipped. On platforms without a compatible wheel, a PyPI install fails
+and an upgrade keeps an installed Python 0.6.0. There is no fallback source
+distribution.
 
 ## Keep your existing installation method
 
@@ -105,18 +105,19 @@ installation is earlier on PATH.
 Linux or macOS:
 
 ```sh
-sh install.sh --version 0.7.0 --bin-dir "$HOME/.local/bin"
+sh install.sh --bin-dir "$HOME/.local/bin"
 ```
 
 Windows PowerShell:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.7.0 -BinDir "$env:LOCALAPPDATA\Avrea\bin"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\Avrea\bin"
 ```
 
 The execution-policy override applies only to this process; organization policy still takes precedence. Inspect the downloaded script before running it. Both Windows PowerShell 5.1 and PowerShell 7 are tested.
 
-Omitting the version selects the latest stable release.
+Pass `--version` (PowerShell: `-Version`) to pin a release; omitting it selects
+the latest stable release.
 Re-running the installer upgrades its own installation;
 passing an older version rolls it back. Add the printed directory to PATH.
 An executable currently running on Windows may need to be closed first.

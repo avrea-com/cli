@@ -70,7 +70,6 @@ class DistributionTests(unittest.TestCase):
         python = environment / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
         for tag, supported in [
             *((tag, True) for tag in distribution.PLATFORMS.values()),
-            ("macosx_13_0_x86_64", False),
             ("musllinux_1_2_aarch64", False),
             ("musllinux_1_2_x86_64", False),
         ]:
@@ -154,7 +153,7 @@ class DistributionTests(unittest.TestCase):
             "windows_amd64"
             if os.name == "nt"
             else (
-                "darwin_arm64"
+                ("darwin_arm64" if platform.machine() == "arm64" else "darwin_amd64")
                 if platform.system() == "Darwin"
                 else ("linux_arm64" if platform.machine() in {"aarch64", "arm64"} else "linux_amd64")
             )

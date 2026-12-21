@@ -34,7 +34,7 @@ published release provenance is verified separately as described in the README.
 
 ## CI and installation validation
 
-`go-package.yml` prepares these artifacts on macOS ARM64, Linux AMD64/ARM64
+`go-package.yml` prepares these artifacts on macOS AMD64/ARM64, Linux AMD64/ARM64
 and Windows AMD64 runners:
 
 - Versioned archives, checksums, native wheels, and validation reports.
@@ -45,7 +45,9 @@ and Windows AMD64 runners:
 The reusable workflow runs from native CI or manual dispatch. Fresh runners
 download and validate the exact artifacts without rebuilding, checking the
 manifest against the workflow commit. Manual package validation does not run
-the full regression suite or publish a release.
+the full regression suite or publish a release. Intel macOS gets package and
+install validation only: the regression and race suite runs on the other four
+runners, which cover both macOS and AMD64.
 
 Fresh-runner validation installs wheels through pip, uv and pipx and runs the
 native installer against a loopback release fixture. The pip test upgrades
