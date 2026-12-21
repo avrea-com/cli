@@ -58,17 +58,18 @@ func TestGroupWritesNameTheResolvedGroup(t *testing.T) {
 			for _, terminal := range []bool{true, false} {
 				h := newManageHarness(t, managePersonal, namedGroupAPI(t))
 				h.d.IsTerminal = func() bool { return terminal }
-				// A piped member table keeps its columns; the group is named
-				// on standard error there.
-				shown := h.out
-				if !terminal && strings.HasPrefix(tt.name, "member") {
-					shown = h.stderr
+				// Piped, a member change names the group in each row, as a
+				// grant change does, and in no note beside the table.
+				piped := !terminal && strings.HasPrefix(tt.name, "member")
+				want := tt.human
+				if piped {
+					want = "\n" + groupPlatform + "\tAcme/Platform\t" + memberAda + "\t"
 				}
-				if code := h.run(t, tt.args("platform")...); code != 0 || !strings.Contains(shown.String(), tt.human) {
+				if code := h.run(t, tt.args("platform")...); code != 0 || !strings.Contains(h.out.String(), want) {
 					t.Fatal(terminal, code, h.out, h.stderr)
 				}
-				if !terminal && strings.HasPrefix(tt.name, "member") && !strings.HasPrefix(h.out.String(), "member\tuser_id\tresult\n") {
-					t.Fatal(h.out)
+				if piped && (!strings.HasPrefix(h.out.String(), "group_id\tgroup_path\tmember\tuser_id\tresult\n") || strings.Contains(h.stderr.String(), "Group ")) {
+					t.Fatal(h.out, h.stderr)
 				}
 			}
 			h := newManageHarness(t, managePersonal, namedGroupAPI(t))
@@ -96,6 +97,22 @@ func TestGroupWritesNameTheResolvedGroup(t *testing.T) {
 				t.Fatal(code, h.operations(), h.out, h.stderr)
 			}
 		})
+	}
+}
+
+// The API refuses every edit of the root group, so renaming it reports the
+// refusal, says nothing changed and prints no group record.
+func TestGroupEditOfTheRootGroupIsRefused(t *testing.T) {
+	const refused = "The root group is managed through the organization screens"
+	for _, args := range [][]string{{"acme"}, {groupAcme}, {"acme", "--json", "*"}} {
+		h := newManageHarness(t, managePersonal, governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+			return manageReply{409, nil, manageJSON(t, map[string]any{"detail": refused})}, r.method == "PATCH" && r.path == groupsPath+"/"+groupAcme
+		}))
+		h.d.IsTerminal = func() bool { return true }
+		code := h.run(t, append(append([]string{"group", "edit"}, args...), "--name", "Corp")...)
+		if code != 1 || len(requestsTo(h, "PATCH", groupsPath+"/"+groupAcme)) != 1 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "(HTTP 409): "+refused+"\n  Hint: Nothing changed.") {
+			t.Fatal(args, code, h.operations(), h.out, h.stderr)
+		}
 	}
 }
 

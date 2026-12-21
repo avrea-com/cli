@@ -65,7 +65,7 @@ Grant read access to workflow analytics, runner usage and right-sizing for the r
 Grant read access to the organization's usage and cost in the current billing period. Adding this grant requires billing management in the organization.
 .TP
 \fB\-\-max\-owned\-vms\fR \fIINTEGER RANGE\fR
-Let the token create VMs and own up to this many at once; deleting a VM frees a place. A token of the root group cannot create VMs.
+Let the token create VMs and hold up to this many VMs and active builder sessions at once, 1 to 2147483647; a place frees once a VM finishes deleting or a builder stops. A token of the root group cannot create VMs.
 .TP
 \fB\-\-ttl\fR \fITEXT\fR
 Lifetime: e.g. 30m, 8h, 7d, or a number of seconds. 60 seconds to 90 days; the server default is 30 days.

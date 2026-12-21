@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -118,6 +120,47 @@ func TestServiceTokenRootOwnedVMLimit(t *testing.T) {
 	}
 }
 
+// Only a root_owned refusal of vm_cap gets the root-group hint. A create
+// that asks for VMs in a group the organization does not have is refused at
+// group_id, as the API words it, without that hint. The API refuses no other
+// --max-owned-vms the command sends.
+func TestServiceTokenGroupNotFoundGetsNoRootGroupHint(t *testing.T) {
+	h := newManageHarness(t, managePersonal, func(r manageRequest) manageReply {
+		if r.method != "POST" || r.path != manageBase {
+			t.Errorf("unexpected %s %s", r.method, r.path)
+			return manageReply{599, nil, `{}`}
+		}
+		return manageReply{422, nil, `{"detail":[{"type":"group_not_found","loc":["body","group_id"],"msg":"group not found in the organization"}]}`}
+	})
+	code := h.run(t, "service-token", "create", "--name", "ci", "--group", manageGroupID, "--max-owned-vms", "2")
+	message := h.stderr.String()
+	if code != 1 || !strings.Contains(message, "group_id: group not found in the organization") || strings.Contains(message, "root group") {
+		t.Fatal(code, h.operations(), message)
+	}
+}
+
+// When only VM creation changes, the request carries the grants exactly as
+// the token holds them, whatever they are, including none.
+func TestServiceTokenSetAccessVMLimitAloneResendsHeldGrants(t *testing.T) {
+	for name, held := range map[string][]any{
+		"a named firewall rule": {manageGrant("repository", manageRepoA), manageGrant("egress_firewall_rule", manageRuleA), manageVMGrant(manageVMA, "write")},
+		"no grants":             {},
+	} {
+		for _, args := range [][]string{{"--max-owned-vms", "4"}, {"--no-vm-create", "--yes"}} {
+			t.Run(name+" "+args[0], func(t *testing.T) {
+				h := newManageHarness(t, managePersonal, manageRoutes(t, manageRecord(map[string]any{"vm_cap": 3, "vm_count": 1, "grants": held})))
+				if code := h.run(t, append([]string{"service-token", "set-access", manageTokenID}, args...)...); code != 0 {
+					t.Fatal(code, h.stderr)
+				}
+				body := h.requests[len(h.requests)-1].body
+				if manageJSON(t, body["grants"]) != manageJSON(t, held) {
+					t.Fatalf("sent %s, held %s", manageJSON(t, body["grants"]), manageJSON(t, held))
+				}
+			})
+		}
+	}
+}
+
 func TestServiceTokenSetAccessVMLimit(t *testing.T) {
 	held := []any{manageGrant("repository", manageRepoA), manageVMGrant(nil, "write")}
 	current := manageRecord(map[string]any{"vm_cap": 3, "grants": held})
@@ -199,6 +242,17 @@ func TestServiceTokenSetAccessListsRemovals(t *testing.T) {
 	}
 }
 
+// A grant of every VM at write, narrowed to read, is a removal too.
+func TestServiceTokenSetAccessListsAnEveryVMDowngrade(t *testing.T) {
+	current := manageRecord(map[string]any{"grants": []any{manageGrant("repository", manageRepoA), manageVMGrant(nil, "write")}})
+	h := newManageHarness(t, managePersonal, manageRoutes(t, current))
+	code := h.run(t, "service-token", "set-access", manageTokenID, "--repo", manageRepoA, "--all-vms", "read")
+	message := h.stderr.String()
+	if code != 1 || slices.Contains(h.operations(), "PUT "+manageBase+"/"+manageTokenID+"/grants") || strings.Count(message, "\n    ") != 1 || !strings.Contains(message, "\n    every VM lowered from write to read\n") {
+		t.Fatal(code, h.operations(), message)
+	}
+}
+
 func TestServiceTokenSetAccessConfirmsRemovals(t *testing.T) {
 	const question = "This replacement removes access service token " + manageTokenID + " holds:\n    repository " + manageRepoA + " at read\nReplace its access? [y/N]"
 	for _, tc := range []struct {
@@ -232,7 +286,13 @@ func TestServiceTokenSetAccessConfirmsRemovals(t *testing.T) {
 				t.Fatalf("prompted: stdout %q stderr %q", h.out, message)
 			}
 			replaced := slices.Contains(h.operations(), "PUT "+manageBase+"/"+manageTokenID+"/grants")
-			if replaced != tc.replaced || (code == 0) != tc.replaced {
+			// An applied change exits 0; every refusal, declined or not asked,
+			// exits 1.
+			want := 1
+			if tc.replaced {
+				want = 0
+			}
+			if replaced != tc.replaced || code != want {
 				t.Fatal(code, h.operations(), message)
 			}
 			// A refusal without a question still names what would go.
@@ -408,7 +468,8 @@ func TestTokenGrantsSummaryCountsServiceTokenVMs(t *testing.T) {
 		{map[string]any{"vm_cap": float64(5)}, "VM create 0/5 owned"},
 		{map[string]any{"allow_vm_create": true, "vm_create_count": float64(2), "vm_create_limit": float64(5)}, "VM create 2/5 used"},
 		// The token administers the VMs it created after its limit is gone.
-		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write")}, "vm_cap": nil, "vm_count": float64(1)}, "1 VM, 1 VM still owned"},
+		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write")}, "vm_cap": nil, "vm_count": float64(1)}, "1 VM grant, 1 VM still owned"},
+		{map[string]any{"grants": []any{manageVMGrant(manageVMA, "write"), manageVMGrant(manageVMB, "read")}, "vm_cap": float64(5), "vm_count": float64(2)}, "2 VM grants, VM create 2/5 owned"},
 		{map[string]any{"vm_cap": nil, "vm_count": float64(2)}, "2 VMs still owned"},
 		{map[string]any{"vm_cap": nil, "vm_count": float64(0)}, "-"},
 		// A personal access token's create count is not VMs it owns.
@@ -439,29 +500,175 @@ func TestSplitTokenLevel(t *testing.T) {
 	}
 }
 
+// serviceTokenVMSelf is a service token that may own two VMs, owns one, and
+// holds a VM grant beside serviceTokenSelf's repository and firewall-rule
+// grants.
+var serviceTokenVMSelf = strings.Replace(serviceTokenSelf, `"grants":[`, `"vm_cap":2,"vm_count":1,"grants":[{"resource_type":"customer_vm","resource_id":"`+manageVMA+`","access_level":"write"},`, 1)
+
+// Valid OpenSSH ed25519 public keys: the API parses the whole key.
+const (
+	serviceTokenVMHostKey   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFU6bSXeXRrqaEYI3GHxTu3W6BotUoImMkIlLLUnm4qO"
+	serviceTokenVMClientKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII5Kw2DpVK/YhtP1+z5IX3HAakhnfF4Q/rbdnPAL/Bdg"
+)
+
+// serviceTokenVM is the token's VM as the API states it, a fresh copy each
+// call: Linux x86_64 at the 2-vcpu size, stated as counts (7680 MB and
+// 14 GB in the catalog), not as the size it was created with.
+func serviceTokenVM() map[string]any {
+	return map[string]any{
+		"customer_vm_id": manageVMA, "display_name": "box", "state": "RUNNING", "os_type": "linux", "architecture": "x86_64",
+		"cpu_count": 2, "memory_mb": 7680, "disk_gb": 14, "ssh_public_keys": []any{}, "https_ports": []any{},
+		"endpoints": map[string]any{
+			"ssh":            map[string]any{"protocol": "ssh", "external_ip": "192.0.2.1", "external_port": 30022, "external_host": nil, "username": "runner", "host_key": serviceTokenVMHostKey},
+			"remote_desktop": nil,
+			"https":          []any{},
+		},
+		"created_at": "2026-11-16T10:00:00Z",
+	}
+}
+
+// serviceTokenVMJSON encodes a fixture built of maps, slices, strings and
+// numbers, which cannot fail to encode.
+func serviceTokenVMJSON(value any) string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+
+// serviceTokenVMPublish sets vm's HTTPS ports and, when it has endpoints, the
+// URL the API lists for each of them.
+func serviceTokenVMPublish(vm map[string]any, ports []any) map[string]any {
+	urls := []any{}
+	for _, port := range ports {
+		urls = append(urls, map[string]any{"port": port, "url": fmt.Sprintf("https://%v.box.example", port)})
+	}
+	vm["https_ports"] = ports
+	if endpoints, reachable := vm["endpoints"].(map[string]any); reachable {
+		endpoints["https"] = urls
+	}
+	return vm
+}
+
+// serviceTokenVMUnreachable is the token's VM in state with no endpoints. A
+// paused VM has none, and a resume answers PENDING before a boot gives it
+// new ones; a fork is created without them and answers PENDING too.
+func serviceTokenVMUnreachable(state string) map[string]any {
+	vm := serviceTokenVM()
+	vm["state"], vm["endpoints"] = state, nil
+	return vm
+}
+
+// serviceTokenVMUpdated is the API's answer to an update with body of the
+// stored VM, which it changes:
+//   - https_ports_applied only when the ports sent differ from the stored
+//     ones: true when the VM runs and its guest confirmed serving them, as
+//     confirmed says, else false;
+//   - a one-time password when the update rotates the password or replaces
+//     the SSH keys of a RUNNING VM, which sets both on the guest at once.
+func serviceTokenVMUpdated(stored, body map[string]any, confirmed bool) string {
+	vm := stored
+	answer := map[string]any{"password": nil, "precheckout_note": nil, "egress_rules_applied": nil, "https_ports_applied": nil}
+	running := vm["state"] == "RUNNING"
+	if name, set := body["display_name"]; set {
+		vm["display_name"] = name
+	}
+	keys, replaced := body["ssh_public_keys"]
+	if replaced {
+		vm["ssh_public_keys"] = keys
+	}
+	if running && (body["rotate_password"] == true || replaced) {
+		answer["password"] = "rotated-one-time-fixture"
+	}
+	if ports, set := body["https_ports"].([]any); set && serviceTokenVMJSON(ports) != serviceTokenVMJSON(vm["https_ports"]) {
+		serviceTokenVMPublish(vm, ports)
+		answer["https_ports_applied"] = running && confirmed
+	}
+	answer["vm"] = vm
+	return serviceTokenVMJSON(map[string]any{"data": answer})
+}
+
 // serviceTokenVMRoutes are the routes the API opens to a service token on a
 // deployment that admits service-token VM access, by method, with bodies the
-// vm commands parse to completion.
+// vm commands parse to completion. serviceTokenVMAPI answers an update from
+// its request instead.
 var serviceTokenVMRoutes = func() map[string]string {
-	vm := `{"customer_vm_id":"` + manageVMA + `","display_name":"box","state":"RUNNING","os_type":"linux","size":"2-vcpu","architecture":"x86_64","created_at":"2026-11-16T10:00:00Z"}`
+	data := func(value any) string { return serviceTokenVMJSON(map[string]any{"data": value}) }
+	in := func(state string) map[string]any {
+		vm := serviceTokenVM()
+		vm["state"] = state
+		return vm
+	}
+	fork := serviceTokenVMUnreachable("PENDING")
+	fork["customer_vm_id"], fork["display_name"] = manageVMB, "box-fork"
 	return map[string]string{
-		"GET /service-tokens/self":                              serviceTokenSelf,
-		"POST /orgs/{org_id}/vms":                               `{"data":{"vm":` + vm + `,"password":"one-time-fixture"}}`,
-		"GET /orgs/{org_id}/vms":                                `{"data":[` + vm + `],"pagination":{"next_cursor":null}}`,
-		"GET /orgs/{org_id}/vms/capabilities":                   `{"data":{"max_active_per_user":4,"active_count":1,"os_types":[{"os_type":"linux","architectures":[{"architecture":"x86_64","versions":["ubuntu-24.04"],"default_version":"ubuntu-24.04","size_specs":[{"size":"2-vcpu","cpu_count":2,"memory_mb":4096,"disk_gb":40}]}]}]}}`,
-		"GET /orgs/{org_id}/vms/{vm_id}":                        `{"data":` + vm + `}`,
+		"GET /service-tokens/self": serviceTokenVMSelf,
+		"POST /orgs/{org_id}/vms":  data(map[string]any{"vm": serviceTokenVM(), "password": "one-time-fixture"}),
+		"GET /orgs/{org_id}/vms":   serviceTokenVMJSON(map[string]any{"data": []any{serviceTokenVM()}, "pagination": map[string]any{"next_cursor": nil}}),
+		// A service token's cap and count are its vm_cap and vm_count.
+		"GET /orgs/{org_id}/vms/capabilities":                   `{"data":{"max_active_per_user":2,"active_count":1,"os_types":[{"os_type":"linux","architectures":[{"architecture":"x86_64","versions":["ubuntu-26.04"],"default_version":"ubuntu-26.04","size_specs":[{"size":"2-vcpu","cpu_count":2,"memory_mb":7680,"disk_gb":14}]}]}]}}`,
+		"GET /orgs/{org_id}/vms/{vm_id}":                        data(serviceTokenVM()),
 		"GET /orgs/{org_id}/vms/{vm_id}/metrics":                `{"data":{"running":true,"metrics":{"cpu":{"series":[]}}}}`,
-		"PATCH /orgs/{org_id}/vms/{vm_id}":                      `{"data":{"vm":` + vm + `}}`,
-		"POST /orgs/{org_id}/vms/{vm_id}/pause":                 `{"data":` + strings.Replace(vm, `"RUNNING"`, `"PAUSING"`, 1) + `}`,
-		"POST /orgs/{org_id}/vms/{vm_id}/https-label-rotations": `{"data":` + strings.TrimSuffix(vm, "}") + `,"https_ports":[8080],"endpoints":{"https":[{"port":8080,"url":"https://rotated.example"}]}}}`,
+		"PATCH /orgs/{org_id}/vms/{vm_id}":                      serviceTokenVMUpdated(serviceTokenVM(), map[string]any{}, true),
+		"POST /orgs/{org_id}/vms/{vm_id}/pause":                 data(in("PAUSING")),
+		"POST /orgs/{org_id}/vms/{vm_id}/resume":                data(serviceTokenVMUnreachable("PENDING")),
+		"POST /orgs/{org_id}/vms/{vm_id}/fork":                  data(fork),
+		"POST /orgs/{org_id}/vms/{vm_id}/https-label-rotations": data(serviceTokenVMPublish(serviceTokenVM(), []any{8080})),
 		"DELETE /orgs/{org_id}/vms/{vm_id}":                     `{"data":{"customer_vm_id":"` + manageVMA + `","state":"DELETING"}}`,
 	}
 }()
 
+// serviceTokenVMAPI answers as routeModelAPI does over serviceTokenVMRoutes,
+// except that it answers an admitted update of stored from its request,
+// which it adds to updates; confirmed says whether a running guest confirms
+// a change of its HTTPS ports.
+func serviceTokenVMAPI(t *testing.T, stored map[string]any, confirmed bool, violations *[]string, updates *[]map[string]any) func(*http.Request) (int, string) {
+	admitted := routeModelAPI(serviceTokenVMRoute, serviceTokenVMRoutes, serviceTokenVMStatuses, violations)
+	return func(r *http.Request) (int, string) {
+		if r.Method != http.MethodPatch || serviceTokenVMRoute(r.Method, r.URL.Path) == "" {
+			return admitted(r)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return 599, `{}`
+		}
+		*updates = append(*updates, body)
+		return 200, serviceTokenVMUpdated(stored, body, confirmed)
+	}
+}
+
+// serviceTokenVMStatuses are the routes of serviceTokenVMRoutes that accept
+// the request with 202; the rest answer 200.
+var serviceTokenVMStatuses = map[string]int{
+	"POST /orgs/{org_id}/vms":                202,
+	"POST /orgs/{org_id}/vms/{vm_id}/pause":  202,
+	"POST /orgs/{org_id}/vms/{vm_id}/resume": 202,
+	"POST /orgs/{org_id}/vms/{vm_id}/fork":   202,
+	"DELETE /orgs/{org_id}/vms/{vm_id}":      202,
+}
+
 // serviceTokenVMRoute returns the open route a request matches, or "". A
-// placeholder never matches the literal "capabilities".
+// placeholder never matches "capabilities" or "usage", the routes that sit
+// where a VM would.
 func serviceTokenVMRoute(method, path string) string {
-	return matchRoutePattern(slices.Collect(maps.Keys(serviceTokenVMRoutes)), method+" "+path, "capabilities")
+	return matchRoutePattern(slices.Collect(maps.Keys(serviceTokenVMRoutes)), method+" "+path, "capabilities", "usage")
+}
+
+func TestServiceTokenVMRouteMatcher(t *testing.T) {
+	vms := "/orgs/" + inspectionOrg + "/vms"
+	for path, want := range map[string]string{
+		vms + "/" + manageVMA: "GET /orgs/{org_id}/vms/{vm_id}",
+		vms + "/box":          "GET /orgs/{org_id}/vms/{vm_id}",
+		vms + "/capabilities": "GET /orgs/{org_id}/vms/capabilities",
+		// A route of its own, not a VM named usage.
+		vms + "/usage": "",
+	} {
+		if got := serviceTokenVMRoute("GET", path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
 }
 
 // serviceTokenVMSequence is every request a VM command may send as a service
@@ -476,56 +683,143 @@ func serviceTokenVMSequence(own ...string) []string {
 func TestServiceTokenVMCommands(t *testing.T) {
 	vms := "/orgs/" + inspectionOrg + "/vms"
 	vm := vms + "/" + manageVMA
+	known := filepath.Join(t.TempDir(), "known_hosts")
+	// A VM the API cannot reach yet is shown without a way to connect.
+	unreachable := []string{"PENDING", "(pending: VM not RUNNING yet)"}
 	for _, tc := range []struct {
 		args []string
 		sent []string
-		out  string
+		out  []string
 	}{
-		{[]string{"vm", "create", "--os", "linux", "--size", "2-vcpu"}, []string{"POST " + vms}, manageVMA},
-		{[]string{"vm", "list"}, []string{"GET " + vms}, "box"},
-		{[]string{"vm", "capabilities"}, []string{"GET " + vms + "/capabilities"}, "2-vcpu"},
-		{[]string{"vm", "show", manageVMA}, []string{"GET " + vm}, "box"},
+		{[]string{"vm", "create", "--os", "linux", "--size", "2-vcpu"}, []string{"POST " + vms}, []string{manageVMA}},
+		{[]string{"vm", "list"}, []string{"GET " + vms}, []string{"box"}},
+		{[]string{"vm", "capabilities"}, []string{"GET " + vms + "/capabilities"}, []string{"2-vcpu"}},
+		{[]string{"vm", "show", manageVMA}, []string{"GET " + vm}, []string{"2 vCPU / 7680 MB / 14 GB disk", "ssh runner@192.0.2.1 -p 30022"}},
 		// The API resolves a name in the VM's place in the path.
-		{[]string{"vm", "show", "box"}, []string{"GET " + vms + "/box"}, manageVMA},
+		{[]string{"vm", "show", "box"}, []string{"GET " + vms + "/box"}, []string{manageVMA}},
 		// Metrics reads the VM first, to say whether it is running.
-		{[]string{"vm", "metrics", manageVMA, "--json"}, []string{"GET " + vm, "GET " + vm + "/metrics"}, `"cpu"`},
-		{[]string{"vm", "update", manageVMA, "--ttl", "2h"}, []string{"PATCH " + vm}, "box"},
-		{[]string{"vm", "pause", manageVMA}, []string{"POST " + vm + "/pause"}, "PAUSING"},
-		{[]string{"vm", "rotate-https-label", manageVMA}, []string{"POST " + vm + "/https-label-rotations"}, "https://rotated.example"},
-		{[]string{"vm", "delete", manageVMA, "--yes"}, []string{"DELETE " + vm}, "is now DELETING"},
-		{[]string{"vm", "delete", manageVMA, "--yes", "--json"}, []string{"DELETE " + vm}, `"customer_vm_id": "` + manageVMA + `"`},
+		{[]string{"vm", "metrics", manageVMA, "--json"}, []string{"GET " + vm, "GET " + vm + "/metrics"}, []string{`"cpu"`}},
+		{[]string{"vm", "ssh", manageVMA, "--print"}, []string{"GET " + vm}, []string{"-p 30022 -o StrictHostKeyChecking=accept-new runner@192.0.2.1"}},
+		{[]string{"vm", "ssh-config", manageVMA, "--known-hosts-file", known}, []string{"GET " + vm}, []string{"Host avr-" + manageVMA + "\n    HostName 192.0.2.1\n    User runner\n    Port 30022"}},
+		{[]string{"vm", "pause", manageVMA}, []string{"POST " + vm + "/pause"}, []string{"PAUSING"}},
+		{[]string{"vm", "resume", manageVMA}, []string{"POST " + vm + "/resume"}, append([]string{manageVMA}, unreachable...)},
+		{[]string{"vm", "fork", manageVMA}, []string{"POST " + vm + "/fork"}, append([]string{manageVMB}, unreachable...)},
+		{[]string{"vm", "rotate-https-label", manageVMA}, []string{"POST " + vm + "/https-label-rotations"}, []string{"https://8080.box.example"}},
+		{[]string{"vm", "delete", manageVMA, "--yes"}, []string{"DELETE " + vm}, []string{"is now DELETING"}},
+		{[]string{"vm", "delete", manageVMA, "--yes", "--json"}, []string{"DELETE " + vm}, []string{`"customer_vm_id": "` + manageVMA + `"`}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			var violations []string
-			h := newServiceTokenHarness(t, "", routeModelAPI(serviceTokenVMRoute, serviceTokenVMRoutes, &violations))
+			h := newServiceTokenHarness(t, "", routeModelAPI(serviceTokenVMRoute, serviceTokenVMRoutes, serviceTokenVMStatuses, &violations))
 			code := h.run(t, tc.args...)
 			if !slices.Equal(h.requests, serviceTokenVMSequence(tc.sent...)) {
 				t.Fatal("requests", h.requests)
 			}
-			if code != 0 || len(violations) != 0 || !strings.Contains(h.out.String(), tc.out) {
+			if code != 0 || len(violations) != 0 {
 				t.Fatal(code, violations, h.requests, h.out, h.stderr)
+			}
+			for _, want := range tc.out {
+				if !strings.Contains(h.out.String(), want) {
+					t.Errorf("missing %q in:\n%s", want, h.out)
+				}
+			}
+			if slices.Contains(tc.out, unreachable[1]) && strings.Contains(h.out.String(), "ssh runner@") {
+				t.Errorf("an unreachable VM advertises SSH:\n%s", h.out)
 			}
 		})
 	}
 }
 
-// Resume and fork are closed to service tokens, as the help says; the API
-// answers 404 and the command explains what a service token reaches.
-func TestServiceTokenVMResumeAndForkClosed(t *testing.T) {
-	for _, operation := range []string{"resume", "fork"} {
-		t.Run(operation, func(t *testing.T) {
+// avr vm update sends exactly the settings asked for, and every update says
+// whether to rotate the password. An empty port list publishes no port,
+// unlike a list left out. A name or TTL needs a write grant; the guest
+// settings need a VM the token created, which the API decides. The command
+// shows the one-time password and the state of the HTTPS ports only when
+// the API answers them.
+func TestServiceTokenVMUpdateSendsTheSettingsAskedFor(t *testing.T) {
+	path := "PATCH /orgs/" + inspectionOrg + "/vms/" + manageVMA
+	const password, ports = "One-time password: rotated-one-time-fixture", "HTTPS ports:"
+	published := func() map[string]any { return serviceTokenVMPublish(serviceTokenVM(), []any{8080}) }
+	for _, tc := range []struct {
+		name       string
+		stored     map[string]any
+		args       []string
+		sent       map[string]any
+		out, avoid []string
+	}{
+		{"ttl", serviceTokenVM(), []string{"--ttl", "2h"}, map[string]any{"rotate_password": false, "ttl_seconds": 7200}, []string{"box"}, []string{password, ports}},
+		{"name", serviceTokenVM(), []string{"--name", "renamed"}, map[string]any{"rotate_password": false, "display_name": "renamed"}, []string{"renamed"}, []string{password, ports}},
+		// New SSH keys on a running VM rotate its password with them.
+		{"ssh key, running", serviceTokenVM(), []string{"--ssh-key", serviceTokenVMClientKey}, map[string]any{"rotate_password": false, "ssh_public_keys": []any{serviceTokenVMClientKey}}, []string{"SSH keys     1 configured", password}, []string{ports}},
+		{"ssh key, paused", serviceTokenVMUnreachable("PAUSED"), []string{"--ssh-key", serviceTokenVMClientKey}, map[string]any{"rotate_password": false, "ssh_public_keys": []any{serviceTokenVMClientKey}}, []string{"PAUSED", "SSH keys     1 configured"}, []string{password, ports}},
+		{"rotate password", serviceTokenVM(), []string{"--rotate-password"}, map[string]any{"rotate_password": true}, []string{password}, []string{ports}},
+		{"publish a port", serviceTokenVM(), []string{"--https-port", "8080"}, map[string]any{"rotate_password": false, "https_ports": []any{8080}}, []string{"https://8080.box.example", "HTTPS ports: served by the running VM now."}, []string{password}},
+		{"clear published ports", published(), []string{"--clear-https-ports"}, map[string]any{"rotate_password": false, "https_ports": []any{}}, []string{"HTTPS ports: served by the running VM now."}, []string{password, "https://8080.box.example"}},
+		// The same list as stored changes nothing, so the API reports nothing.
+		{"clear no ports", serviceTokenVM(), []string{"--clear-https-ports"}, map[string]any{"rotate_password": false, "https_ports": []any{}}, []string{"box"}, []string{password, ports}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			var violations []string
-			h := newServiceTokenHarness(t, "", routeModelAPI(serviceTokenVMRoute, serviceTokenVMRoutes, &violations))
-			code := h.run(t, "vm", operation, manageVMA)
-			want := "POST /orgs/" + inspectionOrg + "/vms/" + manageVMA + "/" + operation
-			// The refused request is the only one the command sends: a pause
-			// before a fork, say, would be admitted and so not be a violation.
-			if !slices.Equal(h.requests, serviceTokenVMSequence(want)) {
+			var updates []map[string]any
+			h := newServiceTokenHarness(t, "", serviceTokenVMAPI(t, tc.stored, true, &violations, &updates))
+			code := h.run(t, append([]string{"vm", "update", manageVMA}, tc.args...)...)
+			if !slices.Equal(h.requests, serviceTokenVMSequence(path)) || len(updates) != 1 {
 				t.Fatal("requests", h.requests)
 			}
-			if code != 1 || !slices.Equal(violations, []string{want}) || !strings.Contains(h.stderr.String(), "its grants and the VMs it created") {
-				t.Fatal(code, violations, h.stderr)
+			if got, want := serviceTokenVMJSON(updates[0]), serviceTokenVMJSON(tc.sent); got != want {
+				t.Fatalf("sent %s, want %s", got, want)
+			}
+			if code != 0 || len(violations) != 0 {
+				t.Fatal(code, violations, h.out, h.stderr)
+			}
+			for _, want := range tc.out {
+				if !strings.Contains(h.out.String(), want) {
+					t.Errorf("missing %q in:\n%s", want, h.out)
+				}
+			}
+			for _, avoid := range tc.avoid {
+				if strings.Contains(h.out.String(), avoid) {
+					t.Errorf("unexpected %q in:\n%s", avoid, h.out)
+				}
 			}
 		})
+	}
+}
+
+// A running VM whose guest does not confirm new HTTPS ports keeps them
+// stored, and the command says they apply at its next start or resume.
+func TestServiceTokenVMUpdateUnconfirmedPortsAreStored(t *testing.T) {
+	var violations []string
+	var updates []map[string]any
+	h := newServiceTokenHarness(t, "", serviceTokenVMAPI(t, serviceTokenVM(), false, &violations, &updates))
+	code := h.run(t, "vm", "update", manageVMA, "--https-port", "8080")
+	if code != 0 || len(violations) != 0 || len(updates) != 1 || !strings.Contains(h.out.String(), "HTTPS ports: stored; they apply on next start or resume.") || strings.Contains(h.out.String(), "served by the running VM now") {
+		t.Fatal(code, violations, h.out, h.stderr)
+	}
+}
+
+// The API refuses a service token's change of a VM's egress rules, whatever
+// else the update asks; the command shows its answer and sends nothing more.
+func TestServiceTokenVMUpdateEgressRulesRefused(t *testing.T) {
+	var violations []string
+	admitted := routeModelAPI(serviceTokenVMRoute, serviceTokenVMRoutes, serviceTokenVMStatuses, &violations)
+	h := newServiceTokenHarness(t, "", func(r *http.Request) (int, string) {
+		if r.Method == http.MethodPatch {
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			if _, set := body["egress_rules"]; set {
+				return 403, `{"detail":"A service token cannot change egress_rules"}`
+			}
+		}
+		return admitted(r)
+	})
+	code := h.run(t, "vm", "update", manageVMA, "--ttl", "2h", "--egress-rules", "[]")
+	if want := serviceTokenVMSequence("PATCH /orgs/" + inspectionOrg + "/vms/" + manageVMA); !slices.Equal(h.requests, want) {
+		t.Fatal("requests", h.requests)
+	}
+	if code != 1 || len(violations) != 0 || h.out.Len() != 0 || !strings.Contains(h.stderr.String(), "A service token cannot change egress_rules") {
+		t.Fatal(code, violations, h.out, h.stderr)
 	}
 }

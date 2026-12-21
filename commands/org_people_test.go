@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,7 +23,7 @@ const (
 	otherOrg         = "org-" + "019a0000000070008000000000000043"
 	// The secret that answers an invitation, which no output may carry.
 	invitationSecret = "fixture-invitation-secret"
-	membersCheck     = "Check it with `avr org members --org " + inspectionOrg + "` before retrying."
+	membersCheck     = "Check it with `avr org members --org " + inspectionOrg + "` before retrying. " + memberAda
 	invitationsCheck = "Check it with `avr org invitation list --org " + inspectionOrg + "` before retrying."
 )
 
@@ -211,6 +213,11 @@ func TestOrgMembersRemoveAsksFirst(t *testing.T) {
 // A refusal says nothing changed; an answer that was lost, unreadable or for
 // another member says the outcome is unknown and how to check it.
 func TestOrgMembersWriteFailures(t *testing.T) {
+	// An answer that is the confirmed record with one field changed, so each
+	// row fails only on the field it changes.
+	answer := func(id, role string) manageReply {
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": memberRow(id, "Ada", role, "ACTIVE")})}
+	}
 	for _, tt := range []struct {
 		name  string
 		args  []string
@@ -224,11 +231,12 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 		{"edit target disappeared", []string{"edit", memberAda, "--role", "admin"}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"The outcome is unknown.", membersCheck}, "Nothing changed."},
 
 		{"edit lost", []string{"edit", memberAda, "--role", "admin"}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck}, "Nothing changed"},
-		{"edit other role", []string{"edit", memberAda, "--role", "admin"}, manageReply{200, nil, `{"data":{"user_id":"` + memberAda + `","role":"user","state":"ACTIVE"}}`}, 1, []string{"The API answered for another member or role", "The outcome is unknown. " + membersCheck}, "Nothing changed"},
+		{"edit other role", []string{"edit", memberAda, "--role", "admin"}, answer(memberAda, "user"), 1, []string{"The API answered for another member or role", "The outcome is unknown. " + membersCheck}, "Nothing changed"},
+		{"edit other member", []string{"edit", memberAda, "--role", "admin"}, answer(memberBob, "admin"), 1, []string{"The API answered for another member or role", "The outcome is unknown. " + membersCheck}, "Nothing changed"},
 		{"remove gone", []string{"remove", memberAda}, manageReply{404, nil, `{"detail":"Member not found"}`}, 1, []string{"Nothing changed.", "The member may already be removed, or may be hidden from you."}, "unknown"},
 		{"edit busy", []string{"edit", memberAda, "--role", "admin"}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "holds the group"},
 		{"remove busy", []string{"remove", memberAda}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry."}, "holds the group"},
-		{"remove lost", []string{"remove", memberAda}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck + " A removed member is no longer listed."}, "Nothing changed"},
+		{"remove lost", []string{"remove", memberAda}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + membersCheck + " is no longer listed once removed."}, "Nothing changed"},
 		{"remove unconfirmed", []string{"remove", memberAda}, manageReply{200, nil, `{}`}, 1, []string{"The API did not confirm the removal", "The outcome is unknown. " + membersCheck}, "Removed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -248,16 +256,42 @@ func TestOrgMembersWriteFailures(t *testing.T) {
 	}
 }
 
+// A member named by address is checked by user ID after a change of unknown
+// outcome: the member list shows no addresses.
+func TestOrgMemberChangeOfUnknownOutcomeNamesTheUserID(t *testing.T) {
+	for _, tt := range []struct {
+		args   []string
+		expect string
+	}{
+		{[]string{"edit", "ada@example.test", "--role", "admin"}, " has the role admin once the change is made."},
+		{[]string{"remove", "ada@example.test"}, " is no longer listed once removed."},
+	} {
+		h := newManageHarness(t, managePersonal, peopleAPI(t, func(r manageRequest) (manageReply, bool) {
+			return manageReply{502, nil, `{}`}, r.path == memberAdaRoute
+		}))
+		if code := h.run(t, append(append([]string{"org", "members"}, tt.args...), "--yes")...); code != 1 || !strings.Contains(h.stderr.String(), membersCheck+tt.expect) {
+			t.Fatal(tt.args, code, h.stderr)
+		}
+	}
+}
+
 // The API decides whether a token may manage people; avr warns first.
 func TestOrgPeopleCommandsWarnBeforeSendingAToken(t *testing.T) {
-	h := newManageHarness(t, serviceTokenFixture, func(r manageRequest) manageReply {
-		return manageReply{403, nil, `{"detail":"Forbidden"}`}
+	var h *manageHarness
+	var before string
+	h = newManageHarness(t, serviceTokenFixture, func(r manageRequest) manageReply {
+		if len(h.requests) == 1 {
+			before = h.stderr.String()
+		}
+		// The API answers a read a service token may not make as if the
+		// route were absent.
+		return manageReply{404, nil, `{"detail":"Not Found"}`}
 	})
 	if code := h.run(t, "org", "invitation", "list", "--org", inspectionOrg); code == 0 || len(h.requests) == 0 {
 		t.Fatal(code, h.operations(), h.stderr)
 	}
-	if warning := "Warning: invitations are managed with a signed-in account; the API may refuse this service token.\n"; !strings.HasPrefix(h.stderr.String(), warning) {
-		t.Fatal(h.stderr)
+	if warning := "Warning: invitations are managed with a signed-in account; the API may refuse this service token.\n"; before != warning {
+		t.Fatalf("standard error before the first request: %q", before)
 	}
 }
 
@@ -305,7 +339,9 @@ func TestOrgInvitationCreateSendsTheInvitee(t *testing.T) {
 		if code := h.run(t, append([]string{"org", "invitation", "create"}, tt.args...)...); code != 0 {
 			t.Fatal(tt.args, code, h.stderr)
 		}
-		if sent := requestsTo(h, "POST", invitationsPath); len(writes(h)) != 1 || len(sent) != 1 || fmt.Sprint(sent[0].body) != fmt.Sprint(tt.body) || !strings.Contains(h.out.String(), tt.want) {
+		// The body is compared with its JSON types: a GitHub account ID is a
+		// string, which a number that prints the same is not.
+		if sent := requestsTo(h, "POST", invitationsPath); len(writes(h)) != 1 || len(sent) != 1 || !reflect.DeepEqual(sent[0].body, tt.body) || !strings.Contains(h.out.String(), tt.want) {
 			t.Fatal(tt.args, h.operations(), h.out)
 		}
 	}
@@ -380,6 +416,20 @@ func TestOrgInvitationCommandsRefuseBeforeAnyRequest(t *testing.T) {
 }
 
 func TestOrgInvitationWriteFailures(t *testing.T) {
+	// A mismatched answer is the record the write expects with one field
+	// changed, so each row fails only on the field it changes.
+	changed := func(row map[string]any, key string, value any) manageReply {
+		row[key] = value
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": row})}
+	}
+	byEmail := func(status string) map[string]any {
+		return invitationRow(invitationA, "ada@example.test", "user", status)
+	}
+	byLogin := func() map[string]any {
+		row := invitationRow(invitationA, "", "user", "PENDING")
+		row["invited_email"], row["invited_github_username"] = nil, "octocat"
+		return row
+	}
 	for _, tt := range []struct {
 		name  string
 		args  []string
@@ -392,16 +442,23 @@ func TestOrgInvitationWriteFailures(t *testing.T) {
 		{"no such account", []string{"create", "--github-username", "nobody"}, manageReply{422, nil, `{"detail":"No GitHub user found with that username"}`}, 1, []string{"No GitHub user found with that username", "Nothing changed."}, "unknown"},
 		{"create lost", []string{"create", "--email", "ada@example.test"}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"github busy", []string{"create", "--github-username", "octocat"}, manageReply{503, http.Header{"Retry-After": {"30"}}, `{"detail":"GitHub is rate-limiting requests; please retry shortly"}`}, 1, []string{"GitHub is rate-limiting requests", "Nothing changed."}, "unknown"},
-		{"create other role", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationA + `","invited_email":"ada@example.test","role":"admin"}}`}, 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
-		{"revoke still pending", []string{"revoke", invitationA, "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationA + `","status":"PENDING"}}`}, 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Revoked"},
-		{"create wrong login", []string{"create", "--github-username", "octocat"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": inspectionOrg, "status": "PENDING", "role": "user", "invited_github_username": "other"}})}, 1, []string{"The outcome is unknown."}, "Invited"},
-		{"create revoked", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, manageJSON(t, map[string]any{"data": invitationRow(invitationA, "ada@example.test", "user", "REVOKED")})}, 1, []string{"The outcome is unknown."}, "Invited"},
+		{"create other role", []string{"create", "--email", "ada@example.test"}, changed(byEmail("PENDING"), "role", "admin"), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		{"create other organization", []string{"create", "--email", "ada@example.test"}, changed(byEmail("PENDING"), "organization_id", otherOrg), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		{"create other address", []string{"create", "--email", "ada@example.test"}, changed(byEmail("PENDING"), "invited_email", "bob@example.test"), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		{"create revoked", []string{"create", "--email", "ada@example.test"}, changed(byEmail("PENDING"), "status", "REVOKED"), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		{"create wrong login", []string{"create", "--github-username", "octocat"}, changed(byLogin(), "invited_github_username", "other"), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		// An invitation by account ID may answer with a renamed login, never with none.
+		{"create by account ID without login", []string{"create", "--github-username", "octocat", "--github-user-id", "583231"}, changed(byLogin(), "invited_github_username", nil), 1, []string{"The API answered with another invitation than the one requested", "The outcome is unknown. " + invitationsCheck}, "Invited"},
+		{"revoke still pending", []string{"revoke", invitationA, "--yes"}, changed(byEmail("REVOKED"), "status", "PENDING"), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Revoked"},
+		{"revoke other organization", []string{"revoke", invitationA, "--yes"}, changed(byEmail("REVOKED"), "organization_id", otherOrg), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Revoked"},
 
 		{"create unreadable", []string{"create", "--email", "ada@example.test"}, manageReply{200, nil, `{"data":{}}`}, 1, []string{"The API answered without an invitation", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"revoke answered", []string{"revoke", invitationA, "--yes"}, manageReply{404, nil, `{"detail":"Invitation not found or not pending"}`}, 1, []string{"Nothing changed.", "The invitation may not exist, or is no longer pending."}, "unknown"},
-		{"resend wrong org", []string{"resend", invitationA}, manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "PENDING"}})}, 1, []string{"The outcome is unknown."}, "Reinvited"},
+		{"resend wrong org", []string{"resend", invitationA}, changed(byEmail("PENDING"), "organization_id", otherOrg), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Reinvited"},
+		{"resend other", []string{"resend", invitationA}, changed(byEmail("PENDING"), "invitation_id", invitationB), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Reinvited"},
+		{"resend revoked", []string{"resend", invitationA}, changed(byEmail("PENDING"), "status", "REVOKED"), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Reinvited"},
 
-		{"revoke other", []string{"revoke", invitationA, "--yes"}, manageReply{200, nil, `{"data":{"invitation_id":"` + invitationB + `"}}`}, 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
+		{"revoke other", []string{"revoke", invitationA, "--yes"}, changed(byEmail("REVOKED"), "invitation_id", invitationB), 1, []string{"The API answered for another invitation or status", "The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
 		{"resend member", []string{"resend", invitationA}, manageReply{409, nil, `{"detail":"This person is already a member"}`}, 1, []string{"This person is already a member", "Nothing changed."}, "unknown"},
 		{"revoke busy", []string{"revoke", invitationA, "--yes"}, manageReply{409, http.Header{"Retry-After": {"2"}}, `{"detail":"Management is busy; retry the request"}`}, 1, []string{"Nothing changed.", "Member management is busy; the request is safe to retry. Retry in 2s."}, "holds the group"},
 		{"resend lost", []string{"resend", invitationA}, manageReply{502, nil, `{}`}, 1, []string{"The outcome is unknown. " + invitationsCheck}, "Nothing changed"},
@@ -434,8 +491,9 @@ func TestOrgInvitationListFiltersByStatus(t *testing.T) {
 	piped := "invitation_id\tinvited_email\tinvited_github_username\trole\tstatus\texpires_at\n" +
 		invitationA + "\tada@example.test\t\tuser\tPENDING\t2026-11-27T10:00:00Z\n" +
 		invitationB + "\told@example.test\t\tadmin\tACCEPTED\t2026-11-27T10:00:00Z\n"
-	if code := h.run(t, "org", "invitation", "list"); code != 0 || h.out.String() != piped {
-		t.Fatal(code, h.out, h.stderr)
+	// A listing that fits on one page is read once.
+	if code := h.run(t, "org", "invitation", "list"); code != 0 || h.out.String() != piped || !slices.Equal(h.operations(), []string{"GET " + invitationsPath}) {
+		t.Fatal(code, h.operations(), h.out, h.stderr)
 	}
 	// With nothing to list, the rows are the header alone.
 	h = newManageHarness(t, managePersonal, invitationAPI(t, nil))
@@ -548,23 +606,73 @@ func TestOrgInvitationCollaboratorsFollowsPages(t *testing.T) {
 	}
 }
 
-// receivedAPI answers the caller's own invitations, and accept and decline
-// when they carry the invitation's secret.
+// The collaborator listing serves at most 200 rows a page, so a larger
+// --limit is read in pages of at most 200 and stops once it has enough.
+func TestOrgInvitationCollaboratorsAsksForAtMostTheLargestPage(t *testing.T) {
+	h := newManageHarness(t, managePersonal, governanceAPI(t, func(r manageRequest) (manageReply, bool) {
+		if r.method != "GET" || r.path != collaboratorPath {
+			return manageReply{}, false
+		}
+		// The API refuses a limit outside 1 to 200 and answers a full page
+		// with a cursor, as more collaborators remain.
+		limit, err := strconv.Atoi(r.query.Get("limit"))
+		if err != nil || limit < 1 || limit > 200 {
+			return manageReply{422, nil, `{"detail":[{"loc":["query","limit"],"msg":"Input should be less than or equal to 200","type":"less_than_equal"}]}`}, true
+		}
+		page, next := 1, "page-2"
+		if r.query.Get("cursor") == "page-2" {
+			page, next = 2, "page-3"
+		}
+		rows := make([]map[string]any, limit)
+		for i := range rows {
+			rows[i] = map[string]any{"login": fmt.Sprintf("user-%d-%d", page, i), "github_user_id": strconv.Itoa(1000*page + i), "highest_permission": "write", "repository_count": 1, "pending_invitation_id": nil, "avatar_url": "https://avatars.githubusercontent.com/u/" + strconv.Itoa(1000*page+i)}
+		}
+		return manageReply{200, nil, manageJSON(t, map[string]any{"data": rows, "pagination": map[string]any{"next_cursor": next},
+			"completeness": map[string]any{"viewer_github_linked": true, "unsynced_repository_count": 0}})}, true
+	}))
+	if code := h.run(t, "org", "invitation", "collaborators", "-L", "201", "--json", "login"); code != 0 {
+		t.Fatal(code, h.stderr)
+	}
+	sent := requestsTo(h, "GET", collaboratorPath)
+	if len(sent) != 2 || sent[0].query.Get("limit") != "200" || sent[0].query.Has("cursor") || sent[1].query.Get("limit") != "1" || sent[1].query.Get("cursor") != "page-2" {
+		t.Fatal(h.operations(), sent)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(h.out.Bytes(), &rows); err != nil || len(rows) != 201 || !strings.Contains(h.stderr.String(), "Showing the first 201 collaborators. Raise --limit to see more.") {
+		t.Fatal(err, len(rows), h.stderr)
+	}
+}
+
+// receivedAPI answers the caller's own invitations, and accept and decline of
+// a listed invitation as the API does: with the record of the invitation the
+// route names when the request carries that invitation's secret, and with the
+// endpoint's 404 for any other secret.
 func receivedAPI(t *testing.T, rows []map[string]any, handle func(manageRequest) (manageReply, bool)) func(manageRequest) manageReply {
 	t.Helper()
+	refusals := map[string]string{"accept": "Invitation not found, expired, or already accepted", "decline": "Invitation not found or already processed"}
 	return func(r manageRequest) manageReply {
 		if handle != nil {
 			if reply, ok := handle(r); ok {
 				return reply
 			}
 		}
-		switch {
-		case r.method == "GET" && r.path == receivedPath:
+		if r.method == "GET" && r.path == receivedPath {
 			return manageReply{200, nil, manageJSON(t, map[string]any{"data": rows})}
-		case r.method == "POST" && r.path == receivedPath+"/"+invitationA+"/accept" && r.body["token"] == invitationSecret:
-			return manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"organization_id": otherOrg, "name": "Acme", "slug": "acme", "role": "user", "invitation_role": "user", "organization_runners_enabled": true}})}
-		case r.method == "POST" && r.path == receivedPath+"/"+invitationA+"/decline" && r.body["token"] == invitationSecret:
-			return manageReply{200, nil, manageJSON(t, map[string]any{"data": map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "DECLINED"}})}
+		}
+		rest, _ := strings.CutPrefix(r.path, receivedPath+"/")
+		id, action, _ := strings.Cut(rest, "/")
+		i := slices.IndexFunc(rows, func(row map[string]any) bool { return row["invitation_id"] == id })
+		if refusal, ok := refusals[action]; r.method == "POST" && ok && i >= 0 {
+			row := rows[i]
+			if r.body["token"] != row["token"] {
+				return manageReply{404, nil, manageJSON(t, map[string]any{"detail": refusal})}
+			}
+			data := map[string]any{"invitation_id": id, "organization_id": row["organization_id"], "status": "DECLINED"}
+			if action == "accept" {
+				data = map[string]any{"organization_id": row["organization_id"], "name": row["organization_name"], "slug": row["organization_slug"],
+					"role": row["role"], "invitation_role": row["role"], "organization_runners_enabled": true}
+			}
+			return manageReply{200, nil, manageJSON(t, map[string]any{"data": data})}
 		}
 		t.Errorf("unexpected request %s %s", r.method, r.path)
 		return manageReply{599, nil, "{}"}
@@ -590,20 +698,31 @@ func TestOrgInvitationAnswersWithoutAnOrganization(t *testing.T) {
 	if code := h.run(t, "org", "invitation", "received"); code != 0 || !strings.Contains(h.out.String(), "| Acme (acme)") {
 		t.Fatal(code, h.out, h.stderr)
 	}
+	// With --json the whole of standard output is the record or list, with
+	// every field the command documents and no secret.
+	listed := map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "organization_name": "Acme", "organization_slug": "acme", "role": "user", "source": "direct",
+		"inviter_user_id": memberBob, "invited_email": "me@example.test", "invited_github_username": nil, "created_at": "2026-11-20T10:00:00Z", "expires_at": "2026-11-27T10:00:00Z"}
 	for _, tt := range []struct {
 		args []string
 		want string
+		json any
 	}{
-		{[]string{"received"}, "invitation_id\torganization_id\torganization_name\torganization_slug\trole\texpires_at\n" + invitationA + "\t" + otherOrg + "\tAcme\tacme\tuser\t2026-11-27T10:00:00Z\n"},
-		{[]string{"received", "--json", "*"}, `"organization_slug": "acme"`},
-		{[]string{"accept", "acme"}, "Joined Acme (acme) as user.\nRun `avr config set org acme` to make it your default organization."},
-		{[]string{"accept", invitationA, "--json", "*"}, `"invitation_id": "` + invitationA + `"`},
-		{[]string{"decline", "ACME", "--yes"}, "Declined the invitation to Acme (acme)."},
-		{[]string{"decline", otherOrg, "--yes", "--json", "*"}, `"status": "DECLINED"`},
+		{[]string{"received"}, "invitation_id\torganization_id\torganization_name\torganization_slug\trole\texpires_at\n" + invitationA + "\t" + otherOrg + "\tAcme\tacme\tuser\t2026-11-27T10:00:00Z\n", nil},
+		{[]string{"received", "--json", "*"}, "", []any{listed}},
+		{[]string{"accept", "acme"}, "Joined Acme (acme) as user.\nRun `avr config set org acme` to make it your default organization.", nil},
+		{[]string{"accept", invitationA, "--json", "*"}, "", map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "name": "Acme", "slug": "acme", "role": "user", "invitation_role": "user"}},
+		{[]string{"decline", "ACME", "--yes"}, "Declined the invitation to Acme (acme).", nil},
+		{[]string{"decline", otherOrg, "--yes", "--json", "*"}, "", map[string]any{"invitation_id": invitationA, "organization_id": otherOrg, "status": "DECLINED"}},
 	} {
 		h := newInviteeHarness(t, receivedAPI(t, rows, nil))
 		if code := h.run(t, append([]string{"org", "invitation"}, tt.args...)...); code != 0 || !strings.Contains(h.out.String(), tt.want) {
 			t.Fatal(tt.args, code, h.out, h.stderr)
+		}
+		if tt.json != nil {
+			var got any
+			if err := json.Unmarshal(h.out.Bytes(), &got); err != nil || !reflect.DeepEqual(got, tt.json) {
+				t.Fatal(tt.args, err, h.out)
+			}
 		}
 		if shown := h.out.String() + h.stderr.String(); strings.Contains(shown, invitationSecret) || strings.Contains(shown, "token") {
 			t.Fatal(tt.args, shown)
@@ -629,14 +748,26 @@ func TestOrgInvitationAnswerNamesOneInvitation(t *testing.T) {
 	}
 }
 
+// The question, and what follows any answer to it, never shows the secret
+// that answers the invitation; with --json the question goes to standard
+// error.
 func TestOrgInvitationDeclineAsksFirst(t *testing.T) {
 	rows := []map[string]any{received(invitationA, otherOrg, "acme", "Acme")}
-	for input, sent := range map[string]bool{"": false, "n\n": false, "y\n": true} {
-		h := newInviteeHarness(t, receivedAPI(t, rows, nil))
-		h.d.In = strings.NewReader(input)
-		code := h.run(t, "org", "invitation", "decline", "acme")
-		if n := len(writes(h)); (sent && n != 1) || (!sent && n != 0) || (code == 0) != sent || !strings.Contains(h.out.String(), "Decline the invitation to Acme (acme)? Only a new invitation replaces it.") {
-			t.Fatal(input, code, h.operations(), h.out, h.stderr)
+	for _, args := range [][]string{nil, {"--json", "*"}} {
+		for input, sent := range map[string]bool{"": false, "n\n": false, "y\n": true} {
+			h := newInviteeHarness(t, receivedAPI(t, rows, nil))
+			h.d.In = strings.NewReader(input)
+			asked := h.out
+			if args != nil {
+				asked = h.stderr
+			}
+			code := h.run(t, append([]string{"org", "invitation", "decline", "acme"}, args...)...)
+			if n := len(writes(h)); (sent && n != 1) || (!sent && n != 0) || (code == 0) != sent || !strings.Contains(asked.String(), "Decline the invitation to Acme (acme)? Only a new invitation replaces it.") {
+				t.Fatal(args, input, code, h.operations(), h.out, h.stderr)
+			}
+			if strings.Contains(h.out.String()+h.stderr.String(), invitationSecret) {
+				t.Fatal(args, input, h.out, h.stderr)
+			}
 		}
 	}
 }
@@ -679,6 +810,29 @@ func TestOrgInvitationAnswerFailures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each invitation is answered with the secret the listing gives for it, not
+// with another listed invitation's, whichever place it has in the listing.
+func TestOrgInvitationAnswerSendsThatInvitationsSecret(t *testing.T) {
+	const otherSecret = "other-invitation-secret"
+	acme, globex := received(invitationA, otherOrg, "acme", "Acme"), received(invitationB, inspectionOrg, "globex", "Globex")
+	globex["token"] = otherSecret
+	secrets := map[string]string{invitationA: invitationSecret, invitationB: otherSecret}
+	for _, rows := range [][]map[string]any{{acme, globex}, {globex, acme}} {
+		for id, slug := range map[string]string{invitationA: "acme", invitationB: "globex"} {
+			for _, args := range [][]string{{"accept", slug}, {"decline", slug, "--yes"}} {
+				h := newInviteeHarness(t, receivedAPI(t, rows, nil))
+				if code := h.run(t, append([]string{"org", "invitation"}, args...)...); code != 0 {
+					t.Fatal(fieldText(rows[0], "organization_slug"), args, code, h.operations(), h.stderr)
+				}
+				sent := requestsTo(h, "POST", receivedPath+"/"+id+"/"+args[0])
+				if len(writes(h)) != 1 || len(sent) != 1 || !reflect.DeepEqual(sent[0].body, map[string]any{"token": secrets[id]}) {
+					t.Fatal(fieldText(rows[0], "organization_slug"), args, h.operations(), sent)
+				}
+			}
+		}
 	}
 }
 
@@ -818,11 +972,26 @@ func TestListingsEndQuietlyWhenTheReaderCloses(t *testing.T) {
 }
 
 // A user ID is found in the member list; a verified email needs no list.
+// Either is read once before the one write.
 func TestOrgMembersChangeReadsTheListOnlyForAUserID(t *testing.T) {
-	for value, lists := range map[string]int{memberAda: 1, "ada@example.test": 0} {
-		h := newManageHarness(t, managePersonal, peopleAPI(t, nil))
-		if code := h.run(t, "org", "members", "remove", value, "--yes"); code != 0 || len(requestsTo(h, "GET", orgMembers)) != lists || !strings.Contains(h.out.String(), "Removed Ada ("+memberAda+")") {
-			t.Fatal(value, code, h.operations(), h.out, h.stderr)
+	for _, tt := range []struct {
+		value, read string
+	}{
+		{memberAda, "GET " + orgMembers},
+		{"ada@example.test", "POST " + memberLookups},
+	} {
+		for _, change := range []struct {
+			args  []string
+			write string
+			want  string
+		}{
+			{[]string{"edit", tt.value, "--role", "admin", "--yes"}, "PATCH " + memberAdaRoute, "Changed the role of Ada (" + memberAda + ") from user to admin."},
+			{[]string{"remove", tt.value, "--yes"}, "DELETE " + memberAdaRoute, "Removed Ada (" + memberAda + ")"},
+		} {
+			h := newManageHarness(t, managePersonal, peopleAPI(t, nil))
+			if code := h.run(t, append([]string{"org", "members"}, change.args...)...); code != 0 || !slices.Equal(h.operations(), []string{tt.read, change.write}) || !strings.Contains(h.out.String(), change.want) {
+				t.Fatal(change.args, code, h.operations(), h.out, h.stderr)
+			}
 		}
 	}
 }

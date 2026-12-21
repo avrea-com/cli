@@ -7,13 +7,14 @@ avr-org-invitation-list \- List the organization's invitations.
 .SH DESCRIPTION
 List the organization's invitations.
 .PP
-Lists every invitation, answered ones included; --status narrows it. A pending invitation past its expiry can still be sent again.
+Lists every invitation, answered ones included; --status narrows it. A pending invitation past its expiry can still be sent again with `avr org invitation resend`, unless its source is email_domain or the person has joined since.
 .PP
 .RS 4
 .nf
 Examples:
     avr org invitation list --status pending
     avr org invitation list --json invitation_id,invited_email,status
+    avr org invitation list --status pending --json invitation_id,source,expires_at
 .fi
 .RE
 .PP

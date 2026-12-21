@@ -200,7 +200,9 @@ func NewAPI(deps Dependencies) *cobra.Command {
 		if !success {
 			if !explicitAuth && (r.Code == 401 || r.Code == 403) {
 				endpoint, _, _ := strings.Cut(path, "?")
-				return apiError(cfg, &client.HTTPError{Path: endpoint, Status: r.Code, Reauthentication: r.Headers.Get("X-Reauthentication-Required")}, "call "+method+" "+endpoint)
+				// The answer's detail tells a membership refusal from others;
+				// --silent keeps it out of the message.
+				return describeAPIError(cfg, client.StatusError(endpoint, r.Code, r.Headers, r.Body), "call "+method+" "+endpoint, !silent)
 			}
 			return fmt.Errorf("HTTP %d", r.Code)
 		}
