@@ -20,7 +20,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = {"darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"}
+TARGETS = {"darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64", "windows_amd64"}
 # Oldest releases without a known advisory, for modules linked into the executable.
 PATCHED_MODULES = {"golang.org/x/net": (0, 64, 0)}
 

@@ -14,10 +14,13 @@ done
 fail() { echo "avr install: $*" >&2; exit 1; }
 case "$bin_dir" in /*) ;; *) fail '--bin-dir must be absolute' ;; esac
 case "$(uname -s)/$(uname -m)" in
+  Darwin/x86_64)
+    # A Rosetta shell on Apple Silicon also reports x86_64.
+    if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then target=darwin_arm64; else target=darwin_amd64; fi ;;
   Darwin/arm64) target=darwin_arm64 ;;
   Linux/x86_64) target=linux_amd64 ;;
   Linux/aarch64|Linux/arm64) target=linux_arm64 ;;
-  *) fail 'Supported platforms: macOS ARM64 and Linux AMD64/ARM64. Use PowerShell on Windows AMD64.' ;;
+  *) fail 'Supported platforms: macOS and Linux on AMD64/ARM64. Use PowerShell on Windows AMD64.' ;;
 esac
 command -v curl >/dev/null || fail 'curl is required'
 command -v tar >/dev/null || fail 'tar is required'

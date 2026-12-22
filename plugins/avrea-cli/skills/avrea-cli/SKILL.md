@@ -26,6 +26,8 @@ If `avr` is not installed, install it with one of
 `brew install avrea-com/tap/avr`, `mise use -g github:avrea-com/cli@latest`,
 `go install github.com/avrea-com/cli/cmd/avr@latest` or
 `uv tool install avr-cli`, or see https://docs.avrea.com/cli.
+If `avr --version` reports 0.6.0 or older, it is the retired Python client:
+install a current `avr` with another method, then uninstall the old one.
 
 If a command exits with status 4 and `AVR_TOKEN` is set, signing in does not
 help, because the token takes precedence: report the error and stop.

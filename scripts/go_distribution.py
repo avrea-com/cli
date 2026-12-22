@@ -19,6 +19,7 @@ import tempfile
 import zipfile
 
 PLATFORMS = {
+    "darwin_amd64": "macosx_13_0_x86_64",
     "darwin_arm64": "macosx_13_0_arm64",
     "linux_amd64": "manylinux_2_17_x86_64",
     "linux_arm64": "manylinux_2_17_aarch64",
@@ -134,16 +135,20 @@ def channels(directory, version, commit=None):
     formula = f'''class Avr < Formula
   desc "Avrea command-line client"
   homepage "https://avrea.com/"
-  # `brew tap` loads the formula for every OS and architecture, so each needs
-  # a URL. Intel Macs get this one but are refused by `depends_on arch`.
-  url "https://github.com/avrea-com/cli/releases/download/v{version}/avr_{version}_darwin_arm64.tar.gz"
   version "{version}"
-  sha256 "{reports["darwin_arm64"]}"
   license "Apache-2.0"
 
   on_macos do
-    depends_on arch: :arm64
     depends_on macos: :ventura
+
+    on_intel do
+      url "https://github.com/avrea-com/cli/releases/download/v{version}/avr_{version}_darwin_amd64.tar.gz"
+      sha256 "{reports["darwin_amd64"]}"
+    end
+    on_arm do
+      url "https://github.com/avrea-com/cli/releases/download/v{version}/avr_{version}_darwin_arm64.tar.gz"
+      sha256 "{reports["darwin_arm64"]}"
+    end
   end
 
   on_linux do
@@ -180,6 +185,7 @@ end
         'bin_path = "."',
     ]
     for platform, target in [
+        ("macos-x64", "darwin_amd64"),
         ("macos-arm64", "darwin_arm64"),
         ("linux-x64", "linux_amd64"),
         ("linux-arm64", "linux_arm64"),
