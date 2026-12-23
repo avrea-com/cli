@@ -32,19 +32,77 @@ func vmShellJoin(args []string) string {
 	return strings.Join(quoted, " ")
 }
 func vmLoginCommand(args []string) string { return "bash -lc " + shellQuotePython(vmShellJoin(args)) }
-func vmSSHArgv(host, user string, port int, identity, known string, extra []string) []string {
-	args := []string{"ssh"}
+
+// vmSSHKeepAlive makes ssh notice a connection that died without closing, as
+// when the local machine sleeps or a NAT entry expires. ssh probes the server
+// after 30 seconds of silence and exits with 255 once three probes in a row
+// go unanswered (the ServerAliveCountMax default). Without it ssh waits for
+// TCP keepalive, which takes hours:
+// https://man.openbsd.org/ssh_config#ServerAliveInterval
+const vmSSHKeepAlive = "ServerAliveInterval=30"
+
+// vmSSHConnectionArgs are the options every ssh connection to a VM shares:
+// the keepalive, the identity, the port and how the host key is checked.
+// known is a known_hosts file pinning the VM's host key, or "" to trust the
+// key on first use. keepAlive is false only when the caller's own ssh
+// arguments set ServerAliveInterval: ssh keeps the first value it reads, so
+// ours would silently override theirs.
+func vmSSHConnectionArgs(port int, identity, known string, keepAlive bool) []string {
+	args := []string{}
+	if keepAlive {
+		args = append(args, "-o", vmSSHKeepAlive)
+	}
 	if identity != "" {
 		args = append(args, "-i", identity, "-o", "IdentitiesOnly=yes")
 	}
 	args = append(args, "-p", strconv.Itoa(port))
 	if known != "" {
-		args = append(args, "-o", "UserKnownHostsFile="+known, "-o", "StrictHostKeyChecking=yes")
-	} else {
-		args = append(args, "-o", "StrictHostKeyChecking=accept-new")
+		return append(args, "-o", "UserKnownHostsFile="+known, "-o", "StrictHostKeyChecking=yes")
 	}
+	return append(args, "-o", "StrictHostKeyChecking=accept-new")
+}
+func vmSSHArgv(host, user string, port int, identity, known string, keepAlive bool, extra []string) []string {
+	args := append([]string{"ssh"}, vmSSHConnectionArgs(port, identity, known, keepAlive)...)
 	args = append(args, extra...)
 	return append(args, user+"@"+host)
+}
+
+// sshOptionsWithValue are the ssh options that take an argument, from the
+// synopsis of https://man.openbsd.org/ssh.
+const sshOptionsWithValue = "BbcDEeFIiJLlmOoPpQRSWw"
+
+// vmSSHArgsSetOption reports whether args, the words given after the VM,
+// set the ssh_config option name. ssh reads options after the destination
+// until the first word that is not one, where the remote command starts.
+func vmSSHArgsSetOption(args []string, name string) bool {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if len(arg) < 2 || arg[0] != '-' || arg == "--" {
+			return false
+		}
+		// A cluster such as -vvo: flags, then at most one option with a value.
+		at := strings.IndexAny(arg[1:], sshOptionsWithValue)
+		if at < 0 {
+			continue
+		}
+		at++
+		value := arg[at+1:]
+		if value == "" {
+			if i++; i == len(args) {
+				return false
+			}
+			value = args[i]
+		}
+		if arg[at] != 'o' {
+			continue
+		}
+		key, _, _ := strings.Cut(strings.TrimLeft(value, " \t"), "=")
+		key, _, _ = strings.Cut(strings.TrimSpace(key), " ")
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
 }
 func vmTempKnownHosts(ep map[string]any, host string, port int) (string, error) {
 	key := fieldText(ep, "host_key")
@@ -191,6 +249,7 @@ func newVMSSH(d Dependencies) *cobra.Command {
 			return err
 		}
 		remote := args[1:]
+		keepAlive := !vmSSHArgsSetOption(remote, "ServerAliveInterval")
 		extra := []string{}
 		if session != "" {
 			if err = validateVMSession(session); err != nil {
@@ -205,7 +264,7 @@ func newVMSSH(d Dependencies) *cobra.Command {
 			remote = []string{vmLoginCommand(remote)}
 		}
 		if printOnly {
-			argv := append(vmSSHArgv(host, user, port, identity, "", extra), remote...)
+			argv := append(vmSSHArgv(host, user, port, identity, "", keepAlive, extra), remote...)
 			_, err = fmt.Fprintln(d.Out, vmShellJoin(argv))
 			return err
 		}
@@ -220,7 +279,7 @@ func newVMSSH(d Dependencies) *cobra.Command {
 				return err
 			}
 		}
-		argv := append(vmSSHArgv(host, user, port, identity, known, extra), remote...)
+		argv := append(vmSSHArgv(host, user, port, identity, known, keepAlive, extra), remote...)
 		restore := sshOwnsInterrupt(cmd.Context())
 		defer restore()
 		runner := d.RunSSH
