@@ -671,7 +671,7 @@ func (j *buildJob) teardown(parent context.Context, directory string) {
 			continue
 		}
 		kept = append(kept, id)
-		logins = append(logins, id+": "+vmShellJoin(vmSSHArgv(login.host, login.user, login.port, j.identity, login.known, nil)))
+		logins = append(logins, id+": "+vmShellJoin(vmSSHArgv(login.host, login.user, login.port, j.identity, login.known, true, nil)))
 	}
 	if j.keep && len(stop) > 0 {
 		_ = j.note("Stopping builder session(s) %s despite --keep-sessions: they published no SSH endpoint.", output.CellText(strings.Join(stop, ", ")))
