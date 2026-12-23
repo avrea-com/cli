@@ -9,12 +9,21 @@ if [ -d "$dest/.git" ]; then
 else
   git clone "$url" "$dest"
 fi
-{{- if .Detach}}
+{{- if or .Commit .PullRequest}}
 # A clone fetches no pull request refs and maybe not the commit. Fetch from
 # the URL, whatever the guest named its remote, into a ref of our own that
 # another fetch cannot replace before the checkout.
 git -C "$dest" fetch "$url" "+$ref:refs/avr/checkout"
-git -C "$dest" checkout --detach refs/avr/checkout
+commit=$(git -C "$dest" rev-parse --verify 'refs/avr/checkout^{commit}')
+{{- if .Commit}}
+# Git can resolve an ID of the wrong length to a same-named remote branch.
+if [ "$commit" != "$ref" ]; then
+  echo "requested commit $ref but fetched $commit" >&2
+  exit 1
+fi
+{{- end}}
+# Force object interpretation even when a local branch is named after the ID.
+git -C "$dest" checkout --detach "$commit^{commit}"
 {{- else}}
 # Check out only a branch: git resolves a bare name to a same-named tag or a
 # path unless the local branch exists, and switch never takes a path. An
