@@ -120,20 +120,12 @@ func vmForwards(ctx context.Context, d Dependencies, specs []string, override in
 	return forwards, nil
 }
 func vmTunnelArgv(host, user string, port int, forwards []vmForward, identity, known string) []string {
-	args := []string{"ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30"}
+	args := []string{"ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=15"}
 	for _, forward := range forwards {
 		bind, _, _ := forward.listen()
 		args = append(args, "-L", fmt.Sprintf("%s:localhost:%d", bind, forward.guest))
 	}
-	args = append(args, "-p", strconv.Itoa(port))
-	if known != "" {
-		args = append(args, "-o", "UserKnownHostsFile="+known, "-o", "StrictHostKeyChecking=yes")
-	} else {
-		args = append(args, "-o", "StrictHostKeyChecking=accept-new")
-	}
-	if identity != "" {
-		args = append(args, "-i", identity, "-o", "IdentitiesOnly=yes")
-	}
+	args = append(args, vmSSHConnectionArgs(port, identity, known, true)...)
 	return append(args, user+"@"+host)
 }
 func vmLocalPortFlag(c *cobra.Command, value int) error {

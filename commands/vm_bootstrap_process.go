@@ -66,7 +66,7 @@ func bootstrapSSH(ctx context.Context, d Dependencies, ep map[string]any, args [
 	if known != "" {
 		defer func() { _ = os.Remove(known) }()
 	}
-	argv := append(vmSSHArgv(host, user, port, identity, known, []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15"}), args...)
+	argv := append(vmSSHArgv(host, user, port, identity, known, true, []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=15"}), args...)
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	command := exec.CommandContext(bounded, argv[0], argv[1:]...)

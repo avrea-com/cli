@@ -14,8 +14,9 @@ import (
 
 // sshResolution is how the installed ssh would resolve a command line.
 type sshResolution struct {
-	identitiesOnly string
-	identityFiles  []string
+	identitiesOnly      string
+	identityFiles       []string
+	serverAliveInterval string
 }
 
 func installedSSH(t *testing.T) string {
@@ -48,6 +49,9 @@ func sshResolve(t *testing.T, ssh, config string, args ...string) sshResolution 
 		if value, ok := strings.CutPrefix(line, "identityfile "); ok {
 			resolved.identityFiles = append(resolved.identityFiles, value)
 		}
+		if value, ok := strings.CutPrefix(line, "serveraliveinterval "); ok {
+			resolved.serverAliveInterval = value
+		}
 	}
 	if resolved.identitiesOnly == "" {
 		t.Fatalf("ssh -G printed no identitiesonly:\n%s", out)
@@ -70,6 +74,55 @@ func fixtureIdentity(t *testing.T) string {
 // leaves the user's choice in effect.
 const sshConfigIdentitiesOnly = "Host *\n    IdentitiesOnly yes\n"
 
+// A connection that dies without closing must end the ssh process, so a
+// caller waiting on it can reconnect. A config that turns the probe off must
+// not win: scripted callers depend on the exit.
+func TestVMSSHProbesASilentConnection(t *testing.T) {
+	ssh := installedSSH(t)
+	builders := map[string][]string{
+		"vm ssh":    vmSSHArgv("192.0.2.1", "runner", 30022, "", "", true, nil),
+		"vm tunnel": vmTunnelArgv("192.0.2.1", "runner", 30022, []vmForward{{local: 8080, guest: 80}}, "", ""),
+	}
+	for command, argv := range builders {
+		t.Run(command, func(t *testing.T) {
+			for _, config := range []string{"", "Host *\n    ServerAliveInterval 0\n"} {
+				if got := sshResolve(t, ssh, config, argv[1:]...); got.serverAliveInterval != "30" {
+					t.Errorf("config %q: serveraliveinterval = %s, want 30", config, got.serverAliveInterval)
+				}
+			}
+		})
+	}
+}
+
+// ssh keeps the first value it reads, and the caller's ssh arguments come
+// after ours, so the built-in probe must step aside for theirs.
+func TestVMSSHKeepsTheCallersServerAliveInterval(t *testing.T) {
+	ssh := installedSSH(t)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"none", []string{"true"}, "30"},
+		{"separate value", []string{"-o", "ServerAliveInterval=0", "true"}, "0"},
+		{"attached, other case", []string{"-oserveraliveinterval=5"}, "5"},
+		{"space separated", []string{"-o", "ServerAliveInterval 7"}, "7"},
+		{"after an option with a value", []string{"-L", "8080:localhost:80", "-o", "ServerAliveInterval=9"}, "9"},
+		{"in a cluster", []string{"-vo", "ServerAliveInterval=11"}, "11"},
+		{"another option", []string{"-o", "ServerAliveCountMax=5", "true"}, "30"},
+		// Part of the remote command, which ssh does not read as its own.
+		{"after the command starts", []string{"ps", "-o", "ServerAliveInterval=5"}, "30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			keepAlive := !vmSSHArgsSetOption(tc.args, "ServerAliveInterval")
+			argv := append(vmSSHArgv("192.0.2.1", "runner", 30022, "", "", keepAlive, nil), tc.args...)
+			if got := sshResolve(t, ssh, "", argv[1:]...); got.serverAliveInterval != tc.want {
+				t.Errorf("serveraliveinterval = %s, want %s", got.serverAliveInterval, tc.want)
+			}
+		})
+	}
+}
+
 // With an agent holding several keys, ssh offers them before the -i key and
 // the server can disconnect with "Too many authentication failures".
 func TestVMSSHOffersOnlyTheGivenIdentity(t *testing.T) {
@@ -77,7 +130,7 @@ func TestVMSSHOffersOnlyTheGivenIdentity(t *testing.T) {
 	identity := fixtureIdentity(t)
 	builders := map[string]func(identity string) []string{
 		"vm ssh": func(identity string) []string {
-			return vmSSHArgv("192.0.2.1", "runner", 30022, identity, "", nil)
+			return vmSSHArgv("192.0.2.1", "runner", 30022, identity, "", true, nil)
 		},
 		"vm tunnel": func(identity string) []string {
 			return vmTunnelArgv("192.0.2.1", "runner", 30022, []vmForward{{local: 8080, guest: 80}}, identity, "")
