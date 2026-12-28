@@ -21,7 +21,7 @@ jobs:
   # change set, then a clean-tree check: the fix hooks still fail on
   # unfixable findings, and pure formatting drift fails with the diff.
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'buildstack-staging-ubuntu-26.04-4-vcpu' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,7 +96,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) && matrix.os ||
+          matrix.os == 'ubuntu-latest' && 'buildstack-staging-ubuntu-26.04-2-vcpu' ||
+          matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,7 +115,7 @@ jobs:
       - run: uv run --frozen --extra dev python -m pytest scripts/test_go_package.py scripts/test_go_distribution.py scripts/test_go_publish.py scripts/test_go_release.py scripts/test_go_schema_fetch.py -q
 
   docs-check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'buildstack-staging-ubuntu-26.04-4-vcpu' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,7 +135,7 @@ jobs:
   # since release.yml runs this workflow as a gate) on a known vulnerability of
   # medium severity or worse.
   scan:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'buildstack-staging-ubuntu-26.04-2-vcpu' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
