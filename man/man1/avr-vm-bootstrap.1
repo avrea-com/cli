@@ -52,7 +52,7 @@ Install the native avr release matching this CLI in ~/.local/bin (requires curl,
 Clone this git repo into the VM's home directory.
 .TP
 \fB\-\-ref\fR \fITEXT\fR
-Branch, refs/pull/<number>/head or 40-character commit SHA to check out after cloning (requires --repo). A pull request or commit is checked out detached. Tags are not supported.
+Branch, refs/pull/<number>/head or full commit SHA (40 or 64 hex characters) to check out after cloning (requires --repo). A pull request or commit is checked out detached. Use refs/heads/<name> for a 64-hex branch name. Tags are not supported.
 .TP
 \fB\-\-dotfiles\fR \fITEXT\fR
 Clone this dotfiles repo and run its installer.

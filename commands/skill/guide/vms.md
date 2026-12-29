@@ -26,8 +26,9 @@ avr vm list
 - `avr vm metrics <unique-name> --watch` shows the VM's CPU, memory and IO.
 - A service token cannot use `metrics --watch` or create a VM with `--repo`.
 - `--repo` preloads the checkout and gives the VM that repository's caches.
-  `--ref` takes a branch name, `refs/pull/<number>/head` or a 40-character
-  commit SHA, not a tag.
+  `--ref` takes a branch name, `refs/pull/<number>/head` or a full commit
+  SHA (40 or 64 hex characters). Use `refs/heads/<name>` for a 64-hex
+  branch name.
 - Choose the smallest sufficient `--size` and a short `--ttl` as a backstop.
   When the TTL expires the VM is paused, or deleted where pausing is
   unavailable.

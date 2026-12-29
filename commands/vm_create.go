@@ -14,28 +14,30 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var vmCommitSHA = lazyRegexp(`^[0-9a-fA-F]{40}$`)
 var vmPullRequestHeadRef = lazyRegexp(`^refs/pull/[1-9][0-9]{0,9}/head$`)
 var vmCacheAlias = lazyRegexp(`^[a-z0-9][a-z0-9-]*$`)
 var vmCacheKey = lazyRegexp(`^cache\.[a-z0-9][a-z0-9-]*\.enabled$`)
 
-// validateVMRef accepts the refs the API preloads and returns the form it
-// stores: a branch name without refs/heads/, refs/pull/<number>/head, or a
-// lowercase commit SHA.
+// validateVMRef normalizes user input to the public VM API's ref spelling.
 func validateVMRef(value string) (string, error) {
 	value = strings.TrimSpace(value)
-	if vmCommitSHA().MatchString(value) {
-		return strings.ToLower(value), nil
-	}
-	if vmPullRequestHeadRef().MatchString(value) {
-		return value, nil
-	}
-	// A branch named like a SHA would be preloaded as the commit it spells.
 	name := strings.TrimPrefix(value, "refs/heads/")
-	if vmCommitSHA().MatchString(name) || !vmBranchName(name) {
-		return "", &ExitError{2, "Error: --ref '" + output.CellText(value) + "' is not a branch name, refs/pull/<number>/head or a 40-character commit SHA; tags are not supported."}
+	switch {
+	case vmPullRequestHeadRef().MatchString(value):
+		return value, nil
+	case gitCommitSHA().MatchString(name):
+		if name == value {
+			return strings.ToLower(value), nil
+		}
+		// The API distinguishes a 64-hex branch by its prefix. It rejects
+		// 40-hex branch names because their stored form denotes a commit.
+		if len(name) == 64 {
+			return value, nil
+		}
+	case vmBranchName(name):
+		return name, nil
 	}
-	return name, nil
+	return "", &ExitError{2, "Error: --ref '" + output.CellText(value) + "' is not a branch name, refs/pull/<number>/head or a full commit SHA (40 or 64 hex characters); tags are not supported."}
 }
 
 // vmBranchName applies the API's branch-name rule, the shapes of
@@ -60,11 +62,6 @@ func vmBranchName(name string) bool {
 	return true
 }
 
-// vmRefDetaches reports whether a validated ref is checked out detached: a
-// pull request head or a commit, as opposed to a branch.
-func vmRefDetaches(ref string) bool {
-	return vmCommitSHA().MatchString(ref) || vmPullRequestHeadRef().MatchString(ref)
-}
 func vmCacheName(key string) string {
 	if strings.HasPrefix(key, "cache.") && strings.HasSuffix(key, ".enabled") {
 		return strings.TrimSuffix(strings.TrimPrefix(key, "cache."), ".enabled")

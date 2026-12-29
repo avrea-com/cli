@@ -168,7 +168,13 @@ func bootstrapSteps(o bootstrapOptions, env bootstrapEnvironment, agents []strin
 		if o.ref != "" {
 			label += " @ " + o.ref
 		}
-		if err := add("repo", label, "repo", map[string]any{"URL": shellQuotePython(o.repo), "Ref": shellQuotePython(o.ref), "Detach": vmRefDetaches(o.ref)}, "", false); err != nil {
+		fields := map[string]any{
+			"URL":         shellQuotePython(o.repo),
+			"Ref":         shellQuotePython(strings.TrimPrefix(o.ref, "refs/heads/")),
+			"Commit":      gitCommitSHA().MatchString(o.ref),
+			"PullRequest": vmPullRequestHeadRef().MatchString(o.ref),
+		}
+		if err := add("repo", label, "repo", fields, "", false); err != nil {
 			return nil, err
 		}
 	}
