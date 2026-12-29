@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -284,6 +285,49 @@ func TestFirewallShowSourcesAndRepoNameResolution(t *testing.T) {
 	code, out, err := run([]string{"show", "--repo", "acme/app"})
 	if code != 0 || !strings.Contains(out, "repository") || !strings.Contains(out, "organization") || !strings.Contains(out, "platform default") {
 		t.Fatal(code, out, err)
+	}
+}
+
+// The API takes a name without a platform for GitHub's. A GitLab project is
+// named by its full path, which GitHub does not have, so the lookup goes on
+// to GitLab.
+func TestFirewallRepoNameResolvesAGitLabProjectPath(t *testing.T) {
+	const project = "acme/platform/app"
+	var platforms []string
+	_, run := firewallTestDeps(t, func(r *http.Request) (int, string) {
+		if strings.HasSuffix(r.URL.Path, "/repos/resolve") {
+			if r.URL.Query().Get("name") != project {
+				t.Fatal(r.URL)
+			}
+			platforms = append(platforms, r.URL.Query().Get("platform"))
+			if r.URL.Query().Get("platform") != "gitlab" {
+				return 404, `{"detail":{"message":"not found","nearby_full_names":["` + project + `"],"other_orgs":[]}}`
+			}
+			return 200, `{"data":{"repository_id":"` + firewallTestRepo + `","full_name":"` + project + `"}}`
+		}
+		if !strings.Contains(r.URL.Path, "/repos/"+firewallTestRepo+"/") {
+			t.Fatal(r.URL)
+		}
+		return 200, `[{"rule_id":"` + firewallTestRule + `","fqdn":"repo.test","action":"deny"}]`
+	})
+	code, out, err := run([]string{"list", "--repo", project})
+	if code != 0 || !strings.Contains(out, "repo.test") || !slices.Equal(platforms, []string{"", "gitlab"}) {
+		t.Fatal(code, out, err, platforms)
+	}
+}
+
+func TestFirewallRepoNameOnNoPlatformReportsTheMiss(t *testing.T) {
+	lookups := 0
+	_, run := firewallTestDeps(t, func(r *http.Request) (int, string) {
+		if !strings.HasSuffix(r.URL.Path, "/repos/resolve") {
+			t.Fatal(r.URL)
+		}
+		lookups++
+		return 404, `{"detail":{"message":"not found","nearby_full_names":["acme/apps"],"other_orgs":[]}}`
+	})
+	code, out, err := run([]string{"list", "--repo", "acme/app"})
+	if code == 0 || lookups != 2 || !strings.Contains(err, `Repository "acme/app" is not in org`) || !strings.Contains(err, "acme/apps") {
+		t.Fatal(code, out, err, lookups)
 	}
 }
 

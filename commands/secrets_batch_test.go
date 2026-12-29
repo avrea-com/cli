@@ -174,7 +174,14 @@ func TestConfigurationReadCheckoutFallback(t *testing.T) {
 					}
 					code := Execute(t.Context(), args, d)
 					fallback := source == "checkout" && (command == "list" || command == "get")
-					if (code == 0) != fallback || resolved != 1 || strings.Contains(stderr.String(), "showing org-wide results") != fallback {
+					// The checkout's remote names the platform. A name from a
+					// flag or the configuration does not, so it is looked up
+					// on GitHub and then on GitLab.
+					lookups := 2
+					if source == "checkout" {
+						lookups = 1
+					}
+					if (code == 0) != fallback || resolved != lookups || strings.Contains(stderr.String(), "showing org-wide results") != fallback {
 						t.Fatal(code, out, stderr, resolved)
 					}
 					if fallback {

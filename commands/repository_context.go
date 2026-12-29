@@ -244,21 +244,39 @@ func resolveRepository(ctx context.Context, d Dependencies, cfg config.Config, a
 			}
 		}
 	}
-	query := url.Values{"name": {repo}}
-	if platform != "" {
-		query.Set("platform", platform)
-	}
-	record, err := api.ResolveRepository(ctx, org, query)
-	if err == nil {
-		if fieldText(record, "repository_id") == "" {
-			return "", errors.New("unexpected API response: repository_id is missing")
+	// lookup answers a nil *HTTPError with the repository's id, or the 404 of
+	// a name the platform does not have.
+	lookup := func(platform string) (string, *client.HTTPError, error) {
+		query := url.Values{"name": {repo}}
+		if platform != "" {
+			query.Set("platform", platform)
 		}
-		warnCase(fieldText(record, "full_name"))
-		return fieldText(record, "repository_id"), nil
+		record, err := api.ResolveRepository(ctx, org, query)
+		if err == nil {
+			if fieldText(record, "repository_id") == "" {
+				return "", nil, errors.New("unexpected API response: repository_id is missing")
+			}
+			warnCase(fieldText(record, "full_name"))
+			return fieldText(record, "repository_id"), nil, nil
+		}
+		var he *client.HTTPError
+		if !errors.As(err, &he) || he.Status != 404 {
+			return "", nil, apiError(cfg, err, "resolve the repository")
+		}
+		return "", he, nil
 	}
-	var he *client.HTTPError
-	if !errors.As(err, &he) || he.Status != 404 {
-		return "", apiError(cfg, err, "resolve the repository")
+	id, he, err := lookup(platform)
+	if err != nil || he == nil {
+		return id, err
+	}
+	// A name given without a platform is looked up on GitHub, which is what
+	// the API takes it for. A GitLab project is named the same way, so a miss
+	// is tried there before it is reported. The report stays GitHub's.
+	if platform == "" {
+		id, missing, err := lookup("gitlab")
+		if err != nil || missing == nil {
+			return id, err
+		}
 	}
 	var message strings.Builder
 	detail, structured := he.Payload["detail"].(map[string]any)
